@@ -4,6 +4,9 @@ shader_type sky;
 
 uniform vec3 tint = vec3(0.85, 0.9, 1.0);
 uniform float band_strength = 0.035;
+// Sun disc: angular radius in radians (~0.12 deg, about right for the asteroid belt).
+uniform float sun_radius = 0.0021;
+uniform float sun_energy = 40.0;
 
 float hash13(vec3 p) {
 	p = fract(p * 0.1031);
@@ -40,5 +43,13 @@ void sky() {
 	// faint galactic band for large-scale orientation
 	float band = exp(-pow(dot(d, normalize(vec3(0.3, 1.0, 0.2))) * 3.5, 2.0));
 	vec3 neb = vec3(0.35, 0.32, 0.45) * band * band_strength;
-	COLOR = s * tint + neb;
+	vec3 col = s * tint + neb;
+	if (LIGHT0_ENABLED) {
+		// A hard disc with a thin limb falloff, bright enough to bloom; LensFlares adds the rest.
+		float ang = acos(clamp(dot(d, LIGHT0_DIRECTION), -1.0, 1.0));
+		float disc = 1.0 - smoothstep(sun_radius * 0.85, sun_radius, ang);
+		float halo = exp(-ang / (sun_radius * 3.0)) * 0.15;
+		col += LIGHT0_COLOR * (disc * sun_energy + halo * sun_energy * 0.1);
+	}
+	COLOR = col;
 }

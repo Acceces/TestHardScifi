@@ -19,6 +19,8 @@ var debug_autopilot := false
 var debug_log := false
 var debug_show_help := false
 var debug_groups_faw := false
+## Put the sun just off the initial view direction (lens flare checks).
+var debug_sun_ahead := false
 
 var ships: Array[Ship] = []
 var projectiles: Array[Projectile] = []
@@ -28,6 +30,8 @@ var ai_controllers: Array[AIController] = []
 var camera: BattleCamera
 var hud: BattleHUD
 var dust: DustField
+var flares: LensFlares
+var sun: DirectionalLight3D
 ## "" while fighting, then "victory" / "defeat" / "retreat" / "aborted".
 var result := ""
 var paused := false
@@ -53,9 +57,17 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 	camera.snap()
+	if debug_sun_ahead:
+		# Light shines along its -Z, so +Z (toward the sun) goes slightly up-right of the view.
+		var cb := camera.global_basis
+		var to_sun := (-cb.z + cb.x * 0.045 + cb.y * 0.025).normalized()
+		sun.global_basis = FireControl.look_basis(-to_sun, Vector3.UP)
 	dust = DustField.new()
 	dust.follow = player
 	add_child(dust)
+	flares = LensFlares.new()
+	flares.battle = self
+	add_child(flares)
 	hud = BattleHUD.new()
 	hud.battle = self
 	hud.show_help = debug_show_help
@@ -125,7 +137,7 @@ func _build_environment() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-35, 40, 0)
 	sun.light_energy = 2.2
 	sun.light_color = Color(1.0, 0.97, 0.92)
@@ -328,6 +340,8 @@ func on_weapon_fired(mount: WeaponMount) -> void:
 	spawn_flash(mount.muzzle(), mount.def.tracer_color, 1.5 if mount.def.kind != WeaponDef.Kind.KINETIC or mount.def.charge_time <= 0.0 else 2.5, 0.08, 4.0)
 	if mount.ship == player and mount.def.charge_time > 0.0:
 		camera.add_shake(0.35)
+	if mount.def.charge_time > 0.0:
+		add_flare(mount.muzzle(), Color(0.7, 0.85, 1.0), 0.9, 0.25)
 
 
 func on_ship_hit(ship: Ship, amount: float, at: Vector3) -> void:
@@ -354,7 +368,14 @@ func spawn_flash(pos: Vector3, color: Color, radius: float, life := 0.25, energy
 	f.scale = f.base_scale
 
 
+## A short-lived lens flare source (explosions, railgun discharges). See LensFlares.
+func add_flare(pos: Vector3, color: Color, strength: float, life: float) -> void:
+	if flares:
+		flares.add_transient(pos, color, strength, life)
+
+
 func spawn_explosion(pos: Vector3, radius: float) -> void:
+	add_flare(pos, Color(1.0, 0.7, 0.45), clampf(radius / 25.0, 0.6, 1.6), 0.9)
 	spawn_flash(pos, Color(1.0, 0.6, 0.3), radius, 1.2, 6.0)
 	spawn_flash(pos, Color(1.0, 0.95, 0.85), radius * 0.5, 0.4, 10.0)
 	var l := OmniLight3D.new()

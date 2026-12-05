@@ -9,7 +9,7 @@
 | [weapons.md](weapons.md) | Weapon kinds, mounts, ammo, PD mode, current stat table |
 | [weapon_groups.md](weapon_groups.md) | Customizable fire groups, trigger modes, fire at will and hit odds, rebindable keys |
 | [targeting.md](targeting.md) | Targeting computer (lead solve, arcs) and the telescope window / aim point |
-| [camera.md](camera.md) | Long-lens Expanse camera, dust, starfield |
+| [camera.md](camera.md) | Long-lens Expanse camera, dust, starfield, sun, lens flares |
 | [ai.md](ai.md) | Enemy pilot behaviour and tuning fields |
 | [ui_style.md](ui_style.md) | **Field Console UI style** (from Riven Meridian): tokens, anatomy, tooltips, motion, checklist |
 | [hud.md](hud.md) | HUD layout, panels and what each marker means |

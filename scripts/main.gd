@@ -12,6 +12,7 @@ extends Node
 ##   --show-help          open the controls drawer at battle start (UI checks)
 ##   --pause-at=SEC       pause the battle after SEC seconds (UI checks)
 ##   --groups-faw         all player fire groups start with fire at will on (group tests)
+##   --sun-ahead          put the sun near the starting view direction (lens flare checks)
 
 var config: Dictionary = {}
 var _current: Node
@@ -76,6 +77,7 @@ func start_battle(cfg: Dictionary) -> void:
 	b.debug_log = _args.has("log")
 	b.debug_show_help = _args.has("show-help")
 	b.debug_groups_faw = _args.has("groups-faw")
+	b.debug_sun_ahead = _args.has("sun-ahead")
 	b.finished.connect(_on_battle_finished)
 	_swap(b)
 	if _args.has("pause-at"):

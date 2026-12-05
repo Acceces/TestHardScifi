@@ -27,6 +27,29 @@ background stars sweep quickly when the camera pans.
 - **Dust** (`scripts/battle/dust_field.gd`): 700 world-fixed billboard motes in a 320 m box
   that wraps around the player. They don't move, so your own motion streams them past.
 
+## Lens flares (`scripts/battle/lens_flares.gd`, added 2026-12-05)
+Screen-space flares for the telephoto look, drawn additively in a CanvasLayer above the 3D view
+and below the HUD. Per source: a soft core glow, a long thin **anamorphic streak** (tinted blue),
+and for strong sources **ghost reflections** (discs and rings) mirrored through the screen centre.
+
+| Source | Strength | Ghosts |
+|---|---|---|
+| Sun (from the battle's DirectionalLight3D) | strong; fades toward the frame edge and when a ship hull covers it (0.12 s) | yes |
+| Drive plumes (every burning nozzle) | throttle × how directly the plume points at the camera (cubed) × apparent size, so distant ships flare little and your own drive burning toward the camera flares hard | when facing the camera |
+| Missile motors (while burning) | small | no |
+| Explosions (`Battle.spawn_explosion`) | by blast size, 0.9 s fade | when large |
+| Railgun discharges | 0.25 s | yes |
+
+`Battle.add_flare(pos, color, strength, life)` adds a transient source. `LensFlares.strength`
+scales everything (0 disables). Flares are not occluded except the sun.
+
+## Sun
+The sky shader draws a sun disc (angular radius ~0.12°, roughly the asteroid belt) in the
+direction of the scene's DirectionalLight3D (`LIGHT0_DIRECTION`), bright enough to bloom.
+With the narrow FOV it is only in frame when the camera faces it; then ships between the camera
+and the sun are backlit silhouettes. `--sun-ahead` puts the sun just up-right of the starting
+view for checking flares.
+
 ## Lighting
 One directional "sun" with shadows, low ambient, ACES tonemapping, glow. Drive plumes,
 tracers, beams and flashes are additive unshaded meshes bright enough to bloom.

@@ -28,7 +28,7 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
 | `scripts/main.gd` | Top-level flow (skirmish <-> battle), debug CLI flags |
 | `scripts/autoload/` | `GameDB` (loads data by id), `Controls` (all input bindings) |
 | `scripts/data/` | Resource classes: `WeaponDef`, `HullDef`, `EnemyDef` |
-| `scripts/battle/` | `Battle` (manager), `Ship`, `FireGroup`, `WeaponMount`, `Projectile`, `FireControl`, `PlayerController`, `AIController`, `BattleCamera`, `DustField`, `ShipModelBuilder`, `Fx` |
+| `scripts/battle/` | `Battle` (manager), `Ship`, `FireGroup`, `WeaponMount`, `Projectile`, `FireControl`, `PlayerController`, `AIController`, `BattleCamera`, `DustField`, `LensFlares`, `ShipModelBuilder`, `Fx` |
 | `scripts/ui/` | `UiStyle` (tokens, theme, draw helpers), `Tooltips` + `TooltipView`, `ConsolePanel`/`ConsoleCard`/`ConsoleSection`, `HudPanel`, `GroupEditor`, `ScreenTransition`, `InfoText`, `BattleHUD`, `TargetingWindow`, `SkirmishMenu` |
 | `assets/fonts/` | Quantico (SIL OFL), the project font |
 | `shaders/starfield.gdshader` | Procedural sky |

@@ -21,6 +21,10 @@
   hold/toggle triggers, fire at will driven by hit odds, salvo/ripple, names, per-group keys
   (unbound by default); editor in the loadout screen and the pause menu (`weapon_groups.md`)
 
+## Done — lens flares (2026-12-05)
+- Screen-space lens flares (glow, anamorphic streak, ghosts) for the sun, drive plumes, missile
+  motors, explosions and railgun shots; visible sun disc in the sky (`camera.md`)
+
 ## Next up (combat layer)
 - Playtest pass on feel: mouse sensitivity, camera offsets, turn rates, RCS vs drive balance
   (no flight assist or quick boost any more: check that railgun charges are still dodgeable)

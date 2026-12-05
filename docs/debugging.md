@@ -15,6 +15,7 @@ Pass after `--` (parsed in `scripts/main.gd`):
 | `--exit-on-end` | Quit as soon as the battle has a result |
 | `--show-help` | Open the F1 controls drawer at battle start (UI screenshots) |
 | `--pause-at=SEC` | Pause the battle after SEC seconds (UI screenshots of the pause panel and group editor) |
+| `--sun-ahead` | Aim the sun just up-right of the starting camera view (lens flare checks) |
 | `--groups-faw` | All player fire groups start on fire at will (tests the group/hit-odds logic with no input) |
 
 ## Recipes
