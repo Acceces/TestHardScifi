@@ -9,28 +9,32 @@ screen edges with 8 px gaps. The telescope panel is a separate control (`targeti
 |---|---|---|
 | **Ribbon** | top, full width, 30 px | `TARGET name` (accent, it's the chosen thing), `RANGE`, `CLOSING` (+ = closing) \| `HOSTILES` \| `TIME`; right: `F1 Controls`, `Esc Pause` |
 | **Warning cards** | top centre under the ribbon | Cards with a red/amber stripe: RAIL CHARGE \| ship, MISSILES INBOUND \| n, APS DOWN, APS RESERVE EXHAUSTED, PROPELLANT LOW, OVERHEAT. Wipe in 0.25 s, collapse 0.15 s |
-| **Ship panel** | bottom-left, 450 px | Header: hull name + tags `DRIVE` (main drive burning) and `TRACK` (nose tracking on), accent when on. Bars: APS (azure), APS reserve, Integrity (muted health colour), Heat, Propellant. Section WEAPONS: one card per mount. Section GROUPS: one chip per non-empty fire group |
+| **Ship overlay ring** | around the locked target (moved there 2026-12-05 so nothing needs a glance away from the target) | See below |
 | **Telescope panel** | bottom-right, 420 px | See `targeting.md` |
 | **Controls drawer** | top-left under the ribbon | F1. Key captions + actions |
 | **Pause / result panel** | centre | Title (Paused / Targets destroyed / Ship lost / Disengaged / Aborted), readouts TIME, INTEGRITY, HOSTILES DOWN, key prompts as equal-width buttons |
 | **Weapon group editor** | under the pause panel, while paused | `GroupEditor` (`weapon_groups.md`), wipes in/out |
 
-## Weapon cards
-`[group keys]  Name  ammo  STATUS  [PD]`
-- Group keys: every group the mount is in; accent while a group is forcing it to fire.
-- Stripe: FRIENDLY normally, **ACCENT while the weapon is actively firing/charging/engaging**.
-- Bottom 2 px bar: reload progress (amber), railgun charge (accent), long cooldowns (grey).
-- Status colours: READY green; FIRING / PD ENGAGING / CHARGING accent; CYCLING / RELOAD amber;
-  NO ARC / OUT OF RANGE / NO TARGET faint; OVERHEAT / EMPTY red.
-- PD tag is accent-tinted when on. LOW ODDS (faint) = its fire-at-will group is holding fire.
+## Ship overlay ring
+Drawn without a panel, as shadowed text and arcs centred on the locked target's screen position
+(screen centre without a target). The centre follows the target smoothly (so camera shake does
+not make the text swim) and is clamped so both columns stay on screen.
 
-## Group chips
-`KEY  Name  AUTO|RPL` — stripe accent while firing or latched, name accent while latched.
+| Part | Contents |
+|---|---|
+| **Arc gauges** (radius 118) | Left: APS (outer, azure) and Integrity (inner, health colour). Right: Heat (outer, amber / red when overheated) and Propellant (inner, blue). All fill bottom to top; they sweep in when the target changes |
+| **Above** | Target name (accent) and range |
+| **Left column** | `APS`, `RESERVE`, `INTEGRITY`, `HEAT`, `PROPELLANT` values, right-aligned against the ring, each with a colour tick matching its arc |
+| **Right column** | One line per weapon: group keys (accent while a group forces it), name (accent while firing/charging), ammo, status (+ `PD`), with a hairline progress bar for reload (amber) or railgun charge (accent). Then the groups: key, name, `AUTO`; accent while firing or latched |
+| **Below** | `DRIVE` and `TRACK` tags |
+
+Status colours: READY green; FIRING / PD ENGAGING / CHARGING accent; CYCLING / RELOAD amber;
+NO ARC / OUT OF RANGE / NO TARGET / LOW ODDS faint; OVERHEAT / EMPTY red.
 
 ## World markers
 | Marker | Meaning |
 |---|---|
-| Accent corner-tick bracket + name + range | Locked target. Sweeps in when the target changes |
+| Accent corner-tick bracket | Locked target (name and range sit above the overlay ring). Sweeps in when the target changes |
 | Small hostile diamond + name | Other enemies |
 | Line chevron at the screen edge | Off-screen ship (labelled if it's the target) |
 | Small triangles (friendly blue / hostile red) | Missiles |

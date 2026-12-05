@@ -69,9 +69,10 @@ Footer: status line, ADD GROUP, CLEAR GROUPS (remove every member; names, keys a
   named after the weapon, bound to LMB / RMB / R / F with fire at will on 6 / 7 / 8 / 9.
 
 ## In the HUD
-- Weapon cards show the keys of every group the mount is in (`G2` for an unbound group; accent while a group is forcing it).
-- The GROUPS section of the ship panel has one chip per non-empty group: key (`--` if unbound), name,
-  `AUTO` when fire at will is on, `RPL` for ripple; the stripe turns accent while it fires or is latched.
+- In the overlay ring's weapon lines, each weapon shows the keys of every group it is in
+  (`G2` for an unbound group; accent while a group is forcing it).
+- Below the weapons, one entry per non-empty group: key (`--` if unbound), name, `AUTO` when
+  fire at will is on; accent while it fires or is latched.
 
 ## AI
 AI ships don't use groups: `Ship.ai_fire_all` holds every trigger (level 2, salvo).

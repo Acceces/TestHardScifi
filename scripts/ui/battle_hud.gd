@@ -1,11 +1,18 @@
 class_name BattleHUD
 extends CanvasLayer
 ## In-battle HUD in the Field Console style (docs/ui_style.md, docs/hud.md):
-## top ribbon, ship panel (bottom-left), telescope panel (bottom-right), warning cards
-## (top centre), controls drawer (F1), pause/result panel, and world markers.
+## top ribbon, the ship readout overlay around the locked target (so the eyes never leave
+## it), telescope panel (bottom-right), warning cards (top centre), controls drawer (F1),
+## pause/result panel, and world markers.
 ## Everything is immediate-mode drawn; panels open with sharp wipes (HudPanel).
 
 const SHIP_W := 450.0
+## Overlay ring around the locked target: gauge radius, column gap, text widths.
+const RING_R := 118.0
+const RING_GAP := 16.0
+const LEFT_W := 190.0
+const RIGHT_W := 300.0
+const LINE_H := 17.0
 const CENTER_W := 760.0
 const HELP_ROWS := [
 	["W / S", "Close / open range to target"],
@@ -31,7 +38,9 @@ var _root: Control
 var _markers: Control
 var _ribbon: Control
 var _warnings: Control
-var _ship_panel: HudPanel
+## Smoothed screen centre of the overlay ring (follows the locked target).
+var _ring_pos := Vector2.ZERO
+var _ring_placed := false
 var _help_panel: HudPanel
 var _center_panel: HudPanel
 ## Group editor shown under the pause panel (built on pause, freed on resume).
@@ -51,15 +60,9 @@ func _ready() -> void:
 	_root.theme = UiStyle.theme()
 	add_child(_root)
 
-	_markers = _full_rect_canvas(_draw_markers)
+	_markers = _full_rect_canvas(_draw_markers_and_ring)
 	_ribbon = _full_rect_canvas(_draw_ribbon)
 	_warnings = _full_rect_canvas(_draw_warnings)
-
-	_ship_panel = HudPanel.new()
-	_ship_panel.grow_up = true
-	_ship_panel.draw_fn = _draw_ship_panel
-	_ship_panel.open = true
-	_root.add_child(_ship_panel)
 
 	_help_panel = HudPanel.new()
 	_help_panel.draw_fn = _draw_help_panel
@@ -87,8 +90,7 @@ func _process(delta: float) -> void:
 	var vs := _root.size
 	var p := battle.player
 	# Layout: panels anchored to edges with GAP margins.
-	_ship_panel.full_size = Vector2(SHIP_W, _ship_panel_height())
-	_ship_panel.anchor_point = Vector2(UiStyle.GAP, vs.y - UiStyle.GAP)
+	_update_ring_pos(delta, vs)
 	_help_panel.open = show_help
 	_help_panel.full_size = Vector2(SHIP_W, UiStyle.HEADER_HEIGHT + UiStyle.PADDING * 2.0 + HELP_ROWS.size() * 20.0)
 	_help_panel.anchor_point = Vector2(UiStyle.GAP, UiStyle.HEADER_HEIGHT + UiStyle.GAP)
@@ -139,13 +141,6 @@ func _draw_ribbon(c: Control) -> void:
 
 # ------------------------------------------------------------------ ship panel
 
-func _ship_panel_height() -> float:
-	var n := battle.player.mounts.size()
-	var chip_rows := ceili(_used_groups().size() / 2.0)
-	return UiStyle.HEADER_HEIGHT + UiStyle.PADDING + 5 * 28.0 + 26.0 + n * (UiStyle.ROW_HEIGHT + 4.0) \
-		+ 26.0 + chip_rows * 26.0 + UiStyle.PADDING
-
-
 ## Indices of groups that have at least one member.
 func _used_groups() -> Array[int]:
 	var out: Array[int] = []
@@ -154,109 +149,6 @@ func _used_groups() -> Array[int]:
 		if not p.groups[i].members.is_empty():
 			out.append(i)
 	return out
-
-
-func _draw_ship_panel(c: Control, full: Vector2) -> void:
-	var p := battle.player
-	var h := p.hull
-	UiStyle.draw_panel(c, Rect2(Vector2.ZERO, full))
-	UiStyle.draw_title(c, Vector2(UiStyle.PADDING, 20), h.display_name)
-	# Status tags, right to left.
-	var tx := full.x - UiStyle.PADDING
-	var tags: Array = [
-		["TRACK", p.tracking, true],
-		["DRIVE", p.main_drive and p.drive_throttle > 0.0, true],
-	]
-	for tag: Array in tags:
-		var tw := UiStyle.label_font().get_string_size(String(tag[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 12.0
-		tx -= tw
-		UiStyle.draw_tag(c, Vector2(tx, 6), tag[0], tag[1], tag[2])
-		tx -= 4.0
-
-	var x := UiStyle.PADDING
-	var w := full.x - UiStyle.PADDING * 2.0
-	var y := UiStyle.HEADER_HEIGHT + UiStyle.PADDING
-	var heat_ratio := p.heat / h.heat_capacity
-	var rows: Array = [
-		["APS", "%s / %s" % [UiStyle.fmt_int(p.aps), UiStyle.fmt_int(h.max_aps)], p.aps / h.max_aps, UiStyle.COVER, UiStyle.TEXT_STRONG],
-		["APS reserve", UiStyle.fmt_int(p.aps_reserve), p.aps_reserve / maxf(h.aps_reserve, 1.0), UiStyle.COVER.darkened(0.35), UiStyle.TEXT_STRONG if p.aps_reserve > 0.0 else UiStyle.HOSTILE],
-		["Integrity", "%s / %s" % [UiStyle.fmt_int(p.integrity), UiStyle.fmt_int(h.max_integrity)], p.integrity / h.max_integrity, UiStyle.health_color(p.integrity / h.max_integrity), UiStyle.TEXT_STRONG],
-		["Heat", "OVERHEAT" if p.overheated else "%d%%" % int(heat_ratio * 100.0), heat_ratio, UiStyle.HOSTILE if p.overheated else UiStyle.WARNING, UiStyle.HOSTILE if p.overheated else UiStyle.TEXT_STRONG],
-		["Propellant", "%s m/s" % UiStyle.fmt_int(p.propellant), p.propellant / h.propellant_dv, UiStyle.FRIENDLY, UiStyle.TEXT_STRONG if p.propellant > h.propellant_dv * 0.15 else UiStyle.WARNING],
-	]
-	for r: Array in rows:
-		UiStyle.draw_label(c, Vector2(x, y + 11), r[0])
-		UiStyle.draw_text(c, Vector2(x, y + 12), r[1], r[4], 12, HORIZONTAL_ALIGNMENT_RIGHT, w)
-		UiStyle.draw_bar(c, Rect2(x, y + 17, w, 3), r[2], r[3])
-		y += 28.0
-
-	# Weapons section
-	UiStyle.draw_label(c, Vector2(x, y + 15), "Weapons")
-	if p.overheated:
-		UiStyle.draw_label(c, Vector2(x, y + 15), "Offline: overheat", UiStyle.HOSTILE, HORIZONTAL_ALIGNMENT_RIGHT, w)
-	UiStyle.draw_rule(c, Vector2(x, y + 21), w)
-	y += 26.0
-	for m in p.mounts:
-		_draw_weapon_row(c, Rect2(x, y, w, UiStyle.ROW_HEIGHT), m)
-		y += UiStyle.ROW_HEIGHT + 4.0
-
-	# Groups: one chip per configured group, accent while firing/latched.
-	UiStyle.draw_label(c, Vector2(x, y + 15), "Groups")
-	UiStyle.draw_label(c, Vector2(x, y + 15), "Esc to edit", UiStyle.TEXT_FAINT, HORIZONTAL_ALIGNMENT_RIGHT, w)
-	UiStyle.draw_rule(c, Vector2(x, y + 21), w)
-	y += 26.0
-	var used := _used_groups()
-	var chip_w := (w - 4.0) / 2.0
-	for k in used.size():
-		var g: FireGroup = p.groups[used[k]]
-		var r := Rect2(x + (k % 2) * (chip_w + 4.0), y + floorf(k / 2.0) * 26.0, chip_w, 22.0)
-		var on := g.active()
-		UiStyle.draw_card(c, r, UiStyle.ACCENT if on else UiStyle.FRIENDLY)
-		var key := Controls.key_text(g.fire_key)
-		UiStyle.draw_label(c, r.position + Vector2(9, 15), key if key != "" else "--", UiStyle.ACCENT_TEXT if on else (UiStyle.TEXT_MUTED if key != "" else UiStyle.TEXT_FAINT))
-		var label := g.name if g.name != "" else "Group %d" % (used[k] + 1)
-		UiStyle.draw_text(c, r.position + Vector2(48, 16), label.left(14), UiStyle.ACCENT_TEXT if g.latched else UiStyle.TEXT_STRONG, 11)
-		var tag := "AUTO" if g.fire_at_will else ("RPL" if g.ripple else "")
-		if tag != "":
-			UiStyle.draw_label(c, r.position + Vector2(0, 15), tag, UiStyle.ACCENT_TEXT if g.fire_at_will else UiStyle.TEXT_MUTED, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 6.0, 9)
-
-
-func _draw_weapon_row(c: Control, r: Rect2, m: WeaponMount) -> void:
-	var st := m.status_text()
-	var active := m.laser_active or m.charging or st == "PD ENGAGING"
-	var progress := -1.0
-	var pcol := UiStyle.TEXT_MUTED
-	if m.reload_left > 0.0:
-		progress = 1.0 - m.reload_left / maxf(m.def.reload_time, 0.01)
-		pcol = UiStyle.WARNING
-	elif m.charging:
-		progress = m.charge / m.def.charge_time
-		pcol = UiStyle.ACCENT
-	elif m.cooldown > 0.0 and m.def.fire_interval > 0.3:
-		progress = 1.0 - m.cooldown / m.def.fire_interval
-	UiStyle.draw_card(c, r, UiStyle.ACCENT if active else UiStyle.FRIENDLY, false, progress, pcol)
-	var base := r.position.y + 17.0
-	UiStyle.draw_label(c, Vector2(r.position.x + 11, base), m.group_keys(), UiStyle.ACCENT_TEXT if m.fire_level >= 2 else UiStyle.TEXT_MUTED)
-	UiStyle.draw_text(c, Vector2(r.position.x + 84, base), m.def.display_name, UiStyle.TEXT_STRONG, 12)
-	UiStyle.draw_text(c, Vector2(r.position.x + 180, base), m.ammo_text(), UiStyle.TEXT, 12, HORIZONTAL_ALIGNMENT_RIGHT, 70)
-	var col := UiStyle.TEXT
-	match st:
-		"READY":
-			col = UiStyle.GOOD
-		"FIRING", "PD ENGAGING":
-			col = UiStyle.ACCENT_TEXT
-		"OVERHEAT", "EMPTY":
-			col = UiStyle.HOSTILE
-		"NO ARC", "OUT OF RANGE", "NO TARGET", "LOW ODDS":
-			col = UiStyle.TEXT_FAINT
-		_:
-			col = UiStyle.WARNING
-	if m.charging:
-		col = UiStyle.ACCENT_TEXT
-	UiStyle.draw_label(c, Vector2(r.position.x + 266, base), st, col)
-	if m.def.pd_capable:
-		var tw := UiStyle.label_font().get_string_size("PD", HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 12.0
-		UiStyle.draw_tag(c, Vector2(r.end.x - 4.0 - tw, r.position.y + 4), "PD", m.pd_mode)
 
 
 # ------------------------------------------------------------------ help / centre panels
@@ -446,8 +338,6 @@ func _draw_markers(c: Control) -> void:
 		if is_tgt:
 			var grow := 1.0 + 0.8 * (1.0 - UiStyle.ease_out(_target_anim))
 			_bracket(c, sp, (r + 6.0) * grow, col)
-			UiStyle.draw_label(c, sp + Vector2(r + 14, -4), s.display_name, UiStyle.ACCENT_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
-			UiStyle.draw_text(c, sp + Vector2(r + 14, 11), "%.2f km" % (d / 1000.0), UiStyle.TEXT, 12)
 		else:
 			_diamond(c, sp, 5.0, col)
 			UiStyle.draw_label(c, sp + Vector2(10, 4), s.display_name, Color(UiStyle.HOSTILE.lerp(UiStyle.TEXT, 0.4), 0.85))
@@ -492,6 +382,148 @@ func _draw_markers(c: Control) -> void:
 			for d: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP]:
 				c.draw_line(v + d * 5.0, v + d * 10.0, UiStyle.TEXT_MUTED, 1.0)
 			UiStyle.draw_text(c, v + Vector2(13, 14), "%s m/s" % UiStyle.fmt_int(rv.length()), UiStyle.TEXT_MUTED, 11)
+
+
+func _draw_markers_and_ring(c: Control) -> void:
+	_draw_markers(c)
+	_draw_ring(c)
+
+
+# ------------------------------------------------------------------ ship overlay ring
+
+## The ring sits on the locked target (or the screen centre without one), smoothed so
+## camera shake doesn't make the text swim, and clamped so the columns stay on screen.
+func _update_ring_pos(delta: float, vs: Vector2) -> void:
+	var p := battle.player
+	var want := vs * 0.5
+	if p.target and p.target.alive:
+		var sp: Variant = _project(p.target.global_position)
+		if sp != null:
+			want = sp
+	var lo := Vector2(UiStyle.GAP + LEFT_W + RING_GAP + RING_R, UiStyle.HEADER_HEIGHT + 60.0 + RING_R)
+	var hi := Vector2(vs.x - UiStyle.GAP - RIGHT_W - RING_GAP - RING_R, vs.y - 90.0 - RING_R)
+	want = want.clamp(lo, hi.max(lo))
+	if not _ring_placed:
+		_ring_pos = want
+		_ring_placed = true
+	_ring_pos = _ring_pos.lerp(want, 1.0 - exp(-14.0 * delta))
+
+
+## Text with a 1 px dark shadow so it reads over stars, plumes and hulls.
+func _stext(c: Control, pos: Vector2, text: String, color: Color, size := 12, caps := false, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
+	var font := UiStyle.label_font() if caps else UiStyle.body_font()
+	var t := text.to_upper() if caps else text
+	c.draw_string(font, pos + Vector2(1, 1), t, align, width, size, Color(0, 0, 0, 0.75))
+	c.draw_string(font, pos, t, align, width, size, color)
+
+
+func _gauge(c: Control, center: Vector2, radius: float, start: float, span: float, ratio: float, color: Color) -> void:
+	c.draw_arc(center, radius, start, start + span, 32, Color(1, 1, 1, 0.07), 3.0, true)
+	var k := clampf(ratio, 0.0, 1.0) * UiStyle.ease_out(_target_anim)
+	if k > 0.001:
+		c.draw_arc(center, radius, start, start + span * k, 32, color, 3.0, true)
+
+
+func _draw_ring(c: Control) -> void:
+	var p := battle.player
+	if not p.alive:
+		return
+	var h := p.hull
+	var ctr := _ring_pos.round()
+	var t := p.target
+	var aps_r := p.aps / h.max_aps
+	var int_r := p.integrity / h.max_integrity
+	var heat_r := p.heat / h.heat_capacity
+	var prop_r := p.propellant / h.propellant_dv
+	var int_col := UiStyle.health_color(int_r)
+	var heat_col := UiStyle.HOSTILE if p.overheated else UiStyle.WARNING
+	# Gauges fill bottom -> top. Left: APS (outer), integrity (inner).
+	# Right: heat (outer), propellant (inner).
+	_gauge(c, ctr, RING_R, PI * 0.75, PI * 0.5, aps_r, UiStyle.COVER)
+	_gauge(c, ctr, RING_R - 7.0, PI * 0.75, PI * 0.5, int_r, int_col)
+	_gauge(c, ctr, RING_R, PI * 0.25, -PI * 0.5, heat_r, heat_col)
+	_gauge(c, ctr, RING_R - 7.0, PI * 0.25, -PI * 0.5, prop_r, UiStyle.FRIENDLY)
+
+	# Top: target name and range. Bottom: drive / tracking tags.
+	if t and t.alive:
+		var d := p.global_position.distance_to(t.global_position)
+		_stext(c, ctr + Vector2(-150, -RING_R - 22), t.display_name, UiStyle.ACCENT_TEXT, 11, true, HORIZONTAL_ALIGNMENT_CENTER, 300)
+		_stext(c, ctr + Vector2(-150, -RING_R - 7), "%.2f km" % (d / 1000.0), UiStyle.TEXT_STRONG, 12, false, HORIZONTAL_ALIGNMENT_CENTER, 300)
+	var tags: Array = [["DRIVE", p.main_drive and p.drive_throttle > 0.0], ["TRACK", p.tracking]]
+	var tw := 0.0
+	for tag: Array in tags:
+		tw += UiStyle.label_font().get_string_size(String(tag[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 12.0 + 4.0
+	var tx := ctr.x - (tw - 4.0) * 0.5
+	for tag: Array in tags:
+		tx += UiStyle.draw_tag(c, Vector2(tx, ctr.y + RING_R + 6.0), tag[0], tag[1]) + 4.0
+
+	# Left column: ship status, right-aligned against the ring; colour ticks match the arcs.
+	var lx := ctr.x - RING_R - RING_GAP
+	var rows: Array = [
+		["APS", "%s / %s" % [UiStyle.fmt_int(p.aps), UiStyle.fmt_int(h.max_aps)], UiStyle.COVER, UiStyle.TEXT_STRONG if p.aps > 0.0 else UiStyle.HOSTILE],
+		["Reserve", UiStyle.fmt_int(p.aps_reserve), UiStyle.COVER.darkened(0.35), UiStyle.TEXT_STRONG if p.aps_reserve > 0.0 else UiStyle.HOSTILE],
+		["Integrity", "%s / %s" % [UiStyle.fmt_int(p.integrity), UiStyle.fmt_int(h.max_integrity)], int_col, UiStyle.TEXT_STRONG],
+		["Heat", "OVERHEAT" if p.overheated else "%d%%" % int(heat_r * 100.0), heat_col, UiStyle.HOSTILE if p.overheated else UiStyle.TEXT_STRONG],
+		["Propellant", "%s m/s" % UiStyle.fmt_int(p.propellant), UiStyle.FRIENDLY, UiStyle.TEXT_STRONG if prop_r > 0.15 else UiStyle.WARNING],
+	]
+	var ly := ctr.y - rows.size() * LINE_H * 0.5 + 12.0
+	for row: Array in rows:
+		_stext(c, Vector2(lx - LEFT_W, ly), row[1], row[3], 12, false, HORIZONTAL_ALIGNMENT_RIGHT, LEFT_W - 10.0)
+		var vw := UiStyle.body_font().get_string_size(String(row[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		_stext(c, Vector2(lx - LEFT_W, ly - 1), row[0], UiStyle.TEXT_MUTED, 9, true, HORIZONTAL_ALIGNMENT_RIGHT, LEFT_W - 10.0 - vw - 8.0)
+		c.draw_rect(Rect2(lx - 6.0, ly - 9.0, 3.0, 9.0), row[2], true)
+		ly += LINE_H
+
+	# Right column: weapons, then groups.
+	var rx := ctr.x + RING_R + RING_GAP
+	var n := p.mounts.size()
+	var ry := ctr.y - (n + 1) * LINE_H * 0.5 + 12.0
+	for m in p.mounts:
+		_draw_weapon_line(c, Vector2(rx, ry), m)
+		ry += LINE_H
+	var gx := rx
+	for gi in _used_groups():
+		var g: FireGroup = p.groups[gi]
+		var key := Controls.key_text(g.fire_key)
+		var label := "%s %s%s" % [key if key != "" else "--", g.name if g.name != "" else "Group %d" % (gi + 1), " AUTO" if g.fire_at_will else ""]
+		var col := UiStyle.ACCENT_TEXT if g.active() else (UiStyle.TEXT_MUTED if key != "" else UiStyle.TEXT_FAINT)
+		_stext(c, Vector2(gx, ry + 2), label, col, 9, true)
+		gx += UiStyle.label_font().get_string_size(label.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x + 14.0
+		if gx > rx + RIGHT_W:
+			gx = rx
+			ry += 13.0
+
+
+func _draw_weapon_line(c: Control, pos: Vector2, m: WeaponMount) -> void:
+	var st := m.status_text()
+	var col := UiStyle.WARNING
+	match st:
+		"READY":
+			col = UiStyle.GOOD
+		"FIRING", "PD ENGAGING":
+			col = UiStyle.ACCENT_TEXT
+		"OVERHEAT", "EMPTY":
+			col = UiStyle.HOSTILE
+		"NO ARC", "OUT OF RANGE", "NO TARGET", "LOW ODDS":
+			col = UiStyle.TEXT_FAINT
+	if m.charging:
+		col = UiStyle.ACCENT_TEXT
+	var active := m.laser_active or m.charging or st == "PD ENGAGING"
+	_stext(c, pos, m.group_keys(), UiStyle.ACCENT_TEXT if m.fire_level >= 2 else UiStyle.TEXT_MUTED, 9, true, HORIZONTAL_ALIGNMENT_LEFT, 40)
+	_stext(c, pos + Vector2(44, 0), m.def.display_name, UiStyle.ACCENT_TEXT if active else UiStyle.TEXT_STRONG, 12)
+	_stext(c, pos + Vector2(150, 0), m.ammo_text(), UiStyle.TEXT, 11, false, HORIZONTAL_ALIGNMENT_RIGHT, 48)
+	_stext(c, pos + Vector2(206, 0), st + (" PD" if m.pd_mode else ""), col, 9, true)
+	# Reload / charge progress as a hairline under the weapon name.
+	var progress := -1.0
+	var pcol := UiStyle.WARNING
+	if m.reload_left > 0.0:
+		progress = 1.0 - m.reload_left / maxf(m.def.reload_time, 0.01)
+	elif m.charging:
+		progress = m.charge / m.def.charge_time
+		pcol = UiStyle.ACCENT
+	if progress >= 0.0:
+		c.draw_rect(Rect2(pos.x + 44, pos.y + 3, 150, 1), Color(1, 1, 1, 0.08), true)
+		c.draw_rect(Rect2(pos.x + 44, pos.y + 3, 150 * clampf(progress, 0.0, 1.0), 1), pcol, true)
 
 
 ## Locked-target bracket: four L-shaped corner ticks (the panels' signature detail).

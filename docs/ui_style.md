@@ -86,7 +86,7 @@ Tooltips only appear while the mouse is free (menus, pause), not while it steers
 Nothing appears or disappears in one frame. Fast (< 0.4 s), sharp-edged, ease-out at most.
 | Motion | Time | Where |
 |---|---|---|
-| Panel / drawer wipe with bright moving edge | 0.15 s | `HudPanel`: ship panel at battle start, F1 controls drawer, pause/result panel |
+| Panel / drawer wipe with bright moving edge | 0.15 s | `HudPanel`: F1 controls drawer, pause/result panel |
 | Tooltip fade | 0.15 s | `TooltipView` |
 | Warning card wipe-in (left→right, bright leading edge) / collapse out | 0.25 s / 0.15 s | HUD warnings |
 | Target bracket sweep-in on target change | 0.15 s | HUD markers |
