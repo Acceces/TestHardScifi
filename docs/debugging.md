@@ -14,7 +14,8 @@ Pass after `--` (parsed in `scripts/main.gd`):
 | `--quit-after=SEC` | Quit after SEC seconds |
 | `--exit-on-end` | Quit as soon as the battle has a result |
 | `--show-help` | Open the F1 controls drawer at battle start (UI screenshots) |
-| `--pause-at=SEC` | Pause the battle after SEC seconds (UI screenshots of the pause panel) |
+| `--pause-at=SEC` | Pause the battle after SEC seconds (UI screenshots of the pause panel and group editor) |
+| `--groups-faw` | All player fire groups start on fire at will (tests the group/hit-odds logic with no input) |
 
 ## Recipes
 ```bash

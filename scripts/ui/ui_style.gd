@@ -307,6 +307,23 @@ static func create_theme() -> Theme:
 	theme.set_font_size("font_size", "OptionButton", 13)
 	theme.set_icon("arrow", "OptionButton", _chevron_icon())
 
+	# Text fields: card fill, 1 px frame, brighter frame while editing.
+	var edit := _box(Color(0.075, 0.078, 0.075, 0.92), Color(0.27, 0.28, 0.265, 0.95))
+	edit.content_margin_left = 8.0
+	edit.content_margin_right = 8.0
+	edit.content_margin_top = 3.0
+	edit.content_margin_bottom = 3.0
+	var edit_focus := edit.duplicate() as StyleBoxFlat
+	edit_focus.border_color = Color(0.43, 0.44, 0.41, 0.95)
+	theme.set_stylebox("normal", "LineEdit", edit)
+	theme.set_stylebox("focus", "LineEdit", edit_focus)
+	theme.set_stylebox("read_only", "LineEdit", edit)
+	theme.set_font_size("font_size", "LineEdit", 12)
+	theme.set_color("font_color", "LineEdit", TEXT_STRONG)
+	theme.set_color("font_placeholder_color", "LineEdit", TEXT_FAINT)
+	theme.set_color("caret_color", "LineEdit", ACCENT_TEXT)
+	theme.set_color("selection_color", "LineEdit", Color(0.22, 0.11, 0.08, 0.96))
+
 	var tooltip := _box(Color(0.045, 0.048, 0.046, 0.97), Color(0.34, 0.35, 0.33, 0.95))
 	tooltip.content_margin_left = 9.0
 	tooltip.content_margin_right = 9.0

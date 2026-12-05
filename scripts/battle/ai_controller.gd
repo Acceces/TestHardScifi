@@ -25,8 +25,7 @@ func _init(p_battle: Battle, p_ship: Ship, p_def: EnemyDef) -> void:
 func tick(dt: float) -> void:
 	if not ship.alive:
 		return
-	for m in ship.mounts:
-		m.fire_at_will = true
+	ship.ai_fire_all = true
 	var t := ship.target
 	if t == null or not t.alive:
 		t = battle.nearest_enemy(ship)

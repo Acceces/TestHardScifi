@@ -6,8 +6,8 @@ extends Control
 
 signal launch_requested(config: Dictionary)
 
-const GROUP_KEYS := ["LMB", "RMB", "R", "F"]
-const PANEL_WIDTH := 560.0
+const SHIP_WIDTH := 520.0
+const OPPOSITION_WIDTH := 460.0
 const MOUNT_INFO := {
 	"spinal": "Spinal mount. Fires along the nose only.",
 	"turret": "Turret mount. Covers a wide arc around its axis.",
@@ -26,11 +26,14 @@ var _hardpoint_section: ConsoleSection
 var _ship_section: ConsoleSection
 var _ribbon: Control
 var _launch: Button
+var _groups: Array[FireGroup] = []
+var _group_editor: GroupEditor
 
 
 static func default_config() -> Dictionary:
 	var hull := GameDB.get_hull("harrow")
-	return {"hull": "harrow", "loadout": hull.default_loadout.duplicate(), "pd_modes": default_pd(hull, hull.default_loadout), "enemies": {"kite": 1, "mauler": 1}}
+	return {"hull": "harrow", "loadout": hull.default_loadout.duplicate(), "pd_modes": default_pd(hull, hull.default_loadout),
+		"groups": FireGroup.defaults(hull, hull.default_loadout), "enemies": {"kite": 1, "mauler": 1}}
 
 
 static func default_pd(hull: HullDef, loadout: Dictionary) -> Dictionary:
@@ -49,6 +52,10 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(func() -> void: size = get_viewport_rect().size)
 	_hull = GameDB.get_hull(String(config.get("hull", "harrow")))
 	_counts = (config.get("enemies", {}) as Dictionary).duplicate()
+	var group_dicts: Array = config.get("groups", [])
+	if group_dicts.is_empty():
+		group_dicts = FireGroup.defaults(_hull, config.get("loadout", {}))
+	_groups = FireGroup.list_from_dicts(group_dicts)
 
 	var bg := ColorRect.new()
 	bg.color = UiStyle.BACKGROUND
@@ -70,6 +77,7 @@ func _ready() -> void:
 	row.add_theme_constant_override("separation", int(UiStyle.GAP))
 	center.add_child(row)
 	row.add_child(_build_ship_panel())
+	row.add_child(_build_groups_panel())
 	row.add_child(_build_opposition_panel())
 	_refresh_all()
 
@@ -78,7 +86,7 @@ func _ready() -> void:
 
 func _build_ship_panel() -> ConsolePanel:
 	var panel := ConsolePanel.new(_hull.display_name, "%s  |  PLAYER" % _hull.class_label.to_upper(), UiStyle.FRIENDLY.lerp(UiStyle.TEXT, 0.4))
-	panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0)
+	panel.custom_minimum_size = Vector2(SHIP_WIDTH, 0)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
 	panel.add_child(vb)
@@ -135,12 +143,6 @@ func _hardpoint_row(hp: Dictionary, weapon_id: String, pd_on: bool) -> ConsoleCa
 	row.add_theme_constant_override("separation", 8)
 	card.add_child(row)
 
-	var key := UiStyle.caps_label(GROUP_KEYS[int(hp.get("group", 0))])
-	key.custom_minimum_size = Vector2(34, 0)
-	key.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	Tooltips.attach(key, Tooltips.compose("Fire key for this mount.", [], ["Hold to fire; 6-9 toggle fire at will"]))
-	row.add_child(key)
-
 	var name_label := UiStyle.caps_label(hid, 11, UiStyle.TEXT_STRONG, false)
 	name_label.custom_minimum_size = Vector2(96, 0)
 	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -176,11 +178,41 @@ func _hardpoint_row(hp: Dictionary, weapon_id: String, pd_on: bool) -> ConsoleCa
 	return card
 
 
+# ------------------------------------------------------------------ groups panel
+
+func _build_groups_panel() -> ConsolePanel:
+	var panel := ConsolePanel.new("Weapon groups", "%d GROUPS" % FireGroup.COUNT)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	panel.add_child(vb)
+	var desc := UiStyle.body_label("Mounts can sit in several groups. Also editable from the pause menu.", 12, UiStyle.TEXT_MUTED)
+	vb.add_child(desc)
+	vb.add_child(ConsoleSection.new("Groups"))
+	_group_editor = GroupEditor.new()
+	_group_editor.setup(_groups, _mount_list())
+	vb.add_child(_group_editor)
+	return panel
+
+
+## One entry per hardpoint for the group editor's columns.
+func _mount_list() -> Array:
+	var out: Array = []
+	for hp: Dictionary in _hull.hardpoints:
+		var hid := String(hp["id"])
+		var w: WeaponDef = null
+		if _weapon_opts.has(hid):
+			w = GameDB.get_weapon(_selected_weapon(hid))
+		else:
+			w = GameDB.get_weapon(String((config.get("loadout", {}) as Dictionary).get(hid, "")))
+		out.append({"id": hid, "weapon": w.display_name if w else ""})
+	return out
+
+
 # ------------------------------------------------------------------ opposition panel
 
 func _build_opposition_panel() -> ConsolePanel:
 	var panel := ConsolePanel.new("Opposition", "HOSTILE", UiStyle.HOSTILE.lerp(UiStyle.TEXT, 0.4))
-	panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0)
+	panel.custom_minimum_size = Vector2(OPPOSITION_WIDTH, 0)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
 	panel.add_child(vb)
@@ -267,6 +299,8 @@ func _selected_weapon(hid: String) -> String:
 func _on_weapon_changed(hid: String) -> void:
 	var w := GameDB.get_weapon(_selected_weapon(hid))
 	(_pd_buttons[hid] as Button).set_pressed_no_signal(w != null and w.pd_capable and w.pd_default)
+	if _group_editor:
+		_group_editor.set_mounts(_mount_list())
 	_refresh_all()
 
 
@@ -281,6 +315,7 @@ func _on_reset() -> void:
 		(_weapon_opts[hid] as OptionButton).select(maxi((_weapon_ids[hid] as Array).find(wid), 0))
 		var w := GameDB.get_weapon(wid)
 		(_pd_buttons[hid] as Button).set_pressed_no_signal(w != null and w.pd_capable and w.pd_default)
+	_group_editor.set_mounts(_mount_list())
 	_refresh_all()
 
 
@@ -355,4 +390,5 @@ func _on_launch() -> void:
 	for eid: String in _counts:
 		if int(_counts[eid]) > 0:
 			enemies[eid] = int(_counts[eid])
-	launch_requested.emit({"hull": config.get("hull", "harrow"), "loadout": loadout, "pd_modes": pd, "enemies": enemies})
+	launch_requested.emit({"hull": config.get("hull", "harrow"), "loadout": loadout, "pd_modes": pd,
+		"groups": FireGroup.list_to_dicts(_groups), "enemies": enemies})

@@ -65,4 +65,5 @@ Answers from the design discussion of 2026-12-05. Add new rows when decisions ar
 | 33-35 | Presentation | Basic primitive models, silent, keyboard + mouse |
 | 36 | Data | Godot Resources (`.tres`) |
 | 37/O | First milestone | Combat layer only: 1 player hull, 3 enemy types |
+| WG | Weapon groups | 6 customizable groups, mounts in several groups, hold/toggle, fire at will (hit odds), salvo/ripple, names, rebindable keys; edited in loadout and pause; utilities will join groups later (`weapon_groups.md`) |
 | UI | Interface style | "Field Console" style from Riven Meridian, Quantico font (`ui_style.md`), adopted 2026-12-05 |

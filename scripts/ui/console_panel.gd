@@ -8,6 +8,8 @@ var title := ""
 var title_color := UiStyle.TEXT_STRONG
 var tag := ""
 var tag_color := UiStyle.TEXT_MUTED
+## Paint an opaque backing first, for panels floating over busy content.
+var opaque := false
 
 
 func _init(p_title := "", p_tag := "", p_tag_color := UiStyle.TEXT_MUTED) -> void:
@@ -35,6 +37,8 @@ func _notification(what: int) -> void:
 
 
 func _draw() -> void:
+	if opaque:
+		draw_rect(Rect2(Vector2.ZERO, size), UiStyle.BACKGROUND, true)
 	UiStyle.draw_panel(self, Rect2(Vector2.ZERO, size))
 	UiStyle.draw_title(self, Vector2(UiStyle.PADDING, 20.0), title, title_color)
 	if tag != "":

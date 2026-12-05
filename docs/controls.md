@@ -1,7 +1,9 @@
 # Controls
 
 Registered in code in `scripts/autoload/controls.gd` (physical keys, so they work on any
-layout). Keep this table in sync with that file and with `BattleHUD.HELP_LINES`.
+layout). Keep this table in sync with that file and with `BattleHUD.HELP_ROWS`.
+Weapon-group keys are rebindable and saved to `user://settings.cfg` (`weapon_groups.md`);
+the other controls are fixed for now.
 
 | Input | Action | Notes |
 |---|---|---|
@@ -17,11 +19,11 @@ layout). Keep this table in sync with that file and with `BattleHUD.HELP_LINES`.
 | Tab | Next target | resets the aim point |
 | Alt (hold) + mouse | Move the aim point in the telescope window | mouse stops steering while held |
 | 1–5 | Aim presets on the target hull | |
-| LMB / RMB / R / F | Fire weapon group 1 / 2 / 3 / 4 | hold |
-| 6 / 7 / 8 / 9 | Toggle fire-at-will for group 1–4 | |
+| LMB / RMB / R / F / G / X | Fire weapon group 1–6 | rebindable; hold, or press to latch in toggle mode |
+| 6 / 7 / 8 / 9 / 0 / - | Toggle fire at will for group 1–6 | rebindable |
 | B | Toggle PD mode on all PD-capable weapons | |
 | Mouse wheel | Camera zoom (distance) | |
-| Esc | Pause / resume | Enter while paused aborts the battle |
+| Esc | Pause / resume | the pause menu includes the weapon group editor; Enter aborts the battle |
 | Enter | Return to skirmish setup after the battle ends | |
 | F1 | Show/hide controls overlay | |
 

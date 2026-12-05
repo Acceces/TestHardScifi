@@ -21,8 +21,8 @@ Code: `scripts/battle/weapon_mount.gd` (`WeaponMount`, one per filled hardpoint)
 
 ## Firing
 A mount fires when it **wants to** and **can**:
-- wants: its group key is held, *or* fire-at-will is on for its group, *or* it is in PD mode
-  and has a missile to engage;
+- wants: one of its fire groups is held/latched, *or* one of its groups is on fire at will and
+  the hit odds are good, *or* it is in PD mode and has a missile to engage (`weapon_groups.md`);
 - can: has a target, solution in range and arc, not overheated, cooldown elapsed, not
   reloading, rounds in the magazine.
 

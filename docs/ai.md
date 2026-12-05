@@ -12,7 +12,7 @@ The AI writes exactly the same inputs as the player controller; it has no extra 
 4. **Lateral brake:** if sideways relative speed exceeds `max_lateral_speed`, push against it.
 5. **Facing:** `face_target` ships keep the nose on the spinal weapon's lead (or on the
    target); others point the nose along their thrust so they get full main-drive acceleration.
-6. **Weapons:** every mount is set to fire-at-will.
+6. **Weapons:** `Ship.ai_fire_all` — every trigger held, salvo (AI ignores fire groups).
 7. **Threats** (every `reaction_time` s, only when the quick boost is ready):
    - an enemy railgun is charging at it and past 40% charge → quick boost sideways with
      probability `dodge_chance`;

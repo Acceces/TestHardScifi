@@ -38,9 +38,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("zoom_out"):
 		battle.camera.zoom(1.0 / 0.88)
 	else:
-		for i in 4:
-			if event.is_action_pressed("faw_%d" % (i + 1)):
-				_toggle_faw(i)
+		for i in mini(Controls.GROUP_COUNT, ship.groups.size()):
+			var g := ship.groups[i]
+			if event.is_action_pressed(Controls.faw_action(i)):
+				g.fire_at_will = not g.fire_at_will
+			elif event.is_action_pressed(Controls.fire_action(i)) and g.trigger_toggle:
+				g.latched = not g.latched
 		for i in 5:
 			if event.is_action_pressed("aim_preset_%d" % (i + 1)):
 				battle.hud.targeting.set_preset(i)
@@ -79,8 +82,8 @@ func tick(dt: float) -> void:
 				break
 		ship.desired_basis = FireControl.look_basis(aim, ship.desired_basis.y)
 
-	for i in 4:
-		ship.fire_groups[i] = Input.is_action_pressed("fire_%d" % (i + 1))
+	for i in mini(Controls.GROUP_COUNT, ship.groups.size()):
+		ship.groups[i].held = Input.is_action_pressed(Controls.fire_action(i))
 
 
 func _rotate_desired(rel: Vector2) -> void:
@@ -112,16 +115,6 @@ func _set_target(t: Ship) -> void:
 	ship.target = t
 	ship.aim_local = Vector3.ZERO
 	battle.hud.targeting.aim_label = "CENTER"
-
-
-func _toggle_faw(group: int) -> void:
-	var any_off := false
-	for m in ship.mounts:
-		if m.group == group and not m.fire_at_will:
-			any_off = true
-	for m in ship.mounts:
-		if m.group == group:
-			m.fire_at_will = any_off
 
 
 func _toggle_pd() -> void:

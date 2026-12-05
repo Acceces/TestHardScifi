@@ -31,7 +31,10 @@ var boost := false
 var quick_boost_request := Vector3.ZERO
 ## Auto-cancels velocity relative to the target when there is no thrust input.
 var flight_assist := true
-var fire_groups: Array[bool] = [false, false, false, false]
+## Player-configured fire groups (FireGroup). The controller sets held/latched.
+var groups: Array[FireGroup] = []
+## AI ships simply hold every trigger.
+var ai_fire_all := false
 ## Orientation the attitude controller steers toward.
 var desired_basis := Basis.IDENTITY
 var target: Ship
@@ -97,8 +100,52 @@ func tick(dt: float) -> void:
 	_update_translation(dt)
 	_update_systems(dt)
 	for m in mounts:
-		m.tick(dt)
+		m.update_solution(dt)
+	_resolve_groups(dt)
+	for m in mounts:
+		m.update_fire(dt)
 	_update_visuals(dt)
+
+
+func mount_by_id(mount_id: String) -> WeaponMount:
+	for m in mounts:
+		if m.id == mount_id:
+			return m
+	return null
+
+
+## Turns group trigger states into each mount's fire_level / free_fire / ripple_token.
+## A mount takes the strongest level of any group it is in; it fires freely if any
+## engaged salvo group holds it, otherwise ripple groups hand out one token at a time.
+func _resolve_groups(dt: float) -> void:
+	for m in mounts:
+		m.fire_level = 2 if ai_fire_all else 0
+		m.free_fire = ai_fire_all
+	if ai_fire_all:
+		return
+	for g in groups:
+		var level := g.level()
+		if level == 0:
+			continue
+		for mid in g.members:
+			var m := mount_by_id(mid)
+			if m == null:
+				continue
+			m.fire_level = maxi(m.fire_level, level)
+			if not g.ripple:
+				m.free_fire = true
+	for g in groups:
+		var level := g.level()
+		if level == 0 or not g.ripple:
+			continue
+		var pick := g.ripple_pick(dt, func(mid: String) -> bool:
+			var m := mount_by_id(mid)
+			return m != null and not m.ripple_token and m.would_fire(level))
+		if pick != "":
+			mount_by_id(pick).ripple_token = true
+	for m in mounts:
+		if m.fire_level == 0:
+			m.ripple_token = false
 
 
 func _update_rotation(dt: float) -> void:

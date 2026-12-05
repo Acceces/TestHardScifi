@@ -50,8 +50,8 @@ Radiator panels on the model glow orange as heat rises.
 See the comments in `scripts/data/hull_def.gd`. Layout fields:
 - `half_extents` — the oriented hit box.
 - `hardpoints` — `{id, type, pos, axis, arc, group}`. `type` is `spinal` / `turret` /
-  `launcher`. Spinal arcs are measured from the nose, turret arcs from `axis`. `group` (0–3)
-  is the fire key (LMB, RMB, R, F).
+  `launcher`. Spinal arcs are measured from the nose, turret arcs from `axis`. `group` (0–5)
+  is the hardpoint's **default** fire group; players regroup freely (`weapon_groups.md`).
 - `aim_points` — up to 5 `{name, pos}` presets for keys 1–5 when this hull is targeted.
 - `model_parts`, `drive_nozzles`, `drive_scale` — placeholder visuals (`ShipModelBuilder`).
 

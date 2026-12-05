@@ -16,10 +16,17 @@
   tooltips with dotted underlines, console panels/cards, wipe and tile-reveal transitions,
   restyled skirmish menu, HUD and telescope panel (`ui_style.md`)
 
+## Done — weapon groups (2026-12-05)
+- Six customizable fire groups with multi-membership, hold/toggle triggers, fire at will
+  driven by hit odds, salvo/ripple, names, rebindable keys saved to user settings; editor in
+  the loadout screen and the pause menu (`weapon_groups.md`)
+
 ## Next up (combat layer)
 - Playtest pass on feel: mouse sensitivity, camera offsets, turn rates, flight assist behaviour
 - Balance pass (missile pressure vs PD, railgun lethality, autocannon vs APS saturation)
-- Utility slot + first abilities (decoy flares, ECM burst, emergency APS recharge)
+- Utility slot + first abilities (decoy flares, ECM burst, emergency APS recharge) — as
+  mounts, so they slot into fire groups
+- Rebinding for the non-group controls
 - Modules (radiators, armour, reactors, extra propellant, extra APS Reserve)
 - Railgun charge telegraph visible on the enemy model, not only in the HUD
 - More enemy variety; rival duel ships; a capital-ship boss

@@ -28,8 +28,8 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
 | `scripts/main.gd` | Top-level flow (skirmish <-> battle), debug CLI flags |
 | `scripts/autoload/` | `GameDB` (loads data by id), `Controls` (all input bindings) |
 | `scripts/data/` | Resource classes: `WeaponDef`, `HullDef`, `EnemyDef` |
-| `scripts/battle/` | `Battle` (manager), `Ship`, `WeaponMount`, `Projectile`, `FireControl`, `PlayerController`, `AIController`, `BattleCamera`, `DustField`, `ShipModelBuilder`, `Fx` |
-| `scripts/ui/` | `UiStyle` (tokens, theme, draw helpers), `Tooltips` + `TooltipView`, `ConsolePanel`/`ConsoleCard`/`ConsoleSection`, `HudPanel`, `ScreenTransition`, `InfoText`, `BattleHUD`, `TargetingWindow`, `SkirmishMenu` |
+| `scripts/battle/` | `Battle` (manager), `Ship`, `FireGroup`, `WeaponMount`, `Projectile`, `FireControl`, `PlayerController`, `AIController`, `BattleCamera`, `DustField`, `ShipModelBuilder`, `Fx` |
+| `scripts/ui/` | `UiStyle` (tokens, theme, draw helpers), `Tooltips` + `TooltipView`, `ConsolePanel`/`ConsoleCard`/`ConsoleSection`, `HudPanel`, `GroupEditor`, `ScreenTransition`, `InfoText`, `BattleHUD`, `TargetingWindow`, `SkirmishMenu` |
 | `assets/fonts/` | Quantico (SIL OFL), the project font |
 | `shaders/starfield.gdshader` | Procedural sky |
 | `data/weapons|hulls|enemies/*.tres` | All tunable content |
@@ -42,6 +42,8 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
 - Simulation runs in `Battle._process` with a fixed order (`docs/combat.md`); no Godot
   physics bodies are used — hit tests are custom swept segment-vs-box.
 - Input actions are registered in `scripts/autoload/controls.gd`, mirrored in `docs/controls.md`.
+  Weapon-group keys are rebindable; user overrides live in `user://settings.cfg`.
+- Firing goes through fire groups (`docs/weapon_groups.md`): mounts never read keys directly.
 - Placeholder art is primitive meshes declared in `HullDef.model_parts`.
 - **All UI follows the Field Console style in `docs/ui_style.md`** (ported from the user's
   Riven Meridian project). Use `UiStyle` tokens/helpers only, attach tooltips with
@@ -55,4 +57,5 @@ Combat vertical slice: 1 player hull (Harrow), 3 enemies (Kite, Mauler, Harrier)
 APS + APS Reserve + Integrity, heat, propellant, quick boost, flight assist, telescope
 targeting window with draggable aim point, Expanse-style long-lens camera, AI, HUD.
 UI restyled to the Field Console style with structured tooltips and transitions.
+Customizable weapon groups (6, rebindable, fire at will by hit odds, salvo/ripple).
 Not built yet: system damage, utility slot, map, meta progression, audio. See `docs/roadmap.md`.

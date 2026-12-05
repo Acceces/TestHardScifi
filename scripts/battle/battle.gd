@@ -18,6 +18,7 @@ var config: Dictionary = {}
 var debug_autopilot := false
 var debug_log := false
 var debug_show_help := false
+var debug_groups_faw := false
 
 var ships: Array[Ship] = []
 var projectiles: Array[Projectile] = []
@@ -95,6 +96,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("confirm") and (paused or result != ""):
 		if result == "":
 			result = "aborted"
+			save_groups()
 		get_viewport().set_input_as_handled()
 		finished.emit(result)
 	elif event.is_action_pressed("help"):
@@ -139,6 +141,13 @@ func _spawn_player() -> void:
 	player.is_player = true
 	player.setup(self, hull, config.get("loadout", hull.default_loadout), config.get("pd_modes", {}), PLAYER_TEAM, hull.display_name)
 	add_child(player)
+	var group_dicts: Array = config.get("groups", [])
+	if group_dicts.is_empty():
+		group_dicts = FireGroup.defaults(hull, config.get("loadout", hull.default_loadout))
+	player.groups = FireGroup.list_from_dicts(group_dicts)
+	if debug_groups_faw:
+		for g in player.groups:
+			g.fire_at_will = true
 	player.global_position = Vector3.ZERO
 	player.desired_basis = player.global_basis
 	ships.append(player)
@@ -290,10 +299,19 @@ func _end(r: String) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	for s in ships:
 		if s.is_player:
-			s.fire_groups = [false, false, false, false]
+			for g in s.groups:
+				g.held = false
+				g.latched = false
 			s.thrust_input = Vector3.ZERO
 			s.boost = false
+	save_groups()
 	print("[Battle] ended: %s after %.1fs" % [r, elapsed])
+
+
+## Writes the player's (possibly edited mid-battle) groups back into the shared config,
+## so the next battle and the loadout screen keep them.
+func save_groups() -> void:
+	config["groups"] = FireGroup.list_to_dicts(player.groups)
 
 
 # ------------------------------------------------------------------ spawning & events

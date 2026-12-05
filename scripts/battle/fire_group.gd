@@ -1,0 +1,117 @@
+class_name FireGroup
+extends RefCounted
+## One player-configurable fire group. Members are hardpoint (mount) ids, so any mount
+## can be in several groups, and future utility mounts (flares, jammers) join the same
+## way. See docs/weapon_groups.md.
+##
+## Trigger levels a group gives its members (WeaponMount.fire_level):
+##   2 "forced"  — group key held (hold mode) or latched (toggle mode): fire on any solution
+##   1 "auto"    — fire at will: fire only when the targeting computer rates the hit odds good
+##   0           — nothing
+
+const COUNT := 6
+
+var name := ""
+var members: Array[String] = []
+## false = fires while the key is held; true = a press latches firing on/off.
+var trigger_toggle := false
+var fire_at_will := false
+## false = salvo (members fire together); true = ripple (one member at a time).
+var ripple := false
+var ripple_interval := 0.3
+
+# runtime
+var held := false
+var latched := false
+var _timer := 0.0
+var _next := 0
+
+
+func active() -> bool:
+	return latched if trigger_toggle else held
+
+
+func level() -> int:
+	if active():
+		return 2
+	return 1 if fire_at_will else 0
+
+
+func has_member(mount_id: String) -> bool:
+	return members.has(mount_id)
+
+
+func set_member(mount_id: String, on: bool) -> void:
+	if on and not members.has(mount_id):
+		members.append(mount_id)
+	elif not on:
+		members.erase(mount_id)
+
+
+## Ripple bookkeeping: returns the member that may fire next, or "" (called by Ship).
+func ripple_pick(dt: float, can_fire: Callable) -> String:
+	_timer -= dt
+	if _timer > 0.0 or members.is_empty():
+		return ""
+	for i in members.size():
+		var idx := (_next + i) % members.size()
+		if can_fire.call(members[idx]):
+			_next = (idx + 1) % members.size()
+			_timer = ripple_interval
+			return members[idx]
+	return ""
+
+
+func to_dict() -> Dictionary:
+	return {"name": name, "members": members.duplicate(), "trigger_toggle": trigger_toggle,
+		"fire_at_will": fire_at_will, "ripple": ripple, "ripple_interval": ripple_interval}
+
+
+static func from_dict(d: Dictionary) -> FireGroup:
+	var g := FireGroup.new()
+	g.name = String(d.get("name", ""))
+	for m in d.get("members", []):
+		g.members.append(String(m))
+	g.trigger_toggle = bool(d.get("trigger_toggle", false))
+	g.fire_at_will = bool(d.get("fire_at_will", false))
+	g.ripple = bool(d.get("ripple", false))
+	g.ripple_interval = float(d.get("ripple_interval", 0.3))
+	return g
+
+
+static func list_from_dicts(list: Array) -> Array[FireGroup]:
+	var out: Array[FireGroup] = []
+	for d in list:
+		out.append(from_dict(d))
+	while out.size() < COUNT:
+		var g := FireGroup.new()
+		g.name = "Group %d" % (out.size() + 1)
+		out.append(g)
+	return out
+
+
+static func list_to_dicts(groups: Array[FireGroup]) -> Array:
+	var out: Array = []
+	for g in groups:
+		out.append(g.to_dict())
+	return out
+
+
+## Default groups for a hull: each hardpoint's `group` field puts it in that group,
+## named after the weapon it carries.
+static func defaults(hull: HullDef, loadout: Dictionary) -> Array:
+	var groups: Array[FireGroup] = []
+	for i in COUNT:
+		var g := FireGroup.new()
+		g.name = "Group %d" % (i + 1)
+		groups.append(g)
+	for hp: Dictionary in hull.hardpoints:
+		var i := int(hp.get("group", 0))
+		if i < 0 or i >= COUNT:
+			continue
+		var hid := String(hp["id"])
+		groups[i].members.append(hid)
+		var w := GameDB.get_weapon(String(loadout.get(hid, "")))
+		if w and groups[i].members.size() == 1:
+			groups[i].name = w.display_name
+	return list_to_dicts(groups)

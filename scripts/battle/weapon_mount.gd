@@ -3,14 +3,23 @@ extends RefCounted
 ## One weapon installed on one hardpoint. Holds ammo/cooldown/charge state and runs the
 ## targeting computer for that weapon every frame. See docs/weapons.md and docs/targeting.md.
 
+## Fire-at-will only shoots when the targeting computer rates the hit odds at least this.
+const FAW_CONFIDENCE := 0.5
+
 var ship: Ship
 var hp: Dictionary
 var def: WeaponDef
-var group := 0
+## Hardpoint id; fire groups list their members by this id.
+var id := ""
 ## Point-defense mode: auto-engage incoming missiles first (flak / interceptors only).
 var pd_mode := false
-## Fire automatically whenever a solution exists (player toggles; AI always on).
-var fire_at_will := false
+
+# --- set each frame by Ship._resolve_groups (see FireGroup)
+## 0 = no group wants it, 1 = fire at will (good odds only), 2 = trigger held/latched.
+var fire_level := 0
+## True if an engaged group fires in salvo; otherwise it waits for a ripple token.
+var free_fire := false
+var ripple_token := false
 
 var cooldown := 0.0
 var reload_left := 0.0
@@ -27,6 +36,8 @@ var in_arc := false
 var in_range := false
 var aim_dir := Vector3.FORWARD
 var lead_time := 0.0
+## Targeting computer's hit-odds estimate for the current solution, 0..1.
+var confidence := 0.0
 var laser_active := false
 
 var _salvo_left := 0
@@ -39,7 +50,7 @@ func _init(p_ship: Ship, p_hp: Dictionary, p_def: WeaponDef) -> void:
 	ship = p_ship
 	hp = p_hp
 	def = p_def
-	group = int(hp.get("group", 0))
+	id = String(hp.get("id", ""))
 	mag = def.magazine
 	reserve = def.total_ammo
 
@@ -65,7 +76,8 @@ func can_fire() -> bool:
 		and (def.magazine <= 0 or mag > 0) and has_solution
 
 
-func tick(dt: float) -> void:
+## Phase 1 (every frame, before groups resolve): timers, target, solution, hit odds.
+func update_solution(dt: float) -> void:
 	cooldown -= dt
 	if reload_left > 0.0:
 		reload_left -= dt
@@ -74,13 +86,37 @@ func tick(dt: float) -> void:
 	laser_active = false
 	_pick_target()
 	_compute_solution()
-	var wants := fire_at_will or ship.fire_groups[group] or (pd_mode and engaged_target is Projectile)
+
+
+## Whether it would shoot now at trigger `level` (used for ripple ordering too).
+func would_fire(level: int) -> bool:
+	if not can_fire():
+		return false
+	return level >= 2 or confidence >= FAW_CONFIDENCE
+
+
+## Phase 2 (after Ship._resolve_groups): decide and fire.
+func update_fire(dt: float) -> void:
+	var pd_engaging := pd_mode and engaged_target is Projectile
+	var wants := pd_engaging
+	if not wants and fire_level > 0 and (free_fire or ripple_token):
+		wants = fire_level >= 2 or confidence >= FAW_CONFIDENCE or (charging and def.charge_time > 0.0)
 	if def.charge_time > 0.0:
 		_tick_charge(dt, wants)
 	elif wants and can_fire():
 		_fire(dt)
+		ripple_token = false
 	_tick_salvo(dt)
 	_update_beam()
+
+
+## Fire groups this mount belongs to, as their key texts ("LMB R").
+func group_keys() -> String:
+	var keys: PackedStringArray = []
+	for i in ship.groups.size():
+		if ship.groups[i].has_member(id):
+			keys.append(Controls.binding_text(Controls.fire_action(i)))
+	return " ".join(keys) if not keys.is_empty() else "--"
 
 
 func shutdown() -> void:
@@ -110,6 +146,8 @@ func status_text() -> String:
 		return "FIRING"
 	if cooldown > 0.0:
 		return "CYCLING"
+	if fire_level == 1 and confidence < FAW_CONFIDENCE:
+		return "LOW ODDS"
 	return "READY"
 
 
@@ -168,6 +206,25 @@ func _compute_solution() -> void:
 		var ref := ship.forward() if mount_type() == "spinal" else axis()
 		in_arc = rad_to_deg(ref.angle_to(aim_dir)) <= float(hp.get("arc", 180.0))
 	has_solution = in_arc and in_range
+	confidence = _estimate_confidence(m.distance_to(tpos))
+
+
+## Hit odds: target size against the miss expected from dispersion at this range plus how
+## far the target could dodge with its RCS during the round's flight time. Missiles and
+## lasers use range bands instead. Point-defense targets always count as good odds.
+func _estimate_confidence(dist: float) -> float:
+	if not (engaged_target is Ship):
+		return 1.0
+	match def.kind:
+		WeaponDef.Kind.LASER:
+			return 1.0 if dist <= def.falloff_start else 0.0
+		WeaponDef.Kind.MISSILE:
+			return 1.0 if dist <= def.max_range * 0.7 else 0.0
+	var t := engaged_target as Ship
+	var size := t.radius() * 0.6
+	var spread_miss := dist * tan(deg_to_rad(def.spread_deg))
+	var dodge := 0.5 * t.hull.rcs_accel * lead_time * lead_time
+	return clampf(size / maxf(spread_miss + dodge, 0.01), 0.0, 1.0)
 
 
 # ------------------------------------------------------------------ firing
@@ -228,6 +285,7 @@ func _shoot_projectile() -> void:
 		p.pd_shot = engaged_target is Projectile
 	cooldown = def.fire_interval
 	ship.heat += def.heat_per_shot
+	ripple_token = false
 	_consume_round()
 	ship.battle.on_weapon_fired(self)
 
