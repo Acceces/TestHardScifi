@@ -24,13 +24,12 @@ var alive := true
 var mounts: Array[WeaponMount] = []
 
 # --- control inputs (written by the controller)
-## Desired thrust direction in world space, length <= 1.
+## Desired RCS thrust direction in world space, length <= 1.
 var thrust_input := Vector3.ZERO
-var boost := false
-## Non-zero for one frame to request a quick boost in that world direction.
-var quick_boost_request := Vector3.ZERO
-## Auto-cancels velocity relative to the target when there is no thrust input.
-var flight_assist := true
+## Main drive firing: full main-drive thrust along the nose.
+var main_drive := false
+## The player's nose-tracking toggle is on (HUD only; the controller does the steering).
+var tracking := false
 ## Player-configured fire groups (FireGroup). The controller sets held/latched.
 var groups: Array[FireGroup] = []
 ## AI ships simply hold every trigger.
@@ -44,7 +43,6 @@ var aim_local := Vector3.ZERO
 # --- derived / visual
 var drive_throttle := 0.0
 var last_accel := Vector3.ZERO
-var qb_cooldown := 0.0
 var _aps_cooldown := 0.0
 var _aps_regen_timer := 0.0
 var _model: Node3D
@@ -169,49 +167,19 @@ func _update_rotation(dt: float) -> void:
 
 
 func _update_translation(dt: float) -> void:
-	var fwd := forward()
-	var input := thrust_input.limit_length(1.0)
-	var assisting := false
-	var rel := Vector3.ZERO
-	if flight_assist and input.length() < 0.05:
-		var ref_vel := target.velocity if (target and target.alive) else Vector3.ZERO
-		rel = velocity - ref_vel
-		if rel.length() > 0.05:
-			input = -rel.normalized()
-			assisting = true
+	# Translation keys are RCS only, in any direction. The main drive is separate: it can
+	# only push along the nose, and only while `main_drive` is on (Shift / AI).
 	var accel := Vector3.ZERO
 	drive_throttle = 0.0
-	if propellant > 0.0 and input.length() > 0.001:
-		# The main drive only pushes along the nose; everything else is RCS.
-		var main_part := maxf(input.dot(fwd), 0.0)
-		var rcs_vec := input - fwd * main_part
-		var boosting := boost and main_part > 0.0 and not assisting
-		var main_a := hull.main_accel * (hull.boost_mult if boosting else 1.0)
-		accel = fwd * main_part * main_a + rcs_vec * hull.rcs_accel
-		var scale := 1.0
-		if assisting:
-			# Never overshoot: only cancel the relative velocity that is actually left.
-			var full := accel.length()
-			accel = accel.limit_length(rel.length() / dt)
-			scale = accel.length() / maxf(full, 0.001)
-		drive_throttle = main_part * (hull.boost_mult if boosting else 1.0) * scale
-		if boosting:
-			heat += hull.boost_heat_per_second * dt
-		var dv := accel.length() * dt
-		propellant = maxf(propellant - dv, 0.0)
+	if propellant > 0.0:
+		accel = thrust_input.limit_length(1.0) * hull.rcs_accel
+		if main_drive:
+			accel += forward() * hull.main_accel
+			drive_throttle = 1.0
+			heat += hull.drive_heat_per_second * dt
+		propellant = maxf(propellant - accel.length() * dt, 0.0)
 	last_accel = accel
 	velocity += accel * dt
-
-	qb_cooldown -= dt
-	if quick_boost_request != Vector3.ZERO:
-		if qb_cooldown <= 0.0 and propellant >= hull.quick_boost_dv and not overheated:
-			velocity += quick_boost_request.normalized() * hull.quick_boost_dv
-			propellant -= hull.quick_boost_dv
-			heat += hull.quick_boost_heat
-			qb_cooldown = hull.quick_boost_cooldown
-			battle.on_quick_boost(self, quick_boost_request.normalized())
-		quick_boost_request = Vector3.ZERO
-
 	global_position += velocity * dt
 
 

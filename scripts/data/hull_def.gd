@@ -24,23 +24,20 @@ extends Resource
 @export var aps_range := 600.0
 
 @export_group("Propulsion")
-## Main drive acceleration (m/s^2), only along the ship's nose.
+## Main drive acceleration (m/s^2), only along the ship's nose, while the drive is lit.
 @export var main_accel := 60.0
-@export var boost_mult := 2.0
-## RCS acceleration in any direction (m/s^2).
+## RCS acceleration in any direction (m/s^2): the translation keys.
 @export var rcs_accel := 18.0
 @export var max_turn_rate := 70.0
 @export var turn_accel := 140.0
-@export var quick_boost_dv := 45.0
-@export var quick_boost_cooldown := 1.5
-@export var quick_boost_heat := 12.0
 ## Total delta-v budget for one battle (m/s).
 @export var propellant_dv := 4000.0
 
 @export_group("Thermal")
 @export var heat_capacity := 100.0
 @export var heat_dissipation := 12.0
-@export var boost_heat_per_second := 6.0
+## Heat added per second while the main drive burns.
+@export var drive_heat_per_second := 6.0
 
 @export_group("Layout")
 ## Array of Dictionaries: {id, type ("spinal"/"turret"/"launcher"), pos, axis, arc, group}

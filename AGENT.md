@@ -42,7 +42,8 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
 - Simulation runs in `Battle._process` with a fixed order (`docs/combat.md`); no Godot
   physics bodies are used — hit tests are custom swept segment-vs-box.
 - Input actions are registered in `scripts/autoload/controls.gd`, mirrored in `docs/controls.md`.
-  Weapon-group keys are rebindable; user overrides live in `user://settings.cfg`.
+  Weapon-group keys belong to each FireGroup (unbound by default) and are copied onto slot
+  actions by `Controls.apply_groups`.
 - Firing goes through fire groups (`docs/weapon_groups.md`): mounts never read keys directly.
 - Placeholder art is primitive meshes declared in `HullDef.model_parts`.
 - **All UI follows the Field Console style in `docs/ui_style.md`** (ported from the user's
@@ -54,8 +55,8 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
 ## Current state (2026-12-05)
 Combat vertical slice: 1 player hull (Harrow), 3 enemies (Kite, Mauler, Harrier),
 6 weapons (railgun, autocannon, flak, laser, guided missiles, interceptor missiles),
-APS + APS Reserve + Integrity, heat, propellant, quick boost, flight assist, telescope
+APS + APS Reserve + Integrity, heat, propellant, RCS + Shift main drive, nose tracking, telescope
 targeting window with draggable aim point, Expanse-style long-lens camera, AI, HUD.
 UI restyled to the Field Console style with structured tooltips and transitions.
-Customizable weapon groups (6, rebindable, fire at will by hit odds, salvo/ripple).
+Customizable weapon groups (start with 1, up to 6, unbound keys set per group, fire at will by hit odds, salvo/ripple).
 Not built yet: system damage, utility slot, map, meta progression, audio. See `docs/roadmap.md`.

@@ -110,12 +110,13 @@ func update_fire(dt: float) -> void:
 	_update_beam()
 
 
-## Fire groups this mount belongs to, as their key texts ("LMB R").
+## Fire groups this mount belongs to, as their key texts ("LMB R"); "G2" for an unbound group.
 func group_keys() -> String:
 	var keys: PackedStringArray = []
 	for i in ship.groups.size():
 		if ship.groups[i].has_member(id):
-			keys.append(Controls.binding_text(Controls.fire_action(i)))
+			var k := Controls.key_text(ship.groups[i].fire_key)
+			keys.append(k if k != "" else "G%d" % (i + 1))
 	return " ".join(keys) if not keys.is_empty() else "--"
 
 

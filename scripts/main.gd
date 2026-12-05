@@ -29,7 +29,8 @@ func _ready() -> void:
 	add_child(tooltips)
 	_transition = ScreenTransition.new()
 	add_child(_transition)
-	config = SkirmishMenu.default_config()
+	# The menu starts blank; --autostart uses a filled test configuration.
+	config = SkirmishMenu.test_config() if _args.has("autostart") else SkirmishMenu.default_config()
 	if _args.has("enemies"):
 		var e := {}
 		for pair: String in String(_args["enemies"]).split(","):

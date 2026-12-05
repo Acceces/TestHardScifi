@@ -13,10 +13,10 @@ Code: `scripts/battle/weapon_mount.gd` (`WeaponMount`, one per filled hardpoint)
 
 ## Mount types and arcs
 - **spinal** — fixed along the keel; fires only if the lead direction is within `arc`
-  (2–4°) of the nose. Aim it with the whole ship (hold C to auto-align).
+  (2–4°) of the nose. Aim it with the whole ship (toggle nose tracking with middle mouse).
 - **turret** — fires if the lead direction is within `arc` of the mount's `axis`
   (e.g. dorsal turret: 100° from straight up, so it covers the upper hemisphere plus a bit).
-  Rolling the ship changes which turrets bear.
+  Pitching/yawing the ship changes which turrets bear.
 - **launcher** — always "in arc"; missiles turn on their own.
 
 ## Firing

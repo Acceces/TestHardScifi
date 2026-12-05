@@ -68,7 +68,7 @@ separated by `  |  `.
 - **Buttons:** quiet until touched; pressed/on = accent-tinted fill and accent frame, never a
   solid bright block; disabled = faint, with the reason in the tooltip; no focus ring. Rows of
   buttons are equal size. Destructive buttons use `UiStyle.make_red`.
-- **Tags** (`draw_tag`): small framed caps markers for toggles (FA, BOOST, FAW, PD) — accent when on.
+- **Tags** (`draw_tag`): small framed caps markers for toggles (DRIVE, TRACK, PD) — accent when on.
 - **Dropdowns:** flat list, hovered row on CARD_HOVER, chosen item marked by a 3×12 accent bar.
 
 ## Tooltips

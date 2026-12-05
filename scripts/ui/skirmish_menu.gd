@@ -30,7 +30,13 @@ var _groups: Array[FireGroup] = []
 var _group_editor: GroupEditor
 
 
+## Blank slate: nothing fitted, no groups filled, no enemies (the starting menu state).
 static func default_config() -> Dictionary:
+	return {"hull": "harrow", "loadout": {}, "pd_modes": {}, "groups": FireGroup.list_to_dicts(FireGroup.list_from_dicts([])), "enemies": {}}
+
+
+## The hull's default loadout vs 1 Kite + 1 Mauler, for --autostart tests.
+static func test_config() -> Dictionary:
 	var hull := GameDB.get_hull("harrow")
 	return {"hull": "harrow", "loadout": hull.default_loadout.duplicate(), "pd_modes": default_pd(hull, hull.default_loadout),
 		"groups": FireGroup.defaults(hull, hull.default_loadout), "enemies": {"kite": 1, "mauler": 1}}
@@ -52,10 +58,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(func() -> void: size = get_viewport_rect().size)
 	_hull = GameDB.get_hull(String(config.get("hull", "harrow")))
 	_counts = (config.get("enemies", {}) as Dictionary).duplicate()
-	var group_dicts: Array = config.get("groups", [])
-	if group_dicts.is_empty():
-		group_dicts = FireGroup.defaults(_hull, config.get("loadout", {}))
-	_groups = FireGroup.list_from_dicts(group_dicts)
+	_groups = FireGroup.list_from_dicts(config.get("groups", []))
 
 	var bg := ColorRect.new()
 	bg.color = UiStyle.BACKGROUND
@@ -106,11 +109,11 @@ func _build_ship_panel() -> ConsolePanel:
 	_field(grid, "APS", "%s  |  %s" % [UiStyle.fmt_int(h.max_aps), UiStyle.fmt_int(h.aps_reserve)],
 		Tooltips.compose("Active protection charge, then stored reserve.", ["Regenerates %s/s after %s s without contact" % [UiStyle.fmt_int(h.aps_regen_rate), InfoText._num(h.aps_regen_delay)]],
 		["One interception every %s s inside %s m" % [InfoText._num(h.aps_intercept_interval), UiStyle.fmt_int(h.aps_range)]], ["Reserve does not refill during a battle"]))
-	_field(grid, "Propellant", "%s m/s" % UiStyle.fmt_int(h.propellant_dv), Tooltips.compose("Delta-v budget for one battle.", [], ["Every thrust, assist and quick boost spends it"]))
-	_field(grid, "Main drive", "%s m/s²" % UiStyle.fmt_int(h.main_accel), Tooltips.compose("Thrust along the nose only.", [], ["Boost: %s" % UiStyle.fmt_mult(h.boost_mult)]))
-	_field(grid, "RCS", "%s m/s²" % UiStyle.fmt_int(h.rcs_accel), Tooltips.compose("Thrust in every other direction.", [], ["Facing decides which of the two applies"]))
+	_field(grid, "Propellant", "%s m/s" % UiStyle.fmt_int(h.propellant_dv), Tooltips.compose("Delta-v budget for one battle.", [], ["Main drive and RCS both spend it"]))
+	_field(grid, "Main drive", "%s m/s²" % UiStyle.fmt_int(h.main_accel), Tooltips.compose("Thrust along the nose only, while lit.", [], ["Heat %s per second of burn" % UiStyle.fmt_int(h.drive_heat_per_second)]))
+	_field(grid, "RCS", "%s m/s²" % UiStyle.fmt_int(h.rcs_accel), Tooltips.compose("Thrusters for translation in any direction.", [], ["%s of the main drive" % UiStyle.fmt_mult(h.rcs_accel / h.main_accel)]))
 	_field(grid, "Turn rate", "%s°/s" % UiStyle.fmt_int(h.max_turn_rate), Tooltips.compose("Fastest rotation of the hull.", [], ["Angular acceleration %s°/s²" % UiStyle.fmt_int(h.turn_accel)]))
-	_field(grid, "Quick boost", "%s m/s" % UiStyle.fmt_int(h.quick_boost_dv), Tooltips.compose("Instant sidestep for dodging slugs.", [], ["Cooldown %s s, heat %s" % [InfoText._num(h.quick_boost_cooldown), UiStyle.fmt_int(h.quick_boost_heat)]]))
+	_field(grid, "Radiators", "%s/s" % UiStyle.fmt_int(h.heat_dissipation), Tooltips.compose("Heat shed every second.", [], ["Weapons and the main drive add heat"]))
 	_field(grid, "Heat sink", UiStyle.fmt_int(h.heat_capacity), Tooltips.compose("Heat stored before weapons shut down.", [], ["Radiators shed %s per second" % UiStyle.fmt_int(h.heat_dissipation)], ["Overheat locks weapons until 40%"]))
 	_field(grid, "Hardpoints", str(h.hardpoints.size()), "")
 
@@ -181,11 +184,12 @@ func _hardpoint_row(hp: Dictionary, weapon_id: String, pd_on: bool) -> ConsoleCa
 # ------------------------------------------------------------------ groups panel
 
 func _build_groups_panel() -> ConsolePanel:
-	var panel := ConsolePanel.new("Weapon groups", "%d GROUPS" % FireGroup.COUNT)
+	var panel := ConsolePanel.new("Weapon groups", "UP TO %d" % FireGroup.MAX)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
 	panel.add_child(vb)
-	var desc := UiStyle.body_label("Mounts can sit in several groups. Also editable from the pause menu.", 12, UiStyle.TEXT_MUTED)
+	var desc := UiStyle.body_label("Groups start unbound: give each a fire key. Mounts can sit in several groups. Also editable from the pause menu.", 12, UiStyle.TEXT_MUTED)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(desc)
 	vb.add_child(ConsoleSection.new("Groups"))
 	_group_editor = GroupEditor.new()
@@ -237,7 +241,7 @@ func _build_opposition_panel() -> ConsolePanel:
 	grid.add_theme_constant_override("h_separation", 6)
 	vb.add_child(grid)
 	var reset := Button.new()
-	reset.text = "RESET LOADOUT"
+	reset.text = "CLEAR LOADOUT"
 	reset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reset.custom_minimum_size = Vector2(0, 30)
 	reset.pressed.connect(_on_reset)
@@ -299,9 +303,21 @@ func _selected_weapon(hid: String) -> String:
 func _on_weapon_changed(hid: String) -> void:
 	var w := GameDB.get_weapon(_selected_weapon(hid))
 	(_pd_buttons[hid] as Button).set_pressed_no_signal(w != null and w.pd_capable and w.pd_default)
+	_auto_group(hid, w)
 	if _group_editor:
 		_group_editor.set_mounts(_mount_list())
 	_refresh_all()
+
+
+## A newly fitted weapon in no group joins the first group, so binding one key is enough
+## to fire it. Removing a weapon leaves the groups alone.
+func _auto_group(hid: String, w: WeaponDef) -> void:
+	if w == null:
+		return
+	for g in _groups:
+		if g.has_member(hid):
+			return
+	_groups[0].members.append(hid)
 
 
 func _change_count(eid: String, delta: int) -> void:
@@ -309,12 +325,11 @@ func _change_count(eid: String, delta: int) -> void:
 	_refresh_all()
 
 
+## Back to the blank slate: every mount empty.
 func _on_reset() -> void:
 	for hid: String in _weapon_opts:
-		var wid := String(_hull.default_loadout.get(hid, ""))
-		(_weapon_opts[hid] as OptionButton).select(maxi((_weapon_ids[hid] as Array).find(wid), 0))
-		var w := GameDB.get_weapon(wid)
-		(_pd_buttons[hid] as Button).set_pressed_no_signal(w != null and w.pd_capable and w.pd_default)
+		(_weapon_opts[hid] as OptionButton).select(0)
+		(_pd_buttons[hid] as Button).set_pressed_no_signal(false)
 	_group_editor.set_mounts(_mount_list())
 	_refresh_all()
 
@@ -357,7 +372,10 @@ func _refresh_all() -> void:
 	if total == 0:
 		Tooltips.attach(_launch, Tooltips.compose("Start the battle.", [], [], ["Needs at least one hostile ship"]))
 	else:
-		Tooltips.attach(_launch, Tooltips.compose("Start the battle.", [], ["%d hostile ships, %d of %d mounts filled" % [total, filled, _weapon_opts.size()]]))
+		var cons: Array = []
+		if filled == 0:
+			cons.append("No weapons fitted")
+		Tooltips.attach(_launch, Tooltips.compose("Start the battle.", [], ["%d hostile ships, %d of %d mounts filled" % [total, filled, _weapon_opts.size()]], cons))
 	_ribbon.queue_redraw()
 
 

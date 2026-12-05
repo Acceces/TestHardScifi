@@ -10,18 +10,14 @@ const CENTER_W := 760.0
 const HELP_ROWS := [
 	["W / S", "Close / open range to target"],
 	["A / D", "Strafe left / right"],
-	["Space / Ctrl", "Strafe up / down"],
-	["Shift", "Boost (main drive, along the nose)"],
-	["V", "Quick boost"],
-	["Z", "Flight assist on / off"],
+	["Q / E", "Strafe up / down"],
+	["Shift", "Main drive (pushes along the nose)"],
 	["Mouse", "Steer the nose"],
-	["Q / E", "Roll"],
-	["C (hold)", "Nose to target / railgun lead"],
-	["Group keys", "Fire weapon group 1-6 (default LMB RMB R F G X)"],
-	["6 - 0, -", "Fire at will, group 1-6"],
+	["MMB", "Nose tracking on / off"],
+	["Group keys", "Fire a group / toggle its fire at will (set in the group editor)"],
 	["Alt + mouse", "Move the aim point (telescope)"],
 	["1 - 5", "Aim presets"],
-	["Tab", "Next target"],
+	["Space", "Next target"],
 	["B", "Point-defense mode"],
 	["Wheel", "Camera zoom"],
 	["Esc", "Pause"],
@@ -168,9 +164,8 @@ func _draw_ship_panel(c: Control, full: Vector2) -> void:
 	# Status tags, right to left.
 	var tx := full.x - UiStyle.PADDING
 	var tags: Array = [
-		["FA", p.flight_assist, true],
-		["BOOST", p.boost and p.drive_throttle > 0.0, true],
-		["QB" if p.qb_cooldown <= 0.0 else "QB %.1f" % p.qb_cooldown, false, p.qb_cooldown <= 0.0],
+		["TRACK", p.tracking, true],
+		["DRIVE", p.main_drive and p.drive_throttle > 0.0, true],
 	]
 	for tag: Array in tags:
 		var tw := UiStyle.label_font().get_string_size(String(tag[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 12.0
@@ -217,7 +212,8 @@ func _draw_ship_panel(c: Control, full: Vector2) -> void:
 		var r := Rect2(x + (k % 2) * (chip_w + 4.0), y + floorf(k / 2.0) * 26.0, chip_w, 22.0)
 		var on := g.active()
 		UiStyle.draw_card(c, r, UiStyle.ACCENT if on else UiStyle.FRIENDLY)
-		UiStyle.draw_label(c, r.position + Vector2(9, 15), Controls.binding_text(Controls.fire_action(used[k])), UiStyle.ACCENT_TEXT if on else UiStyle.TEXT_MUTED)
+		var key := Controls.key_text(g.fire_key)
+		UiStyle.draw_label(c, r.position + Vector2(9, 15), key if key != "" else "--", UiStyle.ACCENT_TEXT if on else (UiStyle.TEXT_MUTED if key != "" else UiStyle.TEXT_FAINT))
 		var label := g.name if g.name != "" else "Group %d" % (used[k] + 1)
 		UiStyle.draw_text(c, r.position + Vector2(48, 16), label.left(14), UiStyle.ACCENT_TEXT if g.latched else UiStyle.TEXT_STRONG, 11)
 		var tag := "AUTO" if g.fire_at_will else ("RPL" if g.ripple else "")

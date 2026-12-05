@@ -6,9 +6,14 @@ hotkeys. Code: `scripts/battle/fire_group.gd` (`FireGroup`), `Ship._resolve_grou
 key rebinding in `scripts/autoload/controls.gd`.
 
 ## Model
-- **Six groups.** Each has a name, a member list, a trigger mode, fire at will, and a sequence.
+- **One group by default, up to six.** A loadout starts with a single empty, unbound
+  "Group 1". ADD GROUP adds more (up to `FireGroup.MAX` = 6); each row's red cross removes one
+  (at least one always stays). Groups below a removed one move up and keep their keys.
 - **Members are mount (hardpoint) ids**, and a mount can be in **any number of groups**
-  (e.g. railgun alone in group 1 and also in an "alpha" group with everything else).
+  (e.g. railgun alone in one group and also in an "alpha" group with everything else).
+- **Keys belong to the group** (`FireGroup.fire_key`, `faw_key`) and are **unbound by
+  default**. `Controls.apply_groups` copies them onto the slot actions `group_fire_N` /
+  `group_faw_N` (N = the group's position) whenever groups change and at battle start.
 - Groups are generic: when utility equipment (flares, jammers) arrives as its own mount type,
   it joins groups the same way.
 
@@ -40,20 +45,13 @@ The HUD shows **LOW ODDS** on a weapon whose group is on fire at will but is hol
 Point-defense mode (B) is independent of groups: a PD mount always engages incoming missiles.
 
 ## Keys
-| Group | Fire key | Fire-at-will toggle |
-|---|---|---|
-| 1 | LMB | 6 |
-| 2 | RMB | 7 |
-| 3 | R | 8 |
-| 4 | F | 9 |
-| 5 | G | 0 |
-| 6 | X | - |
-
-All twelve are **rebindable** in the group editor: click a key button, then press any key or
-mouse button (wheel excluded; Esc cancels). If another group already uses that input, the two
-swap; if a non-group control uses it, the rebind is refused with the reason shown. Bindings
-are saved to `user://settings.cfg` (`[bindings]` section) and loaded at startup.
-Rebinding other controls is not built yet.
+Every group has two key slots in the editor: **Fire** and **Auto** (fire-at-will toggle).
+Both start unbound (`--`). Click a slot, then press any key or mouse button (wheel excluded).
+Esc cancels, Backspace unbinds. If another group already uses that input, it moves here and
+that slot gets this slot's old key (a swap, or unbound if this slot was empty). Inputs used by
+fixed controls (movement, Space, B, Esc...) are refused with the reason shown.
+Bindings live in the group config (in memory for the session, carried between battles); they
+are not saved to disk.
 
 ## Where groups are edited
 - **Loadout screen** (skirmish test bench now, station refits later): the Weapon groups panel.
@@ -61,17 +59,18 @@ Rebinding other controls is not built yet.
   not hardware, so they can change mid-fight. Edits apply immediately and are written back to
   the battle config, so they carry into the next battle.
 
-Editor row: `[fire key] [auto key] [name] [one IN toggle per mount] [HOLD/TOGGLE] [FAW] [SALVO/RIPPLE]`.
-Footer: RESET KEYS (default bindings), CLEAR GROUPS (remove every member).
+Editor row: `[fire key] [auto key] [name] [one IN toggle per mount] [HOLD/TOGGLE] [FAW] [SALVO/RIPPLE] [x remove]`.
+Footer: status line, ADD GROUP, CLEAR GROUPS (remove every member; names, keys and settings stay).
 
 ## Defaults
-`FireGroup.defaults(hull, loadout)`: each hardpoint's `group` field in the hull data puts it in
-that group, and the group is named after the weapon. Harrow: railgun → 1, autocannon → 2,
-flak → 3, missiles → 4; groups 5 and 6 start empty. All hold-triggered, salvo, fire at will off.
+- **Player loadouts:** one empty, unbound group. In the loadout screen a newly fitted weapon
+  that is in no group joins the first group, so binding one key is enough to fire it.
+- **`--autostart` test config** (`FireGroup.defaults`): one group per hardpoint `group` index,
+  named after the weapon, bound to LMB / RMB / R / F with fire at will on 6 / 7 / 8 / 9.
 
 ## In the HUD
-- Weapon cards show the keys of every group the mount is in (accent while a group is forcing it).
-- The GROUPS section of the ship panel has one chip per non-empty group: key, name,
+- Weapon cards show the keys of every group the mount is in (`G2` for an unbound group; accent while a group is forcing it).
+- The GROUPS section of the ship panel has one chip per non-empty group: key (`--` if unbound), name,
   `AUTO` when fire at will is on, `RPL` for ripple; the stripe turns accent while it fires or is latched.
 
 ## AI

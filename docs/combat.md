@@ -48,5 +48,5 @@ Esc toggles `Battle.paused` (the simulation stops; effects already spawned finis
 The mouse is released while paused.
 
 ## Events/hooks on Battle
-`on_weapon_fired`, `on_ship_hit`, `on_quick_boost` — currently visual (muzzle flashes,
+`on_weapon_fired`, `on_ship_hit` — currently visual (muzzle flashes,
 camera shake). They are the place to hook audio and stats later.

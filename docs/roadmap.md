@@ -1,8 +1,8 @@
 # Roadmap, open questions, known issues
 
 ## Done — combat vertical slice (2026-12-05)
-- 3D Newtonian ships: nose-only main drive vs RCS, bang-bang attitude control, flight assist,
-  quick boost, heat, propellant
+- 3D Newtonian ships: RCS translation + nose-only main drive (Shift), bang-bang attitude
+  control, nose tracking toggle, heat, propellant
 - APS / APS Reserve / Integrity with real per-round interception and saturation
 - Weapons: railgun (charged), autocannon, flak (time + proximity fuse), laser, guided
   missiles, interceptor missiles; PD mode for flak and interceptors
@@ -17,12 +17,13 @@
   restyled skirmish menu, HUD and telescope panel (`ui_style.md`)
 
 ## Done — weapon groups (2026-12-05)
-- Six customizable fire groups with multi-membership, hold/toggle triggers, fire at will
-  driven by hit odds, salvo/ripple, names, rebindable keys saved to user settings; editor in
-  the loadout screen and the pause menu (`weapon_groups.md`)
+- Customizable fire groups (start with one, add up to six) with multi-membership,
+  hold/toggle triggers, fire at will driven by hit odds, salvo/ripple, names, per-group keys
+  (unbound by default); editor in the loadout screen and the pause menu (`weapon_groups.md`)
 
 ## Next up (combat layer)
-- Playtest pass on feel: mouse sensitivity, camera offsets, turn rates, flight assist behaviour
+- Playtest pass on feel: mouse sensitivity, camera offsets, turn rates, RCS vs drive balance
+  (no flight assist or quick boost any more: check that railgun charges are still dodgeable)
 - Balance pass (missile pressure vs PD, railgun lethality, autocannon vs APS saturation)
 - Utility slot + first abilities (decoy flares, ECM burst, emergency APS recharge) — as
   mounts, so they slot into fire groups
@@ -39,7 +40,6 @@
 ## Open questions
 - Should the player be able to toggle APS regeneration off to save Reserve, or trigger an
   emergency refill? (asked, not answered; currently automatic)
-- Flight assist reference: relative to the target (current) or to inertial space?
 - Map: how transfer costs interact with "no run-level fuel" (decision 14)
 - Meta currency (decision 30: undecided)
 

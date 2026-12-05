@@ -13,7 +13,7 @@ Goal: the look of The Expanse's ship shots, as if a camera very far away is zoom
   behind the player.
 - **Operator lag:** the camera tracks the ship's velocity with a delay, so hard burns make the
   ship surge or fall back in frame before the camera catches up (capped at 5% of distance).
-- **Handheld drift** (slow sine wobble) and **shake** (hits, railgun shots, quick boosts,
+- **Handheld drift** (slow sine wobble) and **shake** (hits, railgun shots,
   nearby explosions), both scaled with distance.
 - The forward direction is smoothed (slerp) so target switches pan instead of cutting.
 

@@ -29,15 +29,15 @@ Answers from the design discussion of 2026-12-05. Add new rows when decisions ar
 |---|---|---|
 | 1 | Project | Godot 4.7, GDScript, repo `Acceces/TestHardScifi` |
 | 3 | Dimension | 3D battles, 2D map |
-| 4 | Controls | Camera always locked on the target. W/S toward/away from target, A/D strafe, Space/Ctrl up/down, Shift boost, V quick boost, Z flight assist |
+| 4 | Controls | Camera always locked on the target. Final 2026-12-05: W/S/A/D/Q/E = RCS (toward/away, left/right, up/down), Shift = main drive along the nose, Space = next target, middle mouse = nose-tracking toggle. Removed: quick boost, flight assist, roll, Tab |
 | A | 3D movement | Full 3D movement, directions relative to the line to the target |
-| B | Orientation | Mouse steers the nose freely; hold C to snap nose (railgun lead) on target. Facing matters for spinal arcs and turret arcs |
-| C | Multi-target | Tab cycles the single locked target; all weapons engage it |
+| B | Orientation | Mouse steers the nose freely; middle mouse toggles nose tracking (railgun lead). Facing matters for spinal arcs and turret arcs |
+| C | Multi-target | Space cycles the single locked target; all weapons engage it |
 | D | Camera | Expanse-style: distant telephoto camera, stars + dust give speed cues |
 | E/F | Targeting window | Telescope PiP of the target. Hold **Alt**: mouse movement moves the aim marker *as if it were the mouse*. Keys 1-5 = aim presets |
 | G | Hit locations | For now aim point only changes where shots go; no armour zones or subsystems yet |
 | H | Firing | Hold group key to fire; per-group fire-at-will toggle; dispersion grows with range; enemies jink |
-| 5 | Physics | Full inertia, flight assist costs propellant |
+| 5 | Physics | Full inertia. No flight assist (removed 2026-12-05) |
 | 6 | Scale | Compressed distances, real behaviours |
 | 7 | APS meaning | Active Protection System — hard-kill interceptors like modern tanks |
 | 8 | APS regen | Regenerates mid-battle by draining **APS Reserve**; when Reserve is empty, no more regen |
@@ -65,5 +65,6 @@ Answers from the design discussion of 2026-12-05. Add new rows when decisions ar
 | 33-35 | Presentation | Basic primitive models, silent, keyboard + mouse |
 | 36 | Data | Godot Resources (`.tres`) |
 | 37/O | First milestone | Combat layer only: 1 player hull, 3 enemy types |
-| WG | Weapon groups | 6 customizable groups, mounts in several groups, hold/toggle, fire at will (hit odds), salvo/ripple, names, rebindable keys; edited in loadout and pause; utilities will join groups later (`weapon_groups.md`) |
+| WG | Weapon groups | Customizable groups, mounts in several groups, hold/toggle, fire at will (hit odds), salvo/ripple, names; edited in loadout and pause; utilities will join groups later. Revised: start with ONE group, add up to 6; keys belong to groups and are unbound by default (`weapon_groups.md`) |
+| SK | Skirmish menu | Starts as a blank slate: no weapons, one empty unbound group, no enemies. A newly fitted weapon in no group joins the first group |
 | UI | Interface style | "Field Console" style from Riven Meridian, Quantico font (`ui_style.md`), adopted 2026-12-05 |

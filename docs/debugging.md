@@ -5,7 +5,7 @@ Pass after `--` (parsed in `scripts/main.gd`):
 
 | Flag | Effect |
 |---|---|
-| `--autostart` | Skip the menu and launch the default skirmish |
+| `--autostart` | Skip the menu and launch the test config (default loadout and 4 bound groups vs 1 Kite + 1 Mauler) |
 | `--autopilot` | The player ship is flown by the AI (no input needed) |
 | `--log` | Print one line of every ship's state every 2 s (I=integrity, A=APS, R=reserve, H=heat, P=propellant, d=distance to player) |
 | `--enemies=kite:2,harrier:1` | Override the enemy group for `--autostart` |

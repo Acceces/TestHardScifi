@@ -2,8 +2,13 @@ class_name AIController
 extends RefCounted
 ## Enemy (and debug autopilot) pilot. Drives the same Ship inputs as the player.
 ## Behaviour: hold preferred range with velocity control, jink sideways at random,
-## keep the nose on target (spinal ships) or on the thrust vector, fire at will, and
-## quick-boost away from railgun charges and incoming missiles. See docs/ai.md.
+## keep the nose on target (spinal ships) or on the thrust vector, light the main drive
+## when the nose lines up with the needed thrust, hold every trigger, and dodge railgun
+## charges and incoming missiles with a hard sideways RCS burst. See docs/ai.md.
+
+## Seconds a dodge burst lasts, and the minimum gap between dodges.
+const DODGE_TIME := 0.9
+const DODGE_COOLDOWN := 2.0
 
 var battle: Battle
 var ship: Ship
@@ -12,13 +17,15 @@ var _jink := Vector3.ZERO
 var _jink_timer := 0.0
 var _think_timer := 0.0
 var _dodged: Dictionary = {}
+var _dodge_dir := Vector3.ZERO
+var _dodge_left := 0.0
+var _dodge_cooldown := 0.0
 
 
 func _init(p_battle: Battle, p_ship: Ship, p_def: EnemyDef) -> void:
 	battle = p_battle
 	ship = p_ship
 	def = p_def
-	ship.flight_assist = false
 	_think_timer = randf() * def.reaction_time
 
 
@@ -32,7 +39,7 @@ func tick(dt: float) -> void:
 		ship.target = t
 	if t == null:
 		ship.thrust_input = Vector3.ZERO
-		ship.boost = false
+		ship.main_drive = false
 		return
 
 	var to := t.global_position - ship.global_position
@@ -55,8 +62,14 @@ func tick(dt: float) -> void:
 		lateral -= lat_v.normalized() * 0.8
 
 	var input := dir * radial_cmd + lateral
+	_dodge_cooldown -= dt
+	if _dodge_left > 0.0:
+		_dodge_left -= dt
+		input = _dodge_dir
 	ship.thrust_input = input.limit_length(1.0)
-	ship.boost = absf(desired_closing - closing) > 60.0
+	# Main drive only when the nose already points where the thrust is needed.
+	ship.main_drive = _dodge_left <= 0.0 and input.length() > 0.5 \
+		and ship.forward().dot(input.normalized()) > 0.85 and absf(desired_closing - closing) > 20.0
 
 	var face := dir
 	if def.face_target:
@@ -75,7 +88,7 @@ func tick(dt: float) -> void:
 
 
 func _evaluate_threats(dir_to_target: Vector3) -> void:
-	if ship.qb_cooldown > 0.0:
+	if _dodge_cooldown > 0.0:
 		return
 	for s in battle.enemies_of(ship):
 		for m in s.mounts:
@@ -98,5 +111,6 @@ func _evaluate_threats(dir_to_target: Vector3) -> void:
 
 
 func _dodge(threat_dir: Vector3) -> void:
-	var side := FireControl.perpendicular(threat_dir).rotated(threat_dir, randf() * TAU)
-	ship.quick_boost_request = side
+	_dodge_dir = FireControl.perpendicular(threat_dir).rotated(threat_dir, randf() * TAU)
+	_dodge_left = DODGE_TIME
+	_dodge_cooldown = DODGE_COOLDOWN

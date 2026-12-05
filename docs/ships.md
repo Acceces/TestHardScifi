@@ -3,47 +3,43 @@
 `scripts/battle/ship.gd` (`Ship`), data in `data/hulls/*.tres` (`HullDef`).
 
 Every ship — player or AI — is the same class. A controller writes these inputs each frame:
-`thrust_input` (world vector, ≤1), `boost`, `quick_boost_request`, `flight_assist`,
-`fire_groups[4]`, `desired_basis`, `target`, `aim_local`.
+`thrust_input` (RCS direction, world vector, ≤1), `main_drive`, `desired_basis`, `target`,
+`aim_local`, and the fire group triggers (`groups`, or `ai_fire_all` for AI).
 
-## Translation: main drive vs RCS
-The thrust request is split in two:
-- the part along the ship's **nose** (positive only) uses the **main drive**: `main_accel`,
-  multiplied by `boost_mult` while Shift is held;
-- everything else (sideways, backwards) uses **RCS**: `rcs_accel` (much weaker).
+## Translation: RCS and the main drive (revised 2026-12-05)
+Two separate systems:
+- **RCS** — the translation keys (W/S/A/D/Q/E). Thrusters that push in any direction at
+  `rcs_accel` (Harrow 18 m/s², ≈1.8 g). Weak, but independent of facing.
+- **Main drive** — **Shift**. Lights the drive at `main_accel` (Harrow 60 m/s², ≈6 g) and
+  pushes the ship **wherever the nose points**, whatever the translation keys are doing.
+  Adds `drive_heat_per_second` while it burns.
 
-So **where you point the ship decides how hard you can accelerate in a given direction**. To
-open range fast you must turn the drive toward the enemy, which takes the spinal railgun off
-target. This is the core movement/facing trade-off.
+Both can run at once (their accelerations add). So **where you point the ship decides where
+real acceleration goes**: to change velocity fast you must swing the nose (and the drive)
+that way, which takes the spinal railgun off target. This is the core movement/facing trade-off.
 
-Harrow: main 60 m/s² (≈6 g), boost ×2 (≈12 g), RCS 18 m/s².
+There is no flight assist and no quick boost (both removed 2026-12-05): velocity persists
+until you cancel it yourself with RCS or by turning and burning the drive.
 
 ## Rotation
 The attitude controller steers toward `desired_basis` with a bang-bang profile limited by
 `max_turn_rate` (deg/s) and `turn_accel` (deg/s²), so heavy ships swing slowly and overshoot
 is avoided. The player's mouse moves `desired_basis` (shown as a small cross on the HUD), up
-to 80° ahead of the actual nose.
+to 80° ahead of the actual nose. There are no roll controls.
 
-## Flight assist (Z)
-When on and there is no thrust input, the ship thrusts to **cancel its velocity relative to
-its target** (or to zero if there is no target), never overshooting. It spends propellant
-like any other thrust, and is limited by the same drive/RCS split. AI ships fly with it off.
-
-## Quick boost (V)
-Instant `quick_boost_dv` (Harrow 45 m/s) in the current input direction (or along the nose
-if no input). Costs that much propellant plus `quick_boost_heat`, has `quick_boost_cooldown`,
-and is unavailable while overheated. This is the main tool for dodging railgun slugs: a
-45 m/s sidestep moves ~50 m during a slug's ~1 s flight.
+**Nose tracking (middle mouse, toggle):** while on, the attitude computer keeps the nose on the
+target — on the railgun's lead if a spinal weapon is engaged — and mouse steering is ignored
+until it is toggled off. HUD tag `TRACK`.
 
 ## Propellant
 `propellant_dv` is the battle's delta-v budget (Harrow 4000 m/s). Every m/s of acceleration
-(drive, RCS, flight assist, quick boost) is subtracted. At zero the ship can only rotate.
+(main drive and RCS) is subtracted. At zero the ship can only rotate.
 Refills after each battle (decision #14).
 
 ## Heat
 `heat_capacity` and `heat_dissipation` (radiators). Weapons add `heat_per_shot` /
-`heat_per_second`; boosting adds `boost_heat_per_second`; quick boost adds a lump. At 100%
-the ship is **overheated**: weapons and quick boost go offline until heat drops below 40%.
+`heat_per_second`; the main drive adds `drive_heat_per_second`. At 100% the ship is
+**overheated**: weapons go offline until heat drops below 40%.
 Radiator panels on the model glow orange as heat rises.
 
 ## Hull fields (HullDef)
@@ -56,7 +52,7 @@ See the comments in `scripts/data/hull_def.gd`. Layout fields:
 - `model_parts`, `drive_nozzles`, `drive_scale` — placeholder visuals (`ShipModelBuilder`).
 
 ## Current hulls
-| Hull | Role | Integrity | APS / Reserve | Main / RCS | Turn | Hardpoints |
+| Hull | Role | Integrity | APS / Reserve | Main drive / RCS | Turn | Hardpoints |
 |---|---|---|---|---|---|---|
 | Harrow (player) | corvette | 300 | 120 / 400 | 60 / 18 | 70°/s | spinal, dorsal turret, ventral turret, launcher cells |
 | Kite | interceptor | 90 | 40 / 60 | 90 / 30 | 120°/s | dorsal turret |

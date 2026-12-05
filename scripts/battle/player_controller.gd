@@ -2,12 +2,14 @@ class_name PlayerController
 extends Node
 ## Turns keyboard/mouse input into Ship control inputs. See docs/controls.md.
 ##
-## Movement is relative to the line toward the locked target (W = toward it), with
-## camera right/up for strafing. The mouse steers the ship's desired orientation; with
-## Alt held it moves the aim marker in the targeting window instead.
+## Translation keys fire RCS thrusters relative to the line toward the locked target
+## (W = toward it), with camera right/up for strafing. Shift lights the main drive, which
+## pushes along the nose. The mouse steers the ship's desired orientation; with Alt held
+## it moves the aim marker in the targeting window instead. Middle mouse toggles nose
+## tracking: the attitude computer keeps the nose on the target (railgun lead), and mouse
+## steering is ignored until it is toggled off.
 
 const MOUSE_SENS := 0.0022
-const ROLL_RATE := 1.6  # rad/s of desired-orientation roll
 const MAX_LEAD_ANGLE := 80.0  # how far the desired orientation may run ahead of the ship
 
 var battle: Battle
@@ -24,13 +26,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		var rel: Vector2 = event.relative
 		if Input.is_action_pressed("marker_mode"):
 			battle.hud.targeting.move_marker(rel)
-		else:
+		elif not ship.tracking:
 			_rotate_desired(rel)
 		return
 	if event.is_action_pressed("cycle_target"):
 		_cycle_target()
-	elif event.is_action_pressed("flight_assist"):
-		ship.flight_assist = not ship.flight_assist
+	elif event.is_action_pressed("nose_track"):
+		ship.tracking = not ship.tracking
 	elif event.is_action_pressed("pd_toggle"):
 		_toggle_pd()
 	elif event.is_action_pressed("zoom_in"):
@@ -66,15 +68,9 @@ func tick(dt: float) -> void:
 		+ right * Input.get_axis("thrust_left", "thrust_right") \
 		+ up * Input.get_axis("thrust_down", "thrust_up")
 	ship.thrust_input = input.limit_length(1.0)
-	ship.boost = Input.is_action_pressed("boost")
-	if Input.is_action_just_pressed("quick_boost"):
-		ship.quick_boost_request = input.normalized() if input.length() > 0.1 else ship.forward()
+	ship.main_drive = Input.is_action_pressed("main_drive")
 
-	var roll := Input.get_axis("roll_left", "roll_right")
-	if absf(roll) > 0.0:
-		ship.desired_basis = (Basis(ship.forward(), -roll * ROLL_RATE * dt) * ship.desired_basis).orthonormalized()
-
-	if Input.is_action_pressed("nose_to_target") and t:
+	if ship.tracking and t:
 		var aim := (t.global_position - ship.global_position).normalized()
 		for m in ship.mounts:
 			if m.mount_type() == "spinal" and m.engaged_target == t:

@@ -1,6 +1,6 @@
 # Targeting computer and telescope window
 
-The player never aims a weapon directly. They choose the **target** (Tab), the **aim point**
+The player never aims a weapon directly. They choose the **target** (Space), the **aim point**
 on it (telescope window), the **ship orientation** (which weapons bear) and **when** each group
 fires. The targeting computer does the ballistics.
 
@@ -8,7 +8,7 @@ fires. The targeting computer does the ballistics.
 For unguided rounds: solve `|rp + rv·t| = s·t` for the smallest positive `t`, where `rp` is the
 target position relative to the muzzle, `rv` the target velocity relative to the **shooter**
 (rounds inherit ship velocity) and `s` the muzzle speed. The aim direction is `rp + rv·t`.
-Assumes the target keeps a constant velocity, so **jinking and quick boosts defeat it**: that is
+Assumes the target keeps a constant velocity, so **jinking and dodges defeat it**: that is
 the intended counterplay and the reason range matters.
 
 Then `FireControl.spread` adds a random cone of `spread_deg`. Lasers aim straight at the point
@@ -31,7 +31,7 @@ make it matter (`roadmap.md`).
 A Field Console panel (420 px, bottom-right) holding a 400×240 picture-in-picture. It renders
 the same world through a second camera placed on the player→target line of sight, slid toward
 the target so the hull fills the view (same viewing angle as from the player's ship, just
-magnified). Up is the player ship's up, so rolling your ship rolls the view.
+magnified). Up is the player ship's up.
 
 - Header: TELESCOPE, target name in accent text on the right (NO LOCK when there is none).
 - **Hold Alt** — mouse movement moves the aim crosshair instead of steering the ship, 1:1 in

@@ -141,10 +141,8 @@ func _spawn_player() -> void:
 	player.is_player = true
 	player.setup(self, hull, config.get("loadout", hull.default_loadout), config.get("pd_modes", {}), PLAYER_TEAM, hull.display_name)
 	add_child(player)
-	var group_dicts: Array = config.get("groups", [])
-	if group_dicts.is_empty():
-		group_dicts = FireGroup.defaults(hull, config.get("loadout", hull.default_loadout))
-	player.groups = FireGroup.list_from_dicts(group_dicts)
+	player.groups = FireGroup.list_from_dicts(config.get("groups", []))
+	Controls.apply_groups(player.groups)
 	if debug_groups_faw:
 		for g in player.groups:
 			g.fire_at_will = true
@@ -303,7 +301,7 @@ func _end(r: String) -> void:
 				g.held = false
 				g.latched = false
 			s.thrust_input = Vector3.ZERO
-			s.boost = false
+			s.main_drive = false
 	save_groups()
 	print("[Battle] ended: %s after %.1fs" % [r, elapsed])
 
@@ -335,12 +333,6 @@ func on_weapon_fired(mount: WeaponMount) -> void:
 func on_ship_hit(ship: Ship, amount: float, at: Vector3) -> void:
 	if ship == player:
 		camera.add_shake(clampf(amount / 50.0, 0.04, 0.6))
-
-
-func on_quick_boost(ship: Ship, dir: Vector3) -> void:
-	spawn_flash(ship.global_position - dir * ship.radius() * 0.8, Color(0.8, 0.9, 1.0), ship.radius() * 0.08, 0.15, 2.0)
-	if ship == player:
-		camera.add_shake(0.15)
 
 
 func spawn_impact(pos: Vector3, def: WeaponDef) -> void:

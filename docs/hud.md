@@ -9,7 +9,7 @@ screen edges with 8 px gaps. The telescope panel is a separate control (`targeti
 |---|---|---|
 | **Ribbon** | top, full width, 30 px | `TARGET name` (accent, it's the chosen thing), `RANGE`, `CLOSING` (+ = closing) \| `HOSTILES` \| `TIME`; right: `F1 Controls`, `Esc Pause` |
 | **Warning cards** | top centre under the ribbon | Cards with a red/amber stripe: RAIL CHARGE \| ship, MISSILES INBOUND \| n, APS DOWN, APS RESERVE EXHAUSTED, PROPELLANT LOW, OVERHEAT. Wipe in 0.25 s, collapse 0.15 s |
-| **Ship panel** | bottom-left, 450 px | Header: hull name + tags `QB` (ready / countdown), `BOOST`, `FA` (accent when on). Bars: APS (azure), APS reserve, Integrity (muted health colour), Heat, Propellant. Section WEAPONS: one card per mount. Section GROUPS: one chip per non-empty fire group |
+| **Ship panel** | bottom-left, 450 px | Header: hull name + tags `DRIVE` (main drive burning) and `TRACK` (nose tracking on), accent when on. Bars: APS (azure), APS reserve, Integrity (muted health colour), Heat, Propellant. Section WEAPONS: one card per mount. Section GROUPS: one chip per non-empty fire group |
 | **Telescope panel** | bottom-right, 420 px | See `targeting.md` |
 | **Controls drawer** | top-left under the ribbon | F1. Key captions + actions |
 | **Pause / result panel** | centre | Title (Paused / Targets destroyed / Ship lost / Disengaged / Aborted), readouts TIME, INTEGRITY, HOSTILES DOWN, key prompts as equal-width buttons |
