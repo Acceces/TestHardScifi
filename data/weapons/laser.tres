@@ -6,7 +6,7 @@
 script = ExtResource("1_wd")
 id = "laser"
 display_name = "Pulse Laser"
-description = "Turreted infrared laser. Light-speed and cannot be intercepted by APS, but deals low damage per second, falls off past 1.5 km from diffraction and runs very hot."
+description = "Infrared beam turret. Unstoppable, short-ranged, very hot."
 kind = 2
 slot_type = "turret"
 damage = 22.0
@@ -24,3 +24,5 @@ aps_intercept_chance = 0.0
 aps_cost = 0.0
 bypass_aps = true
 falloff_start = 1500.0
+pros = PackedStringArray("Ignores APS entirely", "Light speed, no lead needed")
+cons = PackedStringArray("Damage fades past 1.5 km", "Overheats the ship quickly")

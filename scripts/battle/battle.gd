@@ -17,6 +17,7 @@ const ENEMY_SPAWN_DISTANCE := 5000.0
 var config: Dictionary = {}
 var debug_autopilot := false
 var debug_log := false
+var debug_show_help := false
 
 var ships: Array[Ship] = []
 var projectiles: Array[Projectile] = []
@@ -56,6 +57,7 @@ func _ready() -> void:
 	add_child(dust)
 	hud = BattleHUD.new()
 	hud.battle = self
+	hud.show_help = debug_show_help
 	add_child(hud)
 	if not debug_autopilot:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

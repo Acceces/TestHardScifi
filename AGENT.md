@@ -29,7 +29,8 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
 | `scripts/autoload/` | `GameDB` (loads data by id), `Controls` (all input bindings) |
 | `scripts/data/` | Resource classes: `WeaponDef`, `HullDef`, `EnemyDef` |
 | `scripts/battle/` | `Battle` (manager), `Ship`, `WeaponMount`, `Projectile`, `FireControl`, `PlayerController`, `AIController`, `BattleCamera`, `DustField`, `ShipModelBuilder`, `Fx` |
-| `scripts/ui/` | `BattleHUD`, `TargetingWindow`, `SkirmishMenu` |
+| `scripts/ui/` | `UiStyle` (tokens, theme, draw helpers), `Tooltips` + `TooltipView`, `ConsolePanel`/`ConsoleCard`/`ConsoleSection`, `HudPanel`, `ScreenTransition`, `InfoText`, `BattleHUD`, `TargetingWindow`, `SkirmishMenu` |
+| `assets/fonts/` | Quantico (SIL OFL), the project font |
 | `shaders/starfield.gdshader` | Procedural sky |
 | `data/weapons|hulls|enemies/*.tres` | All tunable content |
 | `docs/` | Feature documentation (index: `docs/README.md`) |
@@ -42,11 +43,16 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
   physics bodies are used — hit tests are custom swept segment-vs-box.
 - Input actions are registered in `scripts/autoload/controls.gd`, mirrored in `docs/controls.md`.
 - Placeholder art is primitive meshes declared in `HullDef.model_parts`.
-- Git remote: `git@github.com:Acceces/TestHardScifi.git` (branch `main`).
+- **All UI follows the Field Console style in `docs/ui_style.md`** (ported from the user's
+  Riven Meridian project). Use `UiStyle` tokens/helpers only, attach tooltips with
+  `Tooltips.attach` / `Tooltips.compose`, animate every appearance (< 0.4 s, sharp edges), and
+  set `theme = UiStyle.theme()` on each view's root Control.
+- Git remote: `https://github.com/Acceces/TestHardScifi.git` (branch `main`; SSH push fails host-key verification on this machine).
 
 ## Current state (2026-12-05)
 Combat vertical slice: 1 player hull (Harrow), 3 enemies (Kite, Mauler, Harrier),
 6 weapons (railgun, autocannon, flak, laser, guided missiles, interceptor missiles),
 APS + APS Reserve + Integrity, heat, propellant, quick boost, flight assist, telescope
 targeting window with draggable aim point, Expanse-style long-lens camera, AI, HUD.
+UI restyled to the Field Console style with structured tooltips and transitions.
 Not built yet: system damage, utility slot, map, meta progression, audio. See `docs/roadmap.md`.

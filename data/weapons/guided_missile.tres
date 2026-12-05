@@ -6,7 +6,7 @@
 script = ExtResource("1_wd")
 id = "guided_missile"
 display_name = "Guided Missiles"
-description = "Vertical launch cells with self-guided anti-ship missiles. Long range and heavy warheads, but slow enough for APS, flak and interceptors to engage."
+description = "Self-guided anti-ship missiles from vertical cells."
 kind = 3
 slot_type = "launcher"
 damage = 35.0
@@ -28,3 +28,5 @@ missile_accel = 220.0
 missile_fuel = 10.0
 missile_max_lateral = 160.0
 missile_launch_speed = 40.0
+pros = PackedStringArray("Longest reach", "Fires in any orientation")
+cons = PackedStringArray("Easily stopped by APS and flak", "Few rounds per battle")

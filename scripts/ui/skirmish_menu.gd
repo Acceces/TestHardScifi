@@ -1,163 +1,344 @@
 class_name SkirmishMenu
 extends Control
 ## Temporary combat test bench (until the map layer exists): pick the loadout for each
-## hardpoint, PD modes, and the enemy group, then launch a battle. See docs/skirmish.md.
+## hardpoint, PD modes, and the enemy group, then launch a battle.
+## Field Console style (docs/ui_style.md). See docs/skirmish.md.
 
 signal launch_requested(config: Dictionary)
 
 const GROUP_KEYS := ["LMB", "RMB", "R", "F"]
+const PANEL_WIDTH := 560.0
+const MOUNT_INFO := {
+	"spinal": "Spinal mount. Fires along the nose only.",
+	"turret": "Turret mount. Covers a wide arc around its axis.",
+	"launcher": "Launch cells. Missiles turn toward the target themselves.",
+}
 
 var config: Dictionary = {}
+var _hull: HullDef
 var _weapon_opts: Dictionary = {}  # hardpoint id -> OptionButton
-var _weapon_ids: Dictionary = {}   # hardpoint id -> Array of weapon ids (index matches option)
-var _pd_checks: Dictionary = {}    # hardpoint id -> CheckBox
-var _enemy_spins: Dictionary = {}  # enemy id -> SpinBox
+var _weapon_ids: Dictionary = {}   # hardpoint id -> Array of weapon ids, index = option index
+var _pd_buttons: Dictionary = {}   # hardpoint id -> Button (toggle)
+var _counts: Dictionary = {}       # enemy id -> int
+var _count_labels: Dictionary = {} # enemy id -> Label
+var _minus_buttons: Dictionary = {}
+var _hardpoint_section: ConsoleSection
+var _ship_section: ConsoleSection
+var _ribbon: Control
 var _launch: Button
 
 
 static func default_config() -> Dictionary:
 	var hull := GameDB.get_hull("harrow")
+	return {"hull": "harrow", "loadout": hull.default_loadout.duplicate(), "pd_modes": default_pd(hull, hull.default_loadout), "enemies": {"kite": 1, "mauler": 1}}
+
+
+static func default_pd(hull: HullDef, loadout: Dictionary) -> Dictionary:
 	var pd := {}
 	for hp: Dictionary in hull.hardpoints:
-		var w := GameDB.get_weapon(String(hull.default_loadout.get(hp["id"], "")))
+		var w := GameDB.get_weapon(String(loadout.get(hp["id"], "")))
 		if w and w.pd_capable:
 			pd[hp["id"]] = w.pd_default
-	return {"hull": "harrow", "loadout": hull.default_loadout.duplicate(), "pd_modes": pd, "enemies": {"kite": 1, "mauler": 1}}
+	return pd
 
 
 func _ready() -> void:
+	theme = UiStyle.theme()
 	# Parent is a plain Node, so anchors have nothing to stretch against: size to the viewport.
 	size = get_viewport_rect().size
 	get_viewport().size_changed.connect(func() -> void: size = get_viewport_rect().size)
+	_hull = GameDB.get_hull(String(config.get("hull", "harrow")))
+	_counts = (config.get("enemies", {}) as Dictionary).duplicate()
+
 	var bg := ColorRect.new()
-	bg.color = Color(0.02, 0.03, 0.05)
+	bg.color = UiStyle.BACKGROUND
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
+	_ribbon = Control.new()
+	_ribbon.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_ribbon.custom_minimum_size = Vector2(0, UiStyle.HEADER_HEIGHT)
+	_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ribbon.draw.connect(_draw_ribbon)
+	add_child(_ribbon)
+
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.offset_top = UiStyle.HEADER_HEIGHT
 	add_child(center)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(820, 0)
-	center.add_child(panel)
-	var margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 22)
-	panel.add_child(margin)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", int(UiStyle.GAP))
+	center.add_child(row)
+	row.add_child(_build_ship_panel())
+	row.add_child(_build_opposition_panel())
+	_refresh_all()
+
+
+# ------------------------------------------------------------------ ship panel
+
+func _build_ship_panel() -> ConsolePanel:
+	var panel := ConsolePanel.new(_hull.display_name, "%s  |  PLAYER" % _hull.class_label.to_upper(), UiStyle.FRIENDLY.lerp(UiStyle.TEXT, 0.4))
+	panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	margin.add_child(vb)
+	vb.add_theme_constant_override("separation", 6)
+	panel.add_child(vb)
 
-	var title := Label.new()
-	title.text = "COMBAT SKIRMISH — TEST BENCH"
-	title.add_theme_font_size_override("font_size", 26)
-	vb.add_child(title)
+	var desc := UiStyle.body_label(_hull.description, 12, UiStyle.TEXT_MUTED)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(desc)
 
-	var hull := GameDB.get_hull(String(config.get("hull", "harrow")))
-	var hl := Label.new()
-	hl.text = "%s\n%s" % [hull.class_label, hull.description]
-	hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hl.modulate = Color(0.75, 0.85, 1.0)
-	vb.add_child(hl)
+	vb.add_child(ConsoleSection.new("Profile"))
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 8)
+	vb.add_child(grid)
+	var h := _hull
+	_field(grid, "Integrity", UiStyle.fmt_int(h.max_integrity), Tooltips.compose("Hull strength. Repaired only at stations.", [], ["Carries over between battles"]))
+	_field(grid, "APS", "%s  |  %s" % [UiStyle.fmt_int(h.max_aps), UiStyle.fmt_int(h.aps_reserve)],
+		Tooltips.compose("Active protection charge, then stored reserve.", ["Regenerates %s/s after %s s without contact" % [UiStyle.fmt_int(h.aps_regen_rate), InfoText._num(h.aps_regen_delay)]],
+		["One interception every %s s inside %s m" % [InfoText._num(h.aps_intercept_interval), UiStyle.fmt_int(h.aps_range)]], ["Reserve does not refill during a battle"]))
+	_field(grid, "Propellant", "%s m/s" % UiStyle.fmt_int(h.propellant_dv), Tooltips.compose("Delta-v budget for one battle.", [], ["Every thrust, assist and quick boost spends it"]))
+	_field(grid, "Main drive", "%s m/s²" % UiStyle.fmt_int(h.main_accel), Tooltips.compose("Thrust along the nose only.", [], ["Boost: %s" % UiStyle.fmt_mult(h.boost_mult)]))
+	_field(grid, "RCS", "%s m/s²" % UiStyle.fmt_int(h.rcs_accel), Tooltips.compose("Thrust in every other direction.", [], ["Facing decides which of the two applies"]))
+	_field(grid, "Turn rate", "%s°/s" % UiStyle.fmt_int(h.max_turn_rate), Tooltips.compose("Fastest rotation of the hull.", [], ["Angular acceleration %s°/s²" % UiStyle.fmt_int(h.turn_accel)]))
+	_field(grid, "Quick boost", "%s m/s" % UiStyle.fmt_int(h.quick_boost_dv), Tooltips.compose("Instant sidestep for dodging slugs.", [], ["Cooldown %s s, heat %s" % [InfoText._num(h.quick_boost_cooldown), UiStyle.fmt_int(h.quick_boost_heat)]]))
+	_field(grid, "Heat sink", UiStyle.fmt_int(h.heat_capacity), Tooltips.compose("Heat stored before weapons shut down.", [], ["Radiators shed %s per second" % UiStyle.fmt_int(h.heat_dissipation)], ["Overheat locks weapons until 40%"]))
+	_field(grid, "Hardpoints", str(h.hardpoints.size()), "")
 
-	vb.add_child(_header("LOADOUT"))
+	_hardpoint_section = ConsoleSection.new("Hardpoints")
+	vb.add_child(_hardpoint_section)
 	var loadout: Dictionary = config.get("loadout", {})
 	var pd_modes: Dictionary = config.get("pd_modes", {})
-	for hp: Dictionary in hull.hardpoints:
-		var hid: String = hp["id"]
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 12)
-		var lab := Label.new()
-		var key: String = GROUP_KEYS[int(hp.get("group", 0))]
-		lab.text = "%s  (%s, fires on %s)" % [hid.to_upper(), String(hp["type"]), key]
-		lab.custom_minimum_size = Vector2(300, 0)
-		row.add_child(lab)
-		var opt := OptionButton.new()
-		opt.custom_minimum_size = Vector2(240, 0)
-		var ids: Array = [""]
-		opt.add_item("(empty)")
-		for w in GameDB.weapons_for_slot(String(hp["type"])):
-			opt.add_item(w.display_name)
-			ids.append(w.id)
-		var cur := ids.find(String(loadout.get(hid, "")))
-		opt.select(maxi(cur, 0))
-		row.add_child(opt)
-		var pd := CheckBox.new()
-		pd.text = "PD mode"
-		pd.button_pressed = bool(pd_modes.get(hid, false))
-		row.add_child(pd)
-		opt.item_selected.connect(func(_i: int) -> void: _refresh_pd(hid))
-		_weapon_opts[hid] = opt
-		_weapon_ids[hid] = ids
-		_pd_checks[hid] = pd
-		vb.add_child(row)
-		_refresh_pd(hid, false)
+	for hp: Dictionary in h.hardpoints:
+		vb.add_child(_hardpoint_row(hp, String(loadout.get(hp["id"], "")), bool(pd_modes.get(hp["id"], false))))
+	return panel
 
-	vb.add_child(_header("OPPOSITION"))
-	var enemies: Dictionary = config.get("enemies", {})
+
+func _field(grid: GridContainer, caption: String, value: String, tooltip: String) -> void:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 1)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(UiStyle.caps_label(caption))
+	var v := UiStyle.body_label(value, 12, UiStyle.TEXT_STRONG)
+	if tooltip != "":
+		Tooltips.attach(v, tooltip)
+	v.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	box.add_child(v)
+	grid.add_child(box)
+
+
+func _hardpoint_row(hp: Dictionary, weapon_id: String, pd_on: bool) -> ConsoleCard:
+	var hid: String = hp["id"]
+	var card := ConsoleCard.new(UiStyle.FRIENDLY)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	card.add_child(row)
+
+	var key := UiStyle.caps_label(GROUP_KEYS[int(hp.get("group", 0))])
+	key.custom_minimum_size = Vector2(34, 0)
+	key.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	Tooltips.attach(key, Tooltips.compose("Fire key for this mount.", [], ["Hold to fire; 6-9 toggle fire at will"]))
+	row.add_child(key)
+
+	var name_label := UiStyle.caps_label(hid, 11, UiStyle.TEXT_STRONG, false)
+	name_label.custom_minimum_size = Vector2(96, 0)
+	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var arc := float(hp.get("arc", 180.0))
+	var mount_type := String(hp["type"])
+	var arc_note := "Arc %s° from the nose" % InfoText._num(arc) if mount_type == "spinal" else ("Arc %s° from its axis" % InfoText._num(arc) if mount_type == "turret" else "Any orientation")
+	Tooltips.attach(name_label, Tooltips.compose(MOUNT_INFO.get(mount_type, ""), [], [arc_note]))
+	row.add_child(name_label)
+
+	var opt := OptionButton.new()
+	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opt.fit_to_longest_item = false
+	UiStyle.style_dropdown(opt)
+	var ids: Array = [""]
+	opt.add_item("Empty slot")
+	for w in GameDB.weapons_for_slot(mount_type):
+		opt.add_item(w.display_name)
+		ids.append(w.id)
+	opt.select(maxi(ids.find(weapon_id), 0))
+	opt.item_selected.connect(func(_i: int) -> void: _on_weapon_changed(hid))
+	row.add_child(opt)
+	_weapon_opts[hid] = opt
+	_weapon_ids[hid] = ids
+
+	var pd := Button.new()
+	pd.text = "PD"
+	pd.toggle_mode = true
+	pd.button_pressed = pd_on
+	pd.custom_minimum_size = Vector2(48, 0)
+	pd.toggled.connect(func(_on: bool) -> void: _refresh_pd(hid))
+	row.add_child(pd)
+	_pd_buttons[hid] = pd
+	return card
+
+
+# ------------------------------------------------------------------ opposition panel
+
+func _build_opposition_panel() -> ConsolePanel:
+	var panel := ConsolePanel.new("Opposition", "HOSTILE", UiStyle.HOSTILE.lerp(UiStyle.TEXT, 0.4))
+	panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	panel.add_child(vb)
+	_ship_section = ConsoleSection.new("Ships")
+	vb.add_child(_ship_section)
 	var eids := GameDB.enemies.keys()
 	eids.sort()
 	for eid: String in eids:
-		var def := GameDB.get_enemy(eid)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 12)
-		var spin := SpinBox.new()
-		spin.min_value = 0
-		spin.max_value = 5
-		spin.value = int(enemies.get(eid, 0))
-		spin.value_changed.connect(func(_v: float) -> void: _refresh_launch())
-		row.add_child(spin)
-		var lab := Label.new()
-		lab.text = "%s — %s" % [def.hull.class_label, def.description]
-		lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(lab)
-		_enemy_spins[eid] = spin
-		vb.add_child(row)
+		vb.add_child(_enemy_row(GameDB.get_enemy(eid)))
 
-	var hint := Label.new()
-	hint.text = "In battle: F1 shows all controls. Mouse steers the nose, W/S close/open range, A/D/Space/Ctrl strafe, LMB/RMB/R/F fire."
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.modulate = Color(0.6, 0.7, 0.8)
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(spacer)
+
+	var hint := UiStyle.body_label("F1 in battle lists every control.", 11, UiStyle.TEXT_FAINT)
 	vb.add_child(hint)
-
+	var rule := ConsoleSection.new("")
+	rule.custom_minimum_size = Vector2(0, 6)
+	vb.add_child(rule)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 6)
+	vb.add_child(grid)
+	var reset := Button.new()
+	reset.text = "RESET LOADOUT"
+	reset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reset.custom_minimum_size = Vector2(0, 30)
+	reset.pressed.connect(_on_reset)
+	grid.add_child(reset)
 	_launch = Button.new()
 	_launch.text = "LAUNCH"
-	_launch.custom_minimum_size = Vector2(0, 44)
+	_launch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_launch.custom_minimum_size = Vector2(0, 30)
 	_launch.pressed.connect(_on_launch)
-	vb.add_child(_launch)
-	_refresh_launch()
-	_launch.grab_focus()
+	grid.add_child(_launch)
+	return panel
 
 
-func _header(text: String) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", 18)
-	l.modulate = Color(0.45, 0.85, 1.0)
-	return l
+func _enemy_row(def: EnemyDef) -> ConsoleCard:
+	var eid := def.id
+	var card := ConsoleCard.new(UiStyle.HOSTILE)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	card.add_child(row)
+	var names := VBoxContainer.new()
+	names.add_theme_constant_override("separation", 0)
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var n := UiStyle.body_label(def.display_name, 14, UiStyle.TEXT_STRONG)
+	n.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	Tooltips.attach(n, InfoText.enemy(def))
+	names.add_child(n)
+	names.add_child(UiStyle.caps_label(def.hull.class_label))
+	row.add_child(names)
 
+	var minus := Button.new()
+	minus.text = "-"
+	minus.custom_minimum_size = Vector2(30, 26)
+	minus.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	minus.pressed.connect(func() -> void: _change_count(eid, -1))
+	row.add_child(minus)
+	_minus_buttons[eid] = minus
+	var c := UiStyle.body_label("0", 14, UiStyle.TEXT_STRONG)
+	c.custom_minimum_size = Vector2(28, 0)
+	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(c)
+	_count_labels[eid] = c
+	var plus := Button.new()
+	plus.text = "+"
+	plus.custom_minimum_size = Vector2(30, 26)
+	plus.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	plus.pressed.connect(func() -> void: _change_count(eid, 1))
+	row.add_child(plus)
+	return card
+
+
+# ------------------------------------------------------------------ state
 
 func _selected_weapon(hid: String) -> String:
 	var opt: OptionButton = _weapon_opts[hid]
 	return String(_weapon_ids[hid][opt.selected])
 
 
-func _refresh_pd(hid: String, reset := true) -> void:
+func _on_weapon_changed(hid: String) -> void:
 	var w := GameDB.get_weapon(_selected_weapon(hid))
-	var cb: CheckBox = _pd_checks[hid]
-	cb.disabled = w == null or not w.pd_capable
-	if cb.disabled:
-		cb.button_pressed = false
-	elif reset:
-		cb.button_pressed = w.pd_default
+	(_pd_buttons[hid] as Button).set_pressed_no_signal(w != null and w.pd_capable and w.pd_default)
+	_refresh_all()
 
 
-func _refresh_launch() -> void:
+func _change_count(eid: String, delta: int) -> void:
+	_counts[eid] = clampi(int(_counts.get(eid, 0)) + delta, 0, 5)
+	_refresh_all()
+
+
+func _on_reset() -> void:
+	for hid: String in _weapon_opts:
+		var wid := String(_hull.default_loadout.get(hid, ""))
+		(_weapon_opts[hid] as OptionButton).select(maxi((_weapon_ids[hid] as Array).find(wid), 0))
+		var w := GameDB.get_weapon(wid)
+		(_pd_buttons[hid] as Button).set_pressed_no_signal(w != null and w.pd_capable and w.pd_default)
+	_refresh_all()
+
+
+func _refresh_pd(hid: String) -> void:
+	var w := GameDB.get_weapon(_selected_weapon(hid))
+	var b: Button = _pd_buttons[hid]
+	b.disabled = w == null or not w.pd_capable
+	if b.disabled:
+		b.set_pressed_no_signal(false)
+		Tooltips.attach(b, Tooltips.compose("Point-defense mode.", [], [], ["This weapon cannot engage missiles" if w else "No weapon in this mount"]))
+	else:
+		Tooltips.attach(b, Tooltips.compose("Point-defense mode.", ["Engages incoming missiles automatically"], ["Falls back to the locked target when no missiles fly", "Toggle in battle with B"]))
+
+
+func _refresh_all() -> void:
+	var filled := 0
+	for hid: String in _weapon_opts:
+		var opt: OptionButton = _weapon_opts[hid]
+		var w := GameDB.get_weapon(_selected_weapon(hid))
+		if w:
+			filled += 1
+			opt.add_theme_color_override("font_color", UiStyle.TEXT)
+			Tooltips.attach(opt, InfoText.weapon(w))
+		else:
+			opt.add_theme_color_override("font_color", UiStyle.TEXT_FAINT)
+			opt.tooltip_text = ""
+		_refresh_pd(hid)
+	_hardpoint_section.set_count("FILLED %d / %d" % [filled, _weapon_opts.size()])
 	var total := 0
-	for eid: String in _enemy_spins:
-		total += int((_enemy_spins[eid] as SpinBox).value)
+	for eid: String in _count_labels:
+		var n := int(_counts.get(eid, 0))
+		total += n
+		var l: Label = _count_labels[eid]
+		l.text = str(n)
+		l.add_theme_color_override("font_color", UiStyle.TEXT_STRONG if n > 0 else UiStyle.TEXT_FAINT)
+		(_minus_buttons[eid] as Button).disabled = n <= 0
+	_ship_section.set_count("TOTAL %d" % total)
 	_launch.disabled = total == 0
+	if total == 0:
+		Tooltips.attach(_launch, Tooltips.compose("Start the battle.", [], [], ["Needs at least one hostile ship"]))
+	else:
+		Tooltips.attach(_launch, Tooltips.compose("Start the battle.", [], ["%d hostile ships, %d of %d mounts filled" % [total, filled, _weapon_opts.size()]]))
+	_ribbon.queue_redraw()
+
+
+func _draw_ribbon() -> void:
+	var r := _ribbon
+	var w := r.size.x
+	r.draw_rect(Rect2(0, 0, w, UiStyle.HEADER_HEIGHT), UiStyle.RIBBON, true)
+	r.draw_rect(Rect2(0, UiStyle.HEADER_HEIGHT - 1.0, w, 1.0), UiStyle.FRAME, true)
+	UiStyle.draw_title(r, Vector2(14, 20), "TestHardScifi")
+	var x := 14.0 + UiStyle.caps_font().get_string_size("TESTHARDSCIFI", HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 14.0
+	UiStyle.draw_vbar(r, x, 8, 14)
+	UiStyle.draw_label(r, Vector2(x + 14.0, 19), "Combat test bench")
+	var total := 0
+	for eid: String in _counts:
+		total += int(_counts[eid])
+	UiStyle.draw_readouts_right(r, w - 14.0, 19, [["Hull", _hull.display_name], ["Hostiles", str(total)]])
 
 
 func _on_launch() -> void:
@@ -167,12 +348,11 @@ func _on_launch() -> void:
 		var wid := _selected_weapon(hid)
 		if wid != "":
 			loadout[hid] = wid
-		var cb: CheckBox = _pd_checks[hid]
-		if not cb.disabled:
-			pd[hid] = cb.button_pressed
+		var b: Button = _pd_buttons[hid]
+		if not b.disabled:
+			pd[hid] = b.button_pressed
 	var enemies := {}
-	for eid: String in _enemy_spins:
-		var n := int((_enemy_spins[eid] as SpinBox).value)
-		if n > 0:
-			enemies[eid] = n
+	for eid: String in _counts:
+		if int(_counts[eid]) > 0:
+			enemies[eid] = int(_counts[eid])
 	launch_requested.emit({"hull": config.get("hull", "harrow"), "loadout": loadout, "pd_modes": pd, "enemies": enemies})

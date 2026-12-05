@@ -13,6 +13,8 @@ Pass after `--` (parsed in `scripts/main.gd`):
 | `--shot-delay=SEC` | See above |
 | `--quit-after=SEC` | Quit after SEC seconds |
 | `--exit-on-end` | Quit as soon as the battle has a result |
+| `--show-help` | Open the F1 controls drawer at battle start (UI screenshots) |
+| `--pause-at=SEC` | Pause the battle after SEC seconds (UI screenshots of the pause panel) |
 
 ## Recipes
 ```bash
@@ -25,6 +27,8 @@ godot --path . -- --autostart --autopilot --screenshot=/tmp/shot.png --shot-dela
 # Rebuild the class cache after adding class_name scripts
 godot --headless --path . --import
 ```
+
+UI check: `godot --path . -- --autostart --autopilot --show-help --pause-at=5 --screenshot=/tmp/hud.png --shot-delay=7`
 
 ## Known quirks
 - `--screenshot` captures the main viewport, including the HUD.

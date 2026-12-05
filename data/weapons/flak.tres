@@ -6,7 +6,7 @@
 script = ExtResource("1_wd")
 id = "flak"
 display_name = "Flak Cannon"
-description = "Turreted cannon firing time- and proximity-fused shells. Area damage against small, agile ships. In PD mode it automatically engages incoming missiles."
+description = "Fused shells for small craft and incoming missiles."
 kind = 1
 slot_type = "turret"
 damage = 14.0
@@ -29,3 +29,5 @@ blast_radius = 35.0
 pd_capable = true
 pd_default = true
 pd_range = 2000.0
+pros = PackedStringArray("Blast damages without a direct hit", "Point-defense mode engages missiles")
+cons = PackedStringArray("Short range")

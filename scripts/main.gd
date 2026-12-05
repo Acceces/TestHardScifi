@@ -9,15 +9,25 @@ extends Node
 ##   --screenshot=PATH    save a PNG after --shot-delay seconds (default 5), then quit
 ##   --quit-after=SEC     quit after SEC seconds
 ##   --exit-on-end        quit when the battle ends
+##   --show-help          open the controls drawer at battle start (UI checks)
+##   --pause-at=SEC       pause the battle after SEC seconds (UI checks)
 
 var config: Dictionary = {}
 var _current: Node
 var _args: Dictionary = {}
 var _shot_timer := -1.0
+var _transition: ScreenTransition
 
 
 func _ready() -> void:
 	_parse_args()
+	var theme := UiStyle.theme()
+	get_tree().root.theme = theme
+	var tooltips := TooltipView.new()
+	tooltips.setup(theme)
+	add_child(tooltips)
+	_transition = ScreenTransition.new()
+	add_child(_transition)
 	config = SkirmishMenu.default_config()
 	if _args.has("enemies"):
 		var e := {}
@@ -33,6 +43,7 @@ func _ready() -> void:
 		start_battle(config)
 	else:
 		show_skirmish()
+	_transition.reveal()
 
 
 func _process(delta: float) -> void:
@@ -61,8 +72,13 @@ func start_battle(cfg: Dictionary) -> void:
 	b.config = cfg
 	b.debug_autopilot = _args.has("autopilot")
 	b.debug_log = _args.has("log")
+	b.debug_show_help = _args.has("show-help")
 	b.finished.connect(_on_battle_finished)
 	_swap(b)
+	if _args.has("pause-at"):
+		get_tree().create_timer(float(_args["pause-at"])).timeout.connect(func() -> void:
+			if is_instance_valid(b):
+				b.paused = true)
 
 
 func _on_battle_finished(result: String) -> void:
@@ -70,11 +86,17 @@ func _on_battle_finished(result: String) -> void:
 	show_skirmish()
 
 
+## Swaps the current view behind the full-screen tile transition.
 func _swap(n: Node) -> void:
-	if _current:
-		_current.queue_free()
+	if _current == null:
+		_current = n
+		add_child(n)
+		return
+	var old := _current
 	_current = n
-	add_child(n)
+	_transition.play(func() -> void:
+		old.queue_free()
+		add_child(n))
 
 
 func _parse_args() -> void:

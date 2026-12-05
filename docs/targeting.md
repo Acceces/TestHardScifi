@@ -27,13 +27,16 @@ There are no armour zones or subsystems yet (decision G). Today the aim point on
 where shots go: aiming at the edge of a hull makes more rounds miss. Subsystem damage will
 make it matter (`roadmap.md`).
 
-## Telescope window (`scripts/ui/targeting_window.gd`)
-A 400×260 picture-in-picture in the bottom-right corner. It renders the same world through a
-second camera placed on the player→target line of sight, slid toward the target so the hull
-fills the view (same viewing angle as from the player's ship, just magnified). Up is the
-player ship's up, so rolling your ship rolls the view.
+## Telescope panel (`scripts/ui/targeting_window.gd`)
+A Field Console panel (420 px, bottom-right) holding a 400×240 picture-in-picture. It renders
+the same world through a second camera placed on the player→target line of sight, slid toward
+the target so the hull fills the view (same viewing angle as from the player's ship, just
+magnified). Up is the player ship's up, so rolling your ship rolls the view.
 
+- Header: TELESCOPE, target name in accent text on the right (NO LOCK when there is none).
 - **Hold Alt** — mouse movement moves the aim crosshair instead of steering the ship, 1:1 in
-  window pixels ("as if it is the mouse"). Clamped to 1.25× the hull box.
-- **1–5** — snap to the target hull's `aim_points` presets (shown as small numbered dots).
-- Header: target name, range, current aim label (preset name or MANUAL).
+  view pixels ("as if it is the mouse"). The crosshair turns accent while Alt is held. Clamped
+  to 1.25× the hull box.
+- **1–5** — snap to the target hull's `aim_points` presets (small numbered dots in the view).
+- Below the view: the target's APS and Integrity bars, then `AIM` (preset name or Manual) and
+  `RANGE`, with `ALT Drag  1-5 Presets` hints on the right.

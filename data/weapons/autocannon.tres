@@ -6,7 +6,7 @@
 script = ExtResource("1_wd")
 id = "autocannon"
 display_name = "Autocannon"
-description = "Turreted 40 mm rotary cannon. High rate of fire saturates enemy APS, but shells are slow and lose accuracy at range."
+description = "Rotary turret cannon that floods point defenses."
 kind = 0
 slot_type = "turret"
 damage = 4.0
@@ -24,3 +24,5 @@ tracer_length = 18.0
 tracer_width = 0.35
 aps_intercept_chance = 0.35
 aps_cost = 2.0
+pros = PackedStringArray("Rate of fire saturates APS")
+cons = PackedStringArray("Slow shells miss agile ships at range", "Low damage per hit")

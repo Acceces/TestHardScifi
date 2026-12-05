@@ -1,28 +1,35 @@
 # HUD
 
-`scripts/ui/battle_hud.gd` (`BattleHUD`, a CanvasLayer). Everything is drawn immediately each
-frame on one overlay Control. The targeting window is a separate child (`targeting.md`).
+`scripts/ui/battle_hud.gd` (`BattleHUD`, a CanvasLayer) in the Field Console style
+(`ui_style.md`). Everything is immediate-mode drawn each frame. Panels are anchored to the
+screen edges with 8 px gaps. The telescope panel is a separate control (`targeting.md`).
+
+## Layout
+| Element | Where | Contents |
+|---|---|---|
+| **Ribbon** | top, full width, 30 px | `TARGET name` (accent, it's the chosen thing), `RANGE`, `CLOSING` (+ = closing) \| `HOSTILES` \| `TIME`; right: `F1 Controls`, `Esc Pause` |
+| **Warning cards** | top centre under the ribbon | Cards with a red/amber stripe: RAIL CHARGE \| ship, MISSILES INBOUND \| n, APS DOWN, APS RESERVE EXHAUSTED, PROPELLANT LOW, OVERHEAT. Wipe in 0.25 s, collapse 0.15 s |
+| **Ship panel** | bottom-left, 450 px | Header: hull name + tags `QB` (ready / countdown), `BOOST`, `FA` (accent when on). Bars: APS (azure), APS reserve, Integrity (muted health colour), Heat, Propellant. Section WEAPONS: one card per mount |
+| **Telescope panel** | bottom-right, 420 px | See `targeting.md` |
+| **Controls drawer** | top-left under the ribbon | F1. Key captions + actions |
+| **Pause / result panel** | centre | Title (Paused / Targets destroyed / Ship lost / Disengaged / Aborted), readouts TIME, INTEGRITY, HOSTILES DOWN, key prompts as equal-width buttons |
+
+## Weapon cards
+`[key]  Name  ammo  STATUS  [FAW] [PD]`
+- Stripe: FRIENDLY normally, **ACCENT while the weapon is actively firing/charging/engaging**.
+- Bottom 2 px bar: reload progress (amber), railgun charge (accent), long cooldowns (grey).
+- Status colours: READY green; FIRING / PD ENGAGING / CHARGING accent; CYCLING / RELOAD amber;
+  NO ARC / OUT OF RANGE / NO TARGET faint; OVERHEAT / EMPTY red.
+- FAW / PD tags are accent-tinted when on.
 
 ## World markers
 | Marker | Meaning |
 |---|---|
-| Corner bracket (red) + name, range, closing speed | Locked target (`+` = closing) |
-| Small diamond + name | Other enemies |
-| Triangle at screen edge | Off-screen ship (labelled if it is the target) |
-| Small triangles (cyan / red) | Friendly / hostile missiles |
-| Circle with dot (cyan) | Where your **nose** points (projected at target range) |
-| Small cross (grey) | Where the mouse is **steering** the nose (desired orientation) |
-| Diamond (green / amber) | **Railgun lead pip**: put the nose circle on it. Green = in arc. A ring fills while charging |
-| Circle with three ticks (green) + m/s | Your velocity **relative to the target** (prograde) |
-
-## Panels
-- **Bottom-left:** weapons list (`[key] NAME  ammo  STATUS  FAW/PD`), then APS (with Reserve),
-  Integrity, Heat, Propellant, flight assist state, quick boost cooldown, BOOST indicator.
-- **Top-centre:** target name/class, its APS and Integrity bars.
-- **Below that:** warnings — RAIL CHARGE (an enemy railgun charging at you), MISSILES INBOUND,
-  APS DOWN, APS RESERVE EXHAUSTED, PROPELLANT LOW, OVERHEAT. Red ones blink.
-- **Top-left:** F1 help overlay with all controls.
-- **Centre banner:** PAUSED / TARGETS DESTROYED / SHIP LOST / DISENGAGED.
-
-Weapon status strings: READY, FIRING, CYCLING, CHARGING n%, RELOAD n s, NO ARC, OUT OF RANGE,
-NO TARGET, PD ENGAGING, OVERHEAT, EMPTY.
+| Accent corner-tick bracket + name + range | Locked target. Sweeps in when the target changes |
+| Small hostile diamond + name | Other enemies |
+| Line chevron at the screen edge | Off-screen ship (labelled if it's the target) |
+| Small triangles (friendly blue / hostile red) | Missiles |
+| Circle with dot (strong text colour) | Where the **nose** points (projected at target range) |
+| Small cross (muted) | Where the mouse is **steering** the nose |
+| Diamond (green in arc / amber not) + accent ring while charging | **Railgun lead pip**: put the nose circle on it |
+| Circle with three ticks + m/s (muted) | Velocity **relative to the target** |

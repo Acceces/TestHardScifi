@@ -10,7 +10,8 @@
 | [targeting.md](targeting.md) | Targeting computer (lead solve, arcs) and the telescope window / aim point |
 | [camera.md](camera.md) | Long-lens Expanse camera, dust, starfield |
 | [ai.md](ai.md) | Enemy pilot behaviour and tuning fields |
-| [hud.md](hud.md) | HUD elements and what each marker means |
+| [ui_style.md](ui_style.md) | **Field Console UI style** (from Riven Meridian): tokens, anatomy, tooltips, motion, checklist |
+| [hud.md](hud.md) | HUD layout, panels and what each marker means |
 | [controls.md](controls.md) | Full key/mouse binding table |
 | [skirmish.md](skirmish.md) | Temporary test-bench menu |
 | [data.md](data.md) | Resource formats and how to add weapons/hulls/enemies |

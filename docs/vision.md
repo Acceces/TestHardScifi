@@ -65,3 +65,4 @@ Answers from the design discussion of 2026-12-05. Add new rows when decisions ar
 | 33-35 | Presentation | Basic primitive models, silent, keyboard + mouse |
 | 36 | Data | Godot Resources (`.tres`) |
 | 37/O | First milestone | Combat layer only: 1 player hull, 3 enemy types |
+| UI | Interface style | "Field Console" style from Riven Meridian, Quantico font (`ui_style.md`), adopted 2026-12-05 |

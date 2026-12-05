@@ -11,6 +11,11 @@
 - AI with range keeping, jinking, dodging; 3 enemy archetypes; 1 player hull
 - HUD, skirmish test bench, debug CLI flags
 
+## Done — UI restyle (2026-12-05)
+- Field Console style from Riven Meridian: UiStyle tokens/theme, Quantico font, structured
+  tooltips with dotted underlines, console panels/cards, wipe and tile-reveal transitions,
+  restyled skirmish menu, HUD and telescope panel (`ui_style.md`)
+
 ## Next up (combat layer)
 - Playtest pass on feel: mouse sensitivity, camera offsets, turn rates, flight assist behaviour
 - Balance pass (missile pressure vs PD, railgun lethality, autocannon vs APS saturation)
@@ -30,6 +35,11 @@
 - Flight assist reference: relative to the target (current) or to inertial space?
 - Map: how transfer costs interact with "no run-level fuel" (decision 14)
 - Meta currency (decision 30: undecided)
+
+## UI gaps vs the Field Console spec
+- Nested tooltip links are not ported (no linkable game terms yet).
+- Godot's dropdown popup opens without the 0.18 s drawer animation.
+- Changing numbers are not width-locked to their widest digits yet.
 
 ## Known issues / limitations
 - Balance is a first pass. Autopilot soak tests: 1 Kite + 1 Mauler is usually a win in about
