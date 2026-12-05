@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_def.gd" id="1_ed"]
+[ext_resource type="Resource" path="res://data/hulls/harrier.tres" id="2_hull"]
+
+[resource]
+script = ExtResource("1_ed")
+hull = ExtResource("2_hull")
+id = "harrier"
+display_name = "Harrier"
+description = "Missile boat. Stays at 4 km and fires missile salvos while its flak turret guards against yours."
+loadout = {"pod_l": "guided_missile", "pod_r": "guided_missile", "dorsal": "flak"}
+pd_modes = {"dorsal": true}
+preferred_range = 4000.0
+max_closing = 160.0
+max_lateral_speed = 120.0
+jink_interval = Vector2(0.8, 1.8)
+jink_strength = 0.6
+dodge_chance = 0.3
+reaction_time = 0.4
+face_target = false

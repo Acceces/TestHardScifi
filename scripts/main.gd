@@ -1,0 +1,94 @@
+extends Node
+## Top-level flow. For now: skirmish setup <-> battle. The map layer will plug in here.
+##
+## Debug command-line flags (after `--`), see docs/debugging.md:
+##   --autostart          launch the default skirmish immediately
+##   --autopilot          the player ship is flown by the AI (unattended tests)
+##   --log                print a ship-state line every 2 s
+##   --enemies=a:1,b:2    override the enemy group for --autostart
+##   --screenshot=PATH    save a PNG after --shot-delay seconds (default 5), then quit
+##   --quit-after=SEC     quit after SEC seconds
+##   --exit-on-end        quit when the battle ends
+
+var config: Dictionary = {}
+var _current: Node
+var _args: Dictionary = {}
+var _shot_timer := -1.0
+
+
+func _ready() -> void:
+	_parse_args()
+	config = SkirmishMenu.default_config()
+	if _args.has("enemies"):
+		var e := {}
+		for pair: String in String(_args["enemies"]).split(","):
+			var kv := pair.split(":")
+			e[kv[0]] = int(kv[1]) if kv.size() > 1 else 1
+		config["enemies"] = e
+	if _args.has("screenshot"):
+		_shot_timer = float(_args.get("shot-delay", "5"))
+	if _args.has("quit-after"):
+		get_tree().create_timer(float(_args["quit-after"])).timeout.connect(get_tree().quit)
+	if _args.has("autostart"):
+		start_battle(config)
+	else:
+		show_skirmish()
+
+
+func _process(delta: float) -> void:
+	if _shot_timer > 0.0:
+		_shot_timer -= delta
+		if _shot_timer <= 0.0:
+			var img := get_viewport().get_texture().get_image()
+			var path := String(_args["screenshot"])
+			img.save_png(path)
+			print("[Main] screenshot saved to ", path)
+			get_tree().quit()
+
+
+func show_skirmish() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var m := SkirmishMenu.new()
+	m.config = config.duplicate(true)
+	m.launch_requested.connect(start_battle)
+	_swap(m)
+
+
+func start_battle(cfg: Dictionary) -> void:
+	config = cfg
+	var b := Battle.new()
+	b.name = "Battle"
+	b.config = cfg
+	b.debug_autopilot = _args.has("autopilot")
+	b.debug_log = _args.has("log")
+	b.finished.connect(_on_battle_finished)
+	_swap(b)
+
+
+func _on_battle_finished(result: String) -> void:
+	print("[Main] battle finished: ", result)
+	show_skirmish()
+
+
+func _swap(n: Node) -> void:
+	if _current:
+		_current.queue_free()
+	_current = n
+	add_child(n)
+
+
+func _parse_args() -> void:
+	for a in OS.get_cmdline_user_args():
+		if not a.begins_with("--"):
+			continue
+		var kv := a.substr(2).split("=", true, 1)
+		_args[kv[0]] = kv[1] if kv.size() > 1 else ""
+	if _args.has("exit-on-end"):
+		# Checked every frame by a tiny watcher so battles end the process in tests.
+		var t := Timer.new()
+		t.wait_time = 0.5
+		t.autostart = true
+		t.timeout.connect(func() -> void:
+			if _current is Battle and (_current as Battle).result != "":
+				get_tree().quit())
+		add_child(t)

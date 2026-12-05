@@ -1,0 +1,31 @@
+# Debugging and testing
+
+## Command-line flags
+Pass after `--` (parsed in `scripts/main.gd`):
+
+| Flag | Effect |
+|---|---|
+| `--autostart` | Skip the menu and launch the default skirmish |
+| `--autopilot` | The player ship is flown by the AI (no input needed) |
+| `--log` | Print one line of every ship's state every 2 s (I=integrity, A=APS, R=reserve, H=heat, P=propellant, d=distance to player) |
+| `--enemies=kite:2,harrier:1` | Override the enemy group for `--autostart` |
+| `--screenshot=PATH` | Save a PNG of the window after `--shot-delay` seconds (default 5), then quit. Needs a real window, not `--headless` |
+| `--shot-delay=SEC` | See above |
+| `--quit-after=SEC` | Quit after SEC seconds |
+| `--exit-on-end` | Quit as soon as the battle has a result |
+
+## Recipes
+```bash
+# Unattended soak test, prints the result line
+godot --headless --path . -- --autostart --autopilot --log --enemies=mauler:2,harrier:1 --quit-after=120 --exit-on-end
+
+# Visual check: opens a window for ~8 s and writes a screenshot
+godot --path . -- --autostart --autopilot --screenshot=/tmp/shot.png --shot-delay=8
+
+# Rebuild the class cache after adding class_name scripts
+godot --headless --path . --import
+```
+
+## Known quirks
+- `--screenshot` captures the main viewport, including the HUD.
+- In `--headless` mode nothing renders, but the full simulation (AI, weapons, APS, damage) runs.

@@ -1,0 +1,19 @@
+# Documentation index
+
+| Doc | Covers |
+|---|---|
+| [vision.md](vision.md) | Pillars, reference games, the full design-decision log |
+| [combat.md](combat.md) | Battle loop, frame order, start/end conditions, retreat |
+| [ships.md](ships.md) | Ship physics: drive vs RCS, rotation, flight assist, quick boost, heat, propellant |
+| [aps.md](aps.md) | Active Protection System, APS Reserve, Integrity, damage flow |
+| [weapons.md](weapons.md) | Weapon kinds, mounts, ammo, PD mode, current stat table |
+| [targeting.md](targeting.md) | Targeting computer (lead solve, arcs) and the telescope window / aim point |
+| [camera.md](camera.md) | Long-lens Expanse camera, dust, starfield |
+| [ai.md](ai.md) | Enemy pilot behaviour and tuning fields |
+| [hud.md](hud.md) | HUD elements and what each marker means |
+| [controls.md](controls.md) | Full key/mouse binding table |
+| [skirmish.md](skirmish.md) | Temporary test-bench menu |
+| [data.md](data.md) | Resource formats and how to add weapons/hulls/enemies |
+| [debugging.md](debugging.md) | CLI flags, headless tests, screenshots |
+| [map.md](map.md) | Locked direction for the map layer (not built) |
+| [roadmap.md](roadmap.md) | What's next, open questions, known issues |

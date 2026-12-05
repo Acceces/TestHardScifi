@@ -1,0 +1,56 @@
+class_name HullDef
+extends Resource
+## Static definition of a ship hull: durability, propulsion, heat, hardpoints and model.
+## One .tres per hull in res://data/hulls/. See docs/ships.md.
+## Convention: ship forward is -Z, up is +Y, units are metres.
+
+@export var id: String = ""
+@export var display_name: String = ""
+@export var class_label: String = ""
+@export_multiline var description: String = ""
+## Oriented bounding box used for hit detection.
+@export var half_extents := Vector3(5, 4, 20)
+
+@export_group("Durability")
+@export var max_integrity := 300.0
+@export var max_aps := 120.0
+## APS Reserve carried into battle. Regenerating APS drains it 1:1. Does not refill on its own.
+@export var aps_reserve := 400.0
+@export var aps_regen_rate := 10.0
+## Seconds without APS activity / hits before regeneration starts.
+@export var aps_regen_delay := 3.0
+## Minimum seconds between two interception attempts (APS saturation).
+@export var aps_intercept_interval := 0.2
+@export var aps_range := 600.0
+
+@export_group("Propulsion")
+## Main drive acceleration (m/s^2), only along the ship's nose.
+@export var main_accel := 60.0
+@export var boost_mult := 2.0
+## RCS acceleration in any direction (m/s^2).
+@export var rcs_accel := 18.0
+@export var max_turn_rate := 70.0
+@export var turn_accel := 140.0
+@export var quick_boost_dv := 45.0
+@export var quick_boost_cooldown := 1.5
+@export var quick_boost_heat := 12.0
+## Total delta-v budget for one battle (m/s).
+@export var propellant_dv := 4000.0
+
+@export_group("Thermal")
+@export var heat_capacity := 100.0
+@export var heat_dissipation := 12.0
+@export var boost_heat_per_second := 6.0
+
+@export_group("Layout")
+## Array of Dictionaries: {id, type ("spinal"/"turret"/"launcher"), pos, axis, arc, group}
+@export var hardpoints: Array = []
+## hardpoint id -> weapon id
+@export var default_loadout: Dictionary = {}
+## Array of Dictionaries: {name, pos}. Number keys 1-5 snap the aim marker to these.
+@export var aim_points: Array = []
+## Array of Dictionaries describing primitive parts. See ShipModelBuilder.
+@export var model_parts: Array = []
+## Local positions of drive nozzles (plumes extend toward +Z).
+@export var drive_nozzles: Array = []
+@export var drive_scale := 1.0

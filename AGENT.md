@@ -1,0 +1,52 @@
+# AGENT.md — TestHardScifi
+
+Read this first, then the relevant file in `docs/`. **Keep docs current:** any change to
+code, data, controls or design decisions must update the matching doc in the same change
+(and the Decisions log in `docs/vision.md` when a design call is made).
+
+## What this is
+A Godot 4.7 roguelike with hard sci-fi space combat (The Expanse, Children of a Dead Earth,
+Nebulous: Fleet Command as references) played at Armored Core pace.
+Three layers are planned: **3D battles**, a **2D map** between battles (hybrid orbital chart,
+see `docs/map.md`) and **meta progression**. **Only the combat layer exists so far**,
+driven by a temporary skirmish test bench.
+
+## Run it
+```bash
+godot --path .                      # skirmish menu -> battle
+godot --path . -- --autostart       # straight into the default battle
+godot --headless --path . -- --autostart --autopilot --log --exit-on-end   # unattended test
+```
+More flags and the screenshot workflow: `docs/debugging.md`.
+After adding/renaming a `class_name` script, run `godot --headless --path . --import` once
+so the global class cache is rebuilt (otherwise headless runs fail to resolve classes).
+
+## Layout
+| Path | Contents |
+|---|---|
+| `scenes/main.tscn` | Only scene. Everything else is built in code. |
+| `scripts/main.gd` | Top-level flow (skirmish <-> battle), debug CLI flags |
+| `scripts/autoload/` | `GameDB` (loads data by id), `Controls` (all input bindings) |
+| `scripts/data/` | Resource classes: `WeaponDef`, `HullDef`, `EnemyDef` |
+| `scripts/battle/` | `Battle` (manager), `Ship`, `WeaponMount`, `Projectile`, `FireControl`, `PlayerController`, `AIController`, `BattleCamera`, `DustField`, `ShipModelBuilder`, `Fx` |
+| `scripts/ui/` | `BattleHUD`, `TargetingWindow`, `SkirmishMenu` |
+| `shaders/starfield.gdshader` | Procedural sky |
+| `data/weapons|hulls|enemies/*.tres` | All tunable content |
+| `docs/` | Feature documentation (index: `docs/README.md`) |
+
+## Conventions
+- Units: metres, seconds, m/s. Ship forward is **-Z**, up **+Y**.
+- Content ids are plain `String`s (not StringName) everywhere; dictionaries keyed by String.
+- New content = new `.tres` in `data/…`; `GameDB` picks it up automatically. See `docs/data.md`.
+- Simulation runs in `Battle._process` with a fixed order (`docs/combat.md`); no Godot
+  physics bodies are used — hit tests are custom swept segment-vs-box.
+- Input actions are registered in `scripts/autoload/controls.gd`, mirrored in `docs/controls.md`.
+- Placeholder art is primitive meshes declared in `HullDef.model_parts`.
+- Git remote: `git@github.com:Acceces/TestHardScifi.git` (branch `main`).
+
+## Current state (2026-12-05)
+Combat vertical slice: 1 player hull (Harrow), 3 enemies (Kite, Mauler, Harrier),
+6 weapons (railgun, autocannon, flak, laser, guided missiles, interceptor missiles),
+APS + APS Reserve + Integrity, heat, propellant, quick boost, flight assist, telescope
+targeting window with draggable aim point, Expanse-style long-lens camera, AI, HUD.
+Not built yet: system damage, utility slot, map, meta progression, audio. See `docs/roadmap.md`.

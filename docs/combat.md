@@ -1,0 +1,52 @@
+# Combat (battle layer)
+
+`scripts/battle/battle.gd` — `Battle` is the root node of one encounter. It is created by
+`Main.start_battle(config)` and emits `finished(result)` when the player presses Enter on
+the end banner (or aborts from pause).
+
+## Config
+```gdscript
+{
+  "hull": "harrow",
+  "loadout": {"spinal": "railgun", "dorsal": "autocannon", ...},   # hardpoint id -> weapon id
+  "pd_modes": {"ventral": true},                                    # hardpoint id -> bool
+  "enemies": {"kite": 1, "mauler": 1},                              # enemy id -> count
+}
+```
+
+## Setup
+- Player spawns at the origin facing -Z, team 0.
+- Each enemy spawns ~5–6.5 km down -Z with random ±900 m / ±400 m offsets, facing the player, team 1.
+- The player's target starts as the nearest enemy.
+- Environment: procedural star sky, one directional "sun" with shadows, low ambient, glow.
+
+## Frame order (`Battle._process`, dt clamped to 1/30 s)
+1. `PlayerController.tick` (skipped once the battle has a result)
+2. `AIController.tick` for each AI ship (enemies, and the player in `--autopilot`)
+3. `Ship.tick` for each ship → rotation, translation, heat/APS regen, every `WeaponMount.tick`
+4. `Battle._update_aps` → each ready APS engages one incoming round (see `aps.md`)
+5. `Projectile.tick` for each projectile → guidance, swept hit test, flak fuses
+6. Dead projectiles are removed; end conditions checked
+7. Camera and dust update (also while paused)
+
+No Godot physics bodies are used. Hits are swept segment-vs-oriented-box tests
+(`Ship.segment_hit_t`), so 5 km/s slugs never tunnel through hulls.
+
+## End conditions
+| Result | When |
+|---|---|
+| `victory` | No living enemies |
+| `defeat` | Player Integrity reaches 0 |
+| `retreat` | Player is more than `RETREAT_DISTANCE` (15 km) from every living enemy |
+| `aborted` | Player pauses (Esc) and presses Enter |
+
+The simulation keeps running behind the end banner (enemies drift, effects finish), but the
+player's controls are cut. Enter returns to the skirmish menu.
+
+## Pause
+Esc toggles `Battle.paused` (the simulation stops; effects already spawned finish fading).
+The mouse is released while paused.
+
+## Events/hooks on Battle
+`on_weapon_fired`, `on_ship_hit`, `on_quick_boost` — currently visual (muzzle flashes,
+camera shake). They are the place to hook audio and stats later.

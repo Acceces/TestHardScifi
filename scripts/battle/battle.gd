@@ -1,0 +1,394 @@
+class_name Battle
+extends Node3D
+## Root of one combat encounter. Owns ships, projectiles, effects, the camera and the HUD,
+## and runs the simulation in a fixed order each frame. See docs/combat.md.
+##
+## config keys: hull (String), loadout ({hardpoint: weapon}), pd_modes ({hardpoint: bool}),
+##              enemies ({enemy_id: count})
+
+signal finished(result: String)
+
+const PLAYER_TEAM := 0
+const ENEMY_TEAM := 1
+## Burning this far away from every living enemy ends the battle as a retreat.
+const RETREAT_DISTANCE := 15000.0
+const ENEMY_SPAWN_DISTANCE := 5000.0
+
+var config: Dictionary = {}
+var debug_autopilot := false
+var debug_log := false
+
+var ships: Array[Ship] = []
+var projectiles: Array[Projectile] = []
+var player: Ship
+var player_controller: PlayerController
+var ai_controllers: Array[AIController] = []
+var camera: BattleCamera
+var hud: BattleHUD
+var dust: DustField
+## "" while fighting, then "victory" / "defeat" / "retreat" / "aborted".
+var result := ""
+var paused := false
+var elapsed := 0.0
+
+var _fx_root: Node3D
+var _proj_root: Node3D
+var _log_timer := 0.0
+
+
+func _ready() -> void:
+	_build_environment()
+	_fx_root = Node3D.new()
+	_fx_root.name = "Effects"
+	add_child(_fx_root)
+	_proj_root = Node3D.new()
+	_proj_root.name = "Projectiles"
+	add_child(_proj_root)
+	_spawn_player()
+	_spawn_enemies()
+	camera = BattleCamera.new()
+	camera.ship = player
+	add_child(camera)
+	camera.make_current()
+	camera.snap()
+	dust = DustField.new()
+	dust.follow = player
+	add_child(dust)
+	hud = BattleHUD.new()
+	hud.battle = self
+	add_child(hud)
+	if not debug_autopilot:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _process(delta: float) -> void:
+	var dt := minf(delta, 1.0 / 30.0)
+	if not paused:
+		elapsed += dt
+		if player_controller and result == "":
+			player_controller.tick(dt)
+		for ai in ai_controllers:
+			ai.tick(dt)
+		for s in ships:
+			s.tick(dt)
+		_update_aps()
+		for p in projectiles.duplicate():
+			if p.alive:
+				p.tick(dt)
+		for i in range(projectiles.size() - 1, -1, -1):
+			if not projectiles[i].alive:
+				projectiles.remove_at(i)
+		_check_end()
+		if debug_log:
+			_debug_log(dt)
+	camera.update_camera(dt)
+	dust.update_dust()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause") and result == "":
+		paused = not paused
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("confirm") and (paused or result != ""):
+		if result == "":
+			result = "aborted"
+		get_viewport().set_input_as_handled()
+		finished.emit(result)
+	elif event.is_action_pressed("help"):
+		hud.show_help = not hud.show_help
+
+
+# ------------------------------------------------------------------ setup
+
+func _build_environment() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/starfield.gdshader")
+	sky.sky_material = mat
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.14, 0.15, 0.19)
+	env.ambient_light_energy = 0.7
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.glow_enabled = true
+	env.glow_intensity = 0.9
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 1.0
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-35, 40, 0)
+	sun.light_energy = 2.2
+	sun.light_color = Color(1.0, 0.97, 0.92)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 4000.0
+	add_child(sun)
+
+
+func _spawn_player() -> void:
+	var hull := GameDB.get_hull(String(config.get("hull", "harrow")))
+	player = Ship.new()
+	player.name = "Player"
+	player.is_player = true
+	player.setup(self, hull, config.get("loadout", hull.default_loadout), config.get("pd_modes", {}), PLAYER_TEAM, hull.display_name)
+	add_child(player)
+	player.global_position = Vector3.ZERO
+	player.desired_basis = player.global_basis
+	ships.append(player)
+	if debug_autopilot:
+		var profile := EnemyDef.new()
+		profile.preferred_range = 1500.0
+		profile.face_target = true
+		profile.dodge_chance = 0.5
+		ai_controllers.append(AIController.new(self, player, profile))
+	else:
+		player_controller = PlayerController.new()
+		player_controller.battle = self
+		player_controller.ship = player
+		add_child(player_controller)
+
+
+func _spawn_enemies() -> void:
+	var counts: Dictionary = config.get("enemies", {})
+	var n := 0
+	for eid: String in counts:
+		var def := GameDB.get_enemy(eid)
+		if def == null:
+			push_warning("Unknown enemy '%s'" % eid)
+			continue
+		for i in int(counts[eid]):
+			n += 1
+			var s := Ship.new()
+			s.name = "Enemy%d" % n
+			s.setup(self, def.hull, def.loadout, def.pd_modes, ENEMY_TEAM, "%s-%d" % [def.display_name.to_upper(), n])
+			add_child(s)
+			s.global_position = Vector3(randf_range(-900, 900), randf_range(-400, 400), -ENEMY_SPAWN_DISTANCE - randf_range(0, 1500))
+			s.global_basis = FireControl.look_basis(player.global_position - s.global_position, Vector3.UP)
+			s.desired_basis = s.global_basis
+			ships.append(s)
+			ai_controllers.append(AIController.new(self, s, def))
+	player.target = nearest_enemy(player)
+
+
+# ------------------------------------------------------------------ queries
+
+func enemies_of(ship: Ship) -> Array[Ship]:
+	var out: Array[Ship] = []
+	for s in ships:
+		if s.alive and s.team != ship.team:
+			out.append(s)
+	return out
+
+
+func nearest_enemy(ship: Ship) -> Ship:
+	var best: Ship = null
+	var best_d := INF
+	for s in enemies_of(ship):
+		var d := s.global_position.distance_squared_to(ship.global_position)
+		if d < best_d:
+			best_d = d
+			best = s
+	return best
+
+
+## Closest hostile missile that is homing on `ship`'s team, inside the mount's PD range.
+## Interceptor launchers skip missiles that already have an interceptor assigned.
+func find_pd_target(ship: Ship, mount: WeaponMount) -> Projectile:
+	var best: Projectile = null
+	var best_d := mount.def.pd_range
+	var use_claims := mount.def.kind == WeaponDef.Kind.MISSILE
+	for p in projectiles:
+		if not p.alive or not p.is_missile or p.team == ship.team:
+			continue
+		if not is_instance_valid(p.target) or not (p.target is Ship):
+			continue
+		if (p.target as Ship).team != ship.team:
+			continue
+		if use_claims and p.pd_claims >= 1:
+			continue
+		var d := p.global_position.distance_to(ship.global_position)
+		if d < best_d:
+			best_d = d
+			best = p
+	return best
+
+
+func missiles_targeting(ship: Ship) -> int:
+	var n := 0
+	for p in projectiles:
+		if p.alive and p.is_missile and p.target == ship:
+			n += 1
+	return n
+
+
+# ------------------------------------------------------------------ APS
+
+## Each ship's APS engages at most one threat per intercept interval: the hostile round
+## inside its envelope that will arrive soonest and would actually pass close to the hull.
+## Every projectile gets one roll per defending ship. See docs/aps.md.
+func _update_aps() -> void:
+	for s in ships:
+		if not s.aps_ready():
+			continue
+		var sid := s.get_instance_id()
+		var best: Projectile = null
+		var best_t := INF
+		var threat_radius := s.radius() * 2.0
+		for p in projectiles:
+			if not p.alive or p.team == s.team or p.def.bypass_aps or p.aps_rolled.has(sid):
+				continue
+			var rel := p.global_position - s.global_position
+			if rel.length() > s.hull.aps_range:
+				continue
+			var rv := p.velocity - s.velocity
+			var t := -rel.dot(rv) / maxf(rv.length_squared(), 0.01)
+			if t < 0.0:
+				continue
+			if p.target != s and (rel + rv * t).length() > threat_radius:
+				continue
+			if t < best_t:
+				best_t = t
+				best = p
+		if best == null:
+			continue
+		best.aps_rolled[sid] = true
+		var from := s.global_position + (best.global_position - s.global_position).normalized() * s.radius() * 0.5
+		var ok := s.aps_try_intercept(best)
+		spawn_beam(from, best.global_position, Color(0.4, 0.9, 1.0) if ok else Color(0.4, 0.5, 0.6), 0.25, 0.1)
+		if ok:
+			best.destroy_intercepted()
+
+
+# ------------------------------------------------------------------ end conditions
+
+func _check_end() -> void:
+	if result != "":
+		return
+	if not player.alive:
+		_end("defeat")
+		return
+	var enemies := enemies_of(player)
+	if enemies.is_empty():
+		_end("victory")
+		return
+	var nearest := INF
+	for e in enemies:
+		nearest = minf(nearest, e.global_position.distance_to(player.global_position))
+	if nearest > RETREAT_DISTANCE:
+		_end("retreat")
+
+
+func _end(r: String) -> void:
+	result = r
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	for s in ships:
+		if s.is_player:
+			s.fire_groups = [false, false, false, false]
+			s.thrust_input = Vector3.ZERO
+			s.boost = false
+	print("[Battle] ended: %s after %.1fs" % [r, elapsed])
+
+
+# ------------------------------------------------------------------ spawning & events
+
+func spawn_projectile(def: WeaponDef, source: Ship, pos: Vector3, vel: Vector3, target: Object) -> Projectile:
+	var p := Projectile.new()
+	p.setup(self, def, source, vel, target)
+	_proj_root.add_child(p)
+	p.global_position = pos
+	p.orient_now()
+	projectiles.append(p)
+	return p
+
+
+func on_weapon_fired(mount: WeaponMount) -> void:
+	spawn_flash(mount.muzzle(), mount.def.tracer_color, 1.5 if mount.def.kind != WeaponDef.Kind.KINETIC or mount.def.charge_time <= 0.0 else 2.5, 0.08, 4.0)
+	if mount.ship == player and mount.def.charge_time > 0.0:
+		camera.add_shake(0.35)
+
+
+func on_ship_hit(ship: Ship, amount: float, at: Vector3) -> void:
+	if ship == player:
+		camera.add_shake(clampf(amount / 50.0, 0.04, 0.6))
+
+
+func on_quick_boost(ship: Ship, dir: Vector3) -> void:
+	spawn_flash(ship.global_position - dir * ship.radius() * 0.8, Color(0.8, 0.9, 1.0), ship.radius() * 0.08, 0.15, 2.0)
+	if ship == player:
+		camera.add_shake(0.15)
+
+
+func spawn_impact(pos: Vector3, def: WeaponDef) -> void:
+	spawn_flash(pos, Color(1.0, 0.75, 0.45), clampf(def.damage * 0.06, 0.8, 4.0), 0.25, 4.0)
+
+
+func spawn_flash(pos: Vector3, color: Color, radius: float, life := 0.25, energy := 5.0) -> void:
+	var f := Fx.FxFade.new()
+	f.mesh = Fx.make_sphere_mesh()
+	f.base_color = Color(color.r * energy, color.g * energy, color.b * energy)
+	f.mat = Fx.new_glow_material(color, energy)
+	f.material_override = f.mat
+	f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	f.life = life
+	f.grow = 1.5
+	f.base_scale = Vector3.ONE * radius
+	_fx_root.add_child(f)
+	f.global_position = pos
+	f.scale = f.base_scale
+
+
+func spawn_explosion(pos: Vector3, radius: float) -> void:
+	spawn_flash(pos, Color(1.0, 0.6, 0.3), radius, 1.2, 6.0)
+	spawn_flash(pos, Color(1.0, 0.95, 0.85), radius * 0.5, 0.4, 10.0)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.7, 0.4)
+	l.omni_range = radius * 6.0
+	_fx_root.add_child(l)
+	l.global_position = pos
+	var tw := l.create_tween()
+	l.light_energy = 12.0
+	tw.tween_property(l, "light_energy", 0.0, 1.2)
+	tw.tween_callback(l.queue_free)
+	if camera and pos.distance_to(player.global_position) < 3000.0:
+		camera.add_shake(0.3)
+
+
+func spawn_beam(a: Vector3, b: Vector3, color: Color, width: float, life: float) -> void:
+	var f := Fx.FxFade.new()
+	f.mesh = Fx.make_beam_mesh()
+	f.base_color = Color(color.r * 4.0, color.g * 4.0, color.b * 4.0)
+	f.mat = Fx.new_glow_material(color, 4.0)
+	f.material_override = f.mat
+	f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	f.life = life
+	f.grow = 0.0
+	_fx_root.add_child(f)
+	f.global_transform = Fx.beam_transform(a, b, width)
+	var s := f.transform.basis.get_scale()
+	f.base_scale = s
+
+
+## A persistent beam mesh (lasers). The caller positions it with Fx.beam_transform.
+func make_beam(color: Color, energy: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = Fx.make_beam_mesh()
+	mi.material_override = Fx.glow_material(color, energy)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fx_root.add_child(mi)
+	return mi
+
+
+func _debug_log(dt: float) -> void:
+	_log_timer -= dt
+	if _log_timer > 0.0:
+		return
+	_log_timer = 2.0
+	var parts: Array[String] = []
+	for s in ships:
+		parts.append("%s[%s] I%.0f A%.0f R%.0f H%.0f P%.0f d%.0f" % [s.display_name, "ok" if s.alive else "X", s.integrity, s.aps, s.aps_reserve, s.heat, s.propellant, s.global_position.distance_to(player.global_position)])
+	print("[t=%.0f] proj=%d  %s" % [elapsed, projectiles.size(), " | ".join(parts)])

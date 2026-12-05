@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_def.gd" id="1_ed"]
+[ext_resource type="Resource" path="res://data/hulls/kite.tres" id="2_hull"]
+
+[resource]
+script = ExtResource("1_ed")
+hull = ExtResource("2_hull")
+id = "kite"
+display_name = "Kite"
+description = "Fast interceptor. Closes to knife range and circles you with its autocannon. Dodges a lot."
+loadout = {"dorsal": "autocannon"}
+pd_modes = {}
+preferred_range = 700.0
+max_closing = 220.0
+max_lateral_speed = 160.0
+jink_interval = Vector2(0.4, 1.1)
+jink_strength = 0.9
+dodge_chance = 0.5
+reaction_time = 0.3
+face_target = false

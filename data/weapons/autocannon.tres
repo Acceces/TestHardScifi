@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_def.gd" id="1_wd"]
+
+[resource]
+script = ExtResource("1_wd")
+id = "autocannon"
+display_name = "Autocannon"
+description = "Turreted 40 mm rotary cannon. High rate of fire saturates enemy APS, but shells are slow and lose accuracy at range."
+kind = 0
+slot_type = "turret"
+damage = 4.0
+fire_interval = 0.11
+magazine = 80
+reload_time = 4.0
+total_ammo = -1
+spread_deg = 0.25
+max_range = 3000.0
+heat_per_shot = 0.7
+muzzle_speed = 1400.0
+lifetime = 3.0
+tracer_color = Color(1, 0.65, 0.3, 1)
+tracer_length = 18.0
+tracer_width = 0.35
+aps_intercept_chance = 0.35
+aps_cost = 2.0

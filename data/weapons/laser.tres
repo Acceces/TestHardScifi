@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_def.gd" id="1_wd"]
+
+[resource]
+script = ExtResource("1_wd")
+id = "laser"
+display_name = "Pulse Laser"
+description = "Turreted infrared laser. Light-speed and cannot be intercepted by APS, but deals low damage per second, falls off past 1.5 km from diffraction and runs very hot."
+kind = 2
+slot_type = "turret"
+damage = 22.0
+fire_interval = 0.0
+magazine = 0
+reload_time = 0.0
+total_ammo = -1
+spread_deg = 0.02
+max_range = 5000.0
+heat_per_shot = 0.0
+heat_per_second = 20.0
+tracer_color = Color(1, 0.25, 0.2, 1)
+tracer_width = 0.5
+aps_intercept_chance = 0.0
+aps_cost = 0.0
+bypass_aps = true
+falloff_start = 1500.0

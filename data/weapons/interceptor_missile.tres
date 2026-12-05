@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_def.gd" id="1_wd"]
+
+[resource]
+script = ExtResource("1_wd")
+id = "interceptor_missile"
+display_name = "Interceptor Missiles"
+description = "Small, very agile short-range missiles. In PD mode each one is assigned to a different incoming missile; otherwise they harass ships with tiny warheads."
+kind = 3
+slot_type = "launcher"
+damage = 6.0
+fire_interval = 0.5
+salvo = 1
+magazine = 6
+reload_time = 5.0
+total_ammo = 18
+spread_deg = 0.0
+max_range = 2500.0
+heat_per_shot = 1.0
+lifetime = 8.0
+tracer_color = Color(0.5, 1, 0.6, 1)
+tracer_length = 4.0
+tracer_width = 0.5
+aps_intercept_chance = 0.5
+aps_cost = 5.0
+missile_accel = 450.0
+missile_fuel = 4.0
+missile_max_lateral = 350.0
+missile_launch_speed = 60.0
+pd_capable = true
+pd_default = true
+pd_range = 2500.0

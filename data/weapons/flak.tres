@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_def.gd" id="1_wd"]
+
+[resource]
+script = ExtResource("1_wd")
+id = "flak"
+display_name = "Flak Cannon"
+description = "Turreted cannon firing time- and proximity-fused shells. Area damage against small, agile ships. In PD mode it automatically engages incoming missiles."
+kind = 1
+slot_type = "turret"
+damage = 14.0
+fire_interval = 0.45
+magazine = 24
+reload_time = 5.0
+total_ammo = -1
+spread_deg = 0.4
+max_range = 2500.0
+heat_per_shot = 2.5
+muzzle_speed = 900.0
+lifetime = 4.0
+tracer_color = Color(1, 0.9, 0.4, 1)
+tracer_length = 10.0
+tracer_width = 0.6
+aps_intercept_chance = 0.3
+aps_cost = 5.0
+fuse_radius = 25.0
+blast_radius = 35.0
+pd_capable = true
+pd_default = true
+pd_range = 2000.0

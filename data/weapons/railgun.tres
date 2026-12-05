@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_def.gd" id="1_wd"]
+
+[resource]
+script = ExtResource("1_wd")
+id = "railgun"
+display_name = "Railgun"
+description = "Spinal-mounted electromagnetic accelerator. Throws a tungsten slug at 5 km/s. Needs the whole ship pointed at the target and a 1.5 s capacitor charge, but almost nothing can intercept the slug."
+kind = 0
+slot_type = "spinal"
+damage = 55.0
+fire_interval = 3.5
+magazine = 10
+reload_time = 6.0
+total_ammo = 20
+charge_time = 1.5
+spread_deg = 0.02
+max_range = 7000.0
+heat_per_shot = 25.0
+muzzle_speed = 5000.0
+lifetime = 3.0
+tracer_color = Color(0.6, 0.85, 1, 1)
+tracer_length = 120.0
+tracer_width = 0.5
+aps_intercept_chance = 0.05
+aps_cost = 25.0

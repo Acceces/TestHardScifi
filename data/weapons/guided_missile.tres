@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_def.gd" id="1_wd"]
+
+[resource]
+script = ExtResource("1_wd")
+id = "guided_missile"
+display_name = "Guided Missiles"
+description = "Vertical launch cells with self-guided anti-ship missiles. Long range and heavy warheads, but slow enough for APS, flak and interceptors to engage."
+kind = 3
+slot_type = "launcher"
+damage = 35.0
+fire_interval = 4.0
+salvo = 2
+magazine = 4
+reload_time = 10.0
+total_ammo = 8
+spread_deg = 0.0
+max_range = 9000.0
+heat_per_shot = 3.0
+lifetime = 25.0
+tracer_color = Color(1, 0.55, 0.25, 1)
+tracer_length = 6.0
+tracer_width = 0.8
+aps_intercept_chance = 0.6
+aps_cost = 15.0
+missile_accel = 220.0
+missile_fuel = 10.0
+missile_max_lateral = 160.0
+missile_launch_speed = 40.0

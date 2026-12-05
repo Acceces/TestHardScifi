@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_def.gd" id="1_ed"]
+[ext_resource type="Resource" path="res://data/hulls/mauler.tres" id="2_hull"]
+
+[resource]
+script = ExtResource("1_ed")
+hull = ExtResource("2_hull")
+id = "mauler"
+display_name = "Mauler"
+description = "Gunship. Holds 2 km and tries to line up its spinal railgun. Watch for the charge warning."
+loadout = {"spinal": "railgun", "dorsal": "autocannon", "ventral": "flak"}
+pd_modes = {"ventral": true}
+preferred_range = 2000.0
+max_closing = 120.0
+max_lateral_speed = 90.0
+jink_interval = Vector2(1.0, 2.2)
+jink_strength = 0.5
+dodge_chance = 0.2
+reaction_time = 0.45
+face_target = true

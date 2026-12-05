@@ -1,0 +1,40 @@
+# Roadmap, open questions, known issues
+
+## Done — combat vertical slice (2026-12-05)
+- 3D Newtonian ships: nose-only main drive vs RCS, bang-bang attitude control, flight assist,
+  quick boost, heat, propellant
+- APS / APS Reserve / Integrity with real per-round interception and saturation
+- Weapons: railgun (charged), autocannon, flak (time + proximity fuse), laser, guided
+  missiles, interceptor missiles; PD mode for flak and interceptors
+- Targeting computer with lead solve; telescope window with Alt-drag aim point and presets
+- Expanse-style long-lens camera, procedural starfield, dust
+- AI with range keeping, jinking, dodging; 3 enemy archetypes; 1 player hull
+- HUD, skirmish test bench, debug CLI flags
+
+## Next up (combat layer)
+- Playtest pass on feel: mouse sensitivity, camera offsets, turn rates, flight assist behaviour
+- Balance pass (missile pressure vs PD, railgun lethality, autocannon vs APS saturation)
+- Utility slot + first abilities (decoy flares, ECM burst, emergency APS recharge)
+- Modules (radiators, armour, reactors, extra propellant, extra APS Reserve)
+- Railgun charge telegraph visible on the enemy model, not only in the HUD
+- More enemy variety; rival duel ships; a capital-ship boss
+- Audio (decision 34: silent for now)
+
+## Later
+- System damage (decision 11): subsystems that make the aim point matter
+- Map layer (`map.md`), then meta progression and ascension tiers
+
+## Open questions
+- Should the player be able to toggle APS regeneration off to save Reserve, or trigger an
+  emergency refill? (asked, not answered; currently automatic)
+- Flight assist reference: relative to the target (current) or to inertial space?
+- Map: how transfer costs interact with "no run-level fuel" (decision 14)
+- Meta currency (decision 30: undecided)
+
+## Known issues / limitations
+- Balance is a first pass. Autopilot soak tests: 1 Kite + 1 Mauler is usually a win in about
+  25 s; 2 Harriers or Mauler×2 + Harrier usually beat the (dumb) autopilot in 20–40 s.
+- Destroyed ships are hidden but keep drifting; there are no wreck models.
+- Ships don't collide with each other.
+- Turrets have no slew rate (instant traverse within arc).
+- `Ship` hit boxes are single oriented boxes.

@@ -1,0 +1,67 @@
+# Vision
+
+A roguelike about hard sci-fi ship combat in our own solar system, near future.
+References for tone and physics: The Expanse, SAD: Frontier, Children of a Dead Earth,
+Lunar War, Savages, Nebulous: Fleet Command. Reference for **pace and feel**: Armored Core.
+
+## Pillars
+1. **Preparation wins fights.** The player outfits the ship before battle; in battle they use
+   what they brought. Refits happen at stations, not mid-fight.
+2. **You fly, the computer shoots.** The player does not aim weapons. They control the ship's
+   position, orientation, *when* each weapon group fires, abilities, and *where on the target*
+   the targeting computer aims. The job is to build the perfect firing situation.
+3. **Real physics, compressed scale.** Inertia, a nose-only main drive, finite propellant,
+   heat, projectile travel time and missile fuel are all real. Distances and engagement
+   times are compressed so fights stay fast.
+4. **Two health layers.** APS (active protection — hard-kill interceptors like a modern
+   tank's) protects Integrity (hull). APS regenerates from a finite APS Reserve.
+
+## Game layers
+1. **Battles** — 3D, real-time. *Built (vertical slice).*
+2. **Map** — 2D hybrid orbital chart between battles. *Direction locked, not built* (`map.md`).
+3. **Meta progression** — unlock ships, weapons, modifiers, ascension-style difficulty tiers.
+   *Not designed in detail yet.*
+
+## Decisions log
+Answers from the design discussion of 2026-12-05. Add new rows when decisions are made.
+
+| # | Topic | Decision |
+|---|---|---|
+| 1 | Project | Godot 4.7, GDScript, repo `Acceces/TestHardScifi` |
+| 3 | Dimension | 3D battles, 2D map |
+| 4 | Controls | Camera always locked on the target. W/S toward/away from target, A/D strafe, Space/Ctrl up/down, Shift boost, V quick boost, Z flight assist |
+| A | 3D movement | Full 3D movement, directions relative to the line to the target |
+| B | Orientation | Mouse steers the nose freely; hold C to snap nose (railgun lead) on target. Facing matters for spinal arcs and turret arcs |
+| C | Multi-target | Tab cycles the single locked target; all weapons engage it |
+| D | Camera | Expanse-style: distant telephoto camera, stars + dust give speed cues |
+| E/F | Targeting window | Telescope PiP of the target. Hold **Alt**: mouse movement moves the aim marker *as if it were the mouse*. Keys 1-5 = aim presets |
+| G | Hit locations | For now aim point only changes where shots go; no armour zones or subsystems yet |
+| H | Firing | Hold group key to fire; per-group fire-at-will toggle; dispersion grows with range; enemies jink |
+| 5 | Physics | Full inertia, flight assist costs propellant |
+| 6 | Scale | Compressed distances, real behaviours |
+| 7 | APS meaning | Active Protection System — hard-kill interceptors like modern tanks |
+| 8 | APS regen | Regenerates mid-battle by draining **APS Reserve**; when Reserve is empty, no more regen |
+| 10 | Persistence | APS refills between battles; **APS Reserve does not** (refill at stations/events, large storage); Integrity persists, repaired at stations/events |
+| I | APS model | Hybrid: APS really engages each incoming round with a per-type intercept chance; each attempt costs APS; leaks hit Integrity |
+| J | Lasers | Cannot be intercepted; low DPS, falloff, heat |
+| L | Enemies | Use the same APS rules |
+| 9 | Penetration | Expressed through intercept chance per round type (railgun ~5%) |
+| 11 | System damage | Planned, not in the first build |
+| 12 | Retreat | Burning out of the fight retreats (currently: > 15 km from every enemy) |
+| 13 | Resources | Heat, propellant, magazines with reload, finite missiles per battle |
+| 14 | Map fuel | No run-level propellant for now |
+| 15 | Slots | Hardpoints by type (spinal / turret / launcher) + modules + one utility slot (modules/utility not built) |
+| 16 | Refit | Only at stations |
+| 17 | Roster | Railgun, guided missiles, laser, flak, autocannon (+ interceptor missiles for PD) |
+| M | PD | Flak and interceptor missiles have a PD mode that targets incoming missiles |
+| 18 | Aiming | Targeting computer guides weapons; player picks the aim point in the telescope window |
+| 19 | Battles | Mix of squads, rival duels, capital bosses |
+| 20 | Objectives | Destroy-all first |
+| 21 | Arena | Empty, no boundary yet |
+| 22/23 | Allies/pause | No wingmen, no tactical pause |
+| 24 | Map style | **Option 3 locked**: hybrid orbital chart (`map.md`) |
+| 29 | Saves | Autosave at map nodes, no save-scumming |
+| 31/32 | Meta | Mostly breadth unlocks; ascension-style difficulty tiers: yes |
+| 33-35 | Presentation | Basic primitive models, silent, keyboard + mouse |
+| 36 | Data | Godot Resources (`.tres`) |
+| 37/O | First milestone | Combat layer only: 1 player hull, 3 enemy types |
