@@ -1,8 +1,51 @@
 class_name Fx
 extends RefCounted
-## Shared materials and short-lived visual effects (flashes, beams, explosions).
+## Shared materials and short-lived visual effects (flashes, beams, fragment clouds).
+## Look reference: docs/visual_style.md.
 
 static var _mat_cache: Dictionary = {}
+## Render layer for effects the telescope camera must not draw: its camera sits on the
+## player->target line, so beams and the player's own tracers would pass right by its lens.
+const LAYER_NO_TELESCOPE := 2
+## The main battle camera; set by Battle. Used to keep thin effects >= ~1 px on screen.
+static var camera: Camera3D
+
+
+static var _dot: Texture2D
+
+
+## A small soft round dot (white, alpha falloff) for billboarded particles.
+static func dot_texture() -> Texture2D:
+	if _dot == null:
+		var grad := Gradient.new()
+		grad.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+		grad.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.6), Color(1, 1, 1, 0)])
+		var tex := GradientTexture2D.new()
+		tex.gradient = grad
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		tex.width = 32
+		tex.height = 32
+		_dot = tex
+	return _dot
+
+
+## World size of one screen pixel at `pos` for the main camera (1080-line reference).
+static func pixel_world(pos: Vector3) -> float:
+	if camera == null or not is_instance_valid(camera):
+		return 0.0
+	var d := camera.global_position.distance_to(pos)
+	return d * 2.0 * tan(deg_to_rad(camera.fov) * 0.5) / 1080.0
+
+
+## A thin effect's width on screen: at least ~1.3 px far away (but never more than 4x its
+## real width), and at most ~3 px when it passes close to the camera.
+static func screen_width(base: float, pos: Vector3) -> float:
+	var px := pixel_world(pos)
+	if px <= 0.0:
+		return base
+	return minf(minf(maxf(base, px * 1.3), base * 4.0), px * 3.0)
 
 
 ## Additive emissive material. Cached; do not modify the returned instance.
@@ -92,3 +135,75 @@ class FxFade extends MeshInstance3D:
 			light.light_energy = light_energy * fade
 		if age >= life:
 			queue_free()
+
+
+## A cloud of tiny glints or sparks (one MultiMesh). Particles stream from `center` along
+## `dir` inside a cone (dir = ZERO: all directions), inherit `base_vel`, twinkle (glints) and
+## fade out. Used for impact fragments, intercepts, flak bursts, muzzle sparks and wrecks.
+class Debris extends MultiMeshInstance3D:
+	var twinkle := true
+	var _pos := PackedVector3Array()
+	var _vel := PackedVector3Array()
+	var _life := PackedFloat32Array()
+	var _phase := PackedFloat32Array()
+	var _age := 0.0
+	var _max_life := 0.0
+	var _color := Color.WHITE
+	var _size := 0.2
+
+	func setup(center: Vector3, base_vel: Vector3, dir: Vector3, n: int, speed: Vector2, cone_deg: float,
+			life: Vector2, color: Color, energy: float, size: float) -> void:
+		_color = Color(color.r * energy, color.g * energy, color.b * energy)
+		_size = size
+		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var quad := QuadMesh.new()
+		quad.size = Vector2.ONE
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat.vertex_color_use_as_albedo = true
+		mat.albedo_texture = Fx.dot_texture()
+		quad.material = mat
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = quad
+		mm.instance_count = n
+		multimesh = mm
+		var d := dir.normalized() if dir.length_squared() > 0.0001 else Vector3.ZERO
+		for i in n:
+			var v: Vector3
+			if d == Vector3.ZERO:
+				v = FireControl.random_unit()
+			else:
+				v = FireControl.spread(d, cone_deg)
+			_pos.append(center)
+			_vel.append(base_vel + v * randf_range(speed.x, speed.y))
+			var l := randf_range(life.x, life.y)
+			_life.append(l)
+			_max_life = maxf(_max_life, l)
+			_phase.append(randf() * TAU)
+
+	func _process(delta: float) -> void:
+		_age += delta
+		if _age >= _max_life:
+			queue_free()
+			return
+		var mm := multimesh
+		for i in _pos.size():
+			_pos[i] += _vel[i] * delta
+			var k := 1.0 - _age / _life[i]
+			if k <= 0.0:
+				mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), _pos[i]))
+				continue
+			var tw := 1.0
+			if twinkle:
+				# Tumbling fragments catch the sun: sharp, irregular sparkle.
+				tw = 0.25 + 0.75 * pow(absf(sin(_age * 11.0 + _phase[i])), 6.0)
+			# Each glint ~2 px on screen whatever its depth (never bigger than 3 px up close).
+			var px := Fx.pixel_world(_pos[i])
+			var s := minf(maxf(_size, px * 2.2), px * 3.0) if px > 0.0 else _size
+			mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * s), _pos[i]))
+			mm.set_instance_color(i, Color(_color.r * k * tw, _color.g * k * tw, _color.b * k * tw, 1.0))

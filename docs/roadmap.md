@@ -25,6 +25,11 @@
 - Screen-space lens flares (glow, anamorphic streak, ghosts) for the sun, drive plumes, missile
   motors, explosions and railgun shots; visible sun disc in the sky (`camera.md`)
 
+## Done — visual pass after *The Lunar War* teaser (2026-12-05)
+- Grade, grain/vignette, hair-thin tracers, dim red sweeping lasers, muzzle sparks, fragment
+  glint clouds for hits/intercepts/flak/wrecks, short engine glows, red radiators, diffraction
+  spike flares (`visual_style.md`)
+
 ## Next up (combat layer)
 - Playtest pass on feel: mouse sensitivity, camera offsets, turn rates, RCS vs drive balance
   (no flight assist or quick boost any more: check that railgun charges are still dodgeable)

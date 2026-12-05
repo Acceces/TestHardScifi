@@ -1,0 +1,68 @@
+# Visual style reference — "The Lunar War" teaser
+
+Adopted 2026-12-05 by user request: match the look of *The Lunar War – Setting Teaser*
+(YouTube `LEpm1_j1dYM`), especially the weapon effects at 1:02–1:25. Frames were captured and
+studied at 1:02, 1:04–1:25 in 1–2 s steps, plus 0:12, 0:30, 0:45, 0:56.
+
+## What the reference looks like
+
+**Grade and light**
+- Near-monochrome: white/light-grey hulls, grey lunar surface, black space. Colour appears only
+  as small accents (red radiators and lasers, warm orange gunfire, a green beacon).
+- One hard key light (the sun), almost no fill: shadow sides go fully black.
+- High contrast, slightly soft/filmic highlights, subtle grain, darkened frame edges.
+- Stars are sparse and dim; at range, ships read as small bright specks.
+
+**Weapons (1:02–1:25)**
+- **Lasers:** very thin, *dim* dark-red lines — not glowing beams. As the emitter sweeps they
+  leave faint red arcs that fade within a fraction of a second.
+- **Point-defense / autocannon fire:** long, hair-thin pale (white to salmon) tracer lines; at
+  high rates of fire they read as dashed lines crossing the frame. No glow halos.
+- **Muzzle fire:** tiny warm orange-yellow flashes and a few short orange spark streaks thrown
+  out at the gun, gone almost immediately.
+- **Hits / intercepts:** no fireballs. A brief pinpoint flash, then a **cloud of tiny white glints
+  streaming forward along the incoming round's direction** (a cone of fragments), twinkling as
+  they tumble, slowly dispersing.
+- **Railgun-class shots:** a single bright, thin white line.
+
+**Ships**
+- Engines: **no long exhaust plume.** Nozzle bells glow white-hot at the throat/rim with red-hot
+  banding; at most a faint grey haze behind.
+- Radiator panels glow a constant deep red.
+- Bright point lights get a soft bloom and short four-point diffraction spikes — not anamorphic
+  streaks.
+
+## How the game matches it
+| Reference trait | Implementation |
+|---|---|
+| Monochrome grade, hard light | `Battle._build_environment`: low neutral ambient, stronger sun, AgX tonemap, contrast/saturation adjustment; whiter default hull colour |
+| Grain + vignette | `scripts/battle/camera_grade.gd` (`CameraGrade`): full-screen grain and vignette under the HUD |
+| Dim sparse stars | `shaders/starfield.gdshader` star brightness / density lowered, neutral galactic band |
+| Hair-thin tracers | `Projectile`: tracers are thin, low-glow, and scale their width with camera distance so they stay ~1–1.5 px on screen at any range (`Fx.screen_width`, capped at ~3 px up close) |
+| Dim red lasers + sweep arcs | `WeaponMount._update_beam`: thin dark-red beam, plus faint fading copies (every other frame) that draw the sweep trail |
+| Muzzle sparks | `Battle.on_weapon_fired` → `Fx.Debris` warm spark burst + tiny flash |
+| Fragment glint clouds | `Fx.Debris` (MultiMesh of twinkling glints) for impacts, intercepts, flak bursts and ship deaths, streaming along the incoming round's velocity |
+| Short engine glow | `Ship._build_drive`: white-hot nozzle glow + faint short haze cone instead of a 28 m plume |
+| Red radiators | radiator emission is deep red, faintly lit at all times, brighter with heat |
+| Diffraction spikes | `LensFlares` draws soft glow + four-point spikes (main + faint diagonals); anamorphic streaks and ghosts are off by default (`LensFlares.style`) |
+| Dim dust | Dust motes are small soft dots at low alpha, so they never read as squares |
+
+## Rules for new effects
+- Prefer **thin lines and tiny points** over glowing volumes. Size them with `Fx.screen_width` /
+  `Fx.pixel_world` so they stay ~1–3 px on screen at any distance.
+- Hits make **fragments, not fireballs**: a 0.05–0.1 s pinpoint flash plus `Battle.spawn_debris`.
+- Keep glow energies low (tracers 1.6, lasers 1.3); only drives, the sun and flashes should bloom.
+- Colour only for accents: red (heat, lasers, hostile), warm orange (gunfire, sparks).
+- Effects that lie along the player→target line (beams, the player's own tracers) go on
+  `Fx.LAYER_NO_TELESCOPE`, because the telescope camera sits on that line.
+
+## Tuning numbers
+| Effect | Where | Key values |
+|---|---|---|
+| Grade | `Battle._build_environment` | ambient 0.3, sun 3.2, AgX exposure 1.1, contrast 1.12, saturation 0.85, glow threshold 1.2 |
+| Grain / vignette | `camera_grade.gd` | grain 0.045, vignette 0.55 |
+| Impact glints | `Battle.spawn_impact` | damage x 0.5 glints (6–40), 15–60 m/s, 35° cone along the round, 1–2.5 s |
+| Wreck | `Battle.spawn_explosion` | 140 glints 8–70 m/s for 2.5–5 s + 30 sparks |
+| Drive | `Ship._update_visuals` | throat glow 1.9 m x drive scale, haze 9 m x throttle |
+| Radiators | `Ship._update_visuals` | emission 0.25 + 3 x heat^2, deep red |
+

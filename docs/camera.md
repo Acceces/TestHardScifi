@@ -29,8 +29,13 @@ background stars sweep quickly when the camera pans.
 
 ## Lens flares (`scripts/battle/lens_flares.gd`, added 2026-12-05)
 Screen-space flares for the telephoto look, drawn additively in a CanvasLayer above the 3D view
-and below the HUD. Per source: a soft core glow, a long thin **anamorphic streak** (tinted blue),
-and for strong sources **ghost reflections** (discs and rings) mirrored through the screen centre.
+and below the HUD. `LensFlares.style`:
+- `"spikes"` (default, matches `visual_style.md`): soft core glow + four-point diffraction spikes
+  (faint diagonals for strong sources), no ghosts.
+- `"anamorphic"`: core glow, a long thin blue horizontal streak, and ghost discs/rings mirrored
+  through the screen centre for strong sources.
+
+Over everything 3D (still under the HUD), `CameraGrade` adds film grain and a vignette.
 
 | Source | Strength | Ghosts |
 |---|---|---|

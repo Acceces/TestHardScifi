@@ -25,6 +25,7 @@ var pd_claims := 0
 var aps_rolled: Dictionary = {}
 var _thrust_dir := Vector3.FORWARD
 var _plume: MeshInstance3D
+var _tracer: MeshInstance3D
 
 
 func setup(p_battle: Battle, p_def: WeaponDef, p_source: Ship, vel: Vector3, p_target: Object) -> void:
@@ -41,37 +42,47 @@ func setup(p_battle: Battle, p_def: WeaponDef, p_source: Ship, vel: Vector3, p_t
 	_build_visual()
 
 
+## Tracers are hair-thin, low-glow lines (docs/visual_style.md); missiles are a small body
+## with a white-hot motor point. Widths are widened with range in orient_now so they stay
+## about a pixel wide on screen.
 func _build_visual() -> void:
 	if is_missile:
 		var body := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = Vector3(0.6, 0.6, 3.0) * (1.0 if def.damage > 20.0 else 0.6)
 		body.mesh = bm
-		body.material_override = Fx.hull_material(Color(0.7, 0.7, 0.72))
+		body.material_override = Fx.hull_material(Color(0.75, 0.75, 0.74))
 		add_child(body)
 		_plume = MeshInstance3D.new()
-		var pm := BoxMesh.new()
-		pm.size = Vector3(def.tracer_width, def.tracer_width, def.tracer_length)
-		_plume.mesh = pm
-		_plume.position = Vector3(0, 0, 1.5 + def.tracer_length * 0.5)
-		_plume.material_override = Fx.glow_material(def.tracer_color, 4.0)
+		_plume.mesh = Fx.make_sphere_mesh()
+		_plume.position = Vector3(0, 0, 1.6)
+		_plume.material_override = Fx.glow_material(def.tracer_color, 3.0)
 		_plume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_plume)
 	else:
-		var tracer := MeshInstance3D.new()
+		_tracer = MeshInstance3D.new()
 		var tm := BoxMesh.new()
-		tm.size = Vector3(def.tracer_width, def.tracer_width, def.tracer_length)
-		tracer.mesh = tm
-		tracer.position = Vector3(0, 0, def.tracer_length * 0.5)  # trail behind the round
-		tracer.material_override = Fx.glow_material(def.tracer_color, 4.0)
-		tracer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(tracer)
+		tm.size = Vector3(1, 1, def.tracer_length)
+		_tracer.mesh = tm
+		_tracer.position = Vector3(0, 0, def.tracer_length * 0.5)  # trail behind the round
+		_tracer.material_override = Fx.glow_material(def.tracer_color, 1.6)
+		_tracer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if source and source.is_player:
+			_tracer.layers = Fx.LAYER_NO_TELESCOPE
+		add_child(_tracer)
 
 
 func orient_now() -> void:
 	var d := _thrust_dir if is_missile else velocity
 	if d.length_squared() > 0.0001:
 		global_basis = FireControl.look_basis(d, Vector3.UP)
+	if _tracer:
+		var w := Fx.screen_width(def.tracer_width, global_position)
+		_tracer.scale = Vector3(w, w, 1.0)
+	elif _plume:
+		var r := maxf(def.tracer_width * 0.6, Fx.pixel_world(global_position) * 1.5)
+		_plume.visible = fuel > 0.0
+		_plume.scale = Vector3.ONE * r
 
 
 func tick(dt: float) -> void:
@@ -110,7 +121,7 @@ func _check_hits(a: Vector3, b: Vector3) -> bool:
 			_detonate()
 			return true
 		s.take_damage(def.damage, p)
-		battle.spawn_impact(p, def)
+		battle.spawn_impact(p, def, velocity, s.velocity)
 		_remove()
 		return true
 	# Interceptor vs. missile: proximity kill.
@@ -118,7 +129,6 @@ func _check_hits(a: Vector3, b: Vector3) -> bool:
 		var tp := target as Projectile
 		if tp.alive and FireControl.segment_point_distance(a, b, tp.global_position) < 12.0:
 			tp.destroy_by_pd()
-			battle.spawn_flash(tp.global_position, def.tracer_color, 4.0, 0.25, 5.0)
 			_remove()
 			return true
 	return false
@@ -142,7 +152,9 @@ func _detonate() -> void:
 	if not alive:
 		return
 	var pos := global_position
-	battle.spawn_flash(pos, def.tracer_color, def.blast_radius * 0.2, 0.25, 3.0)
+	# Flak burst: a quick flash and a shell of fragments carried along the shell's path.
+	battle.spawn_flash(pos, Color(1.0, 0.85, 0.6), maxf(def.blast_radius * 0.05, Fx.pixel_world(pos) * 1.8), 0.08, 5.0)
+	battle.spawn_debris(pos, velocity * 0.6, Vector3.ZERO, 26, Vector2(30, def.blast_radius * 3.0), 180.0, Vector2(0.6, 1.6), Color(1, 1, 1), 2.2, 0.1, true)
 	for s in battle.ships:
 		if not s.alive or s.team == team:
 			continue
@@ -193,14 +205,17 @@ func _guide(dt: float) -> void:
 func destroy_by_pd() -> void:
 	if not alive:
 		return
-	battle.spawn_flash(global_position, Color(1.0, 0.7, 0.3), 2.5, 0.25, 3.0)
+	battle.spawn_flash(global_position, Color(1.0, 0.8, 0.55), maxf(0.5, Fx.pixel_world(global_position) * 1.5), 0.06, 5.0)
+	battle.spawn_debris(global_position, velocity, velocity, 14, Vector2(10, 40), 30.0, Vector2(1.0, 2.2), Color(1, 1, 1), 2.5, 0.1, true)
 	_remove()
 
 
 func destroy_intercepted() -> void:
 	if not alive:
 		return
-	battle.spawn_flash(global_position, Color(0.4, 0.9, 1.0), 1.2 if not is_missile else 2.5, 0.2, 3.0)
+	# Hard-kill intercept: a pinpoint flash and the round's fragments streaming on.
+	battle.spawn_flash(global_position, Color(1.0, 0.95, 0.9), maxf(0.25 if not is_missile else 0.5, Fx.pixel_world(global_position) * 1.5), 0.05, 5.0)
+	battle.spawn_debris(global_position, velocity, velocity, 10 if not is_missile else 18, Vector2(10, 50), 25.0, Vector2(0.8, 2.0), Color(1, 1, 1), 2.5, 0.1, true)
 	_remove()
 
 

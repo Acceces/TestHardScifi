@@ -51,6 +51,8 @@ func _ready() -> void:
 	cam.fov = 9.0
 	cam.near = 1.0
 	cam.far = 60000.0
+	# Skip beams and own tracers: they pass right past this camera (see Fx.LAYER_NO_TELESCOPE).
+	cam.cull_mask = 0xFFFFF & ~Fx.LAYER_NO_TELESCOPE
 	viewport.add_child(cam)
 	cam.current = true
 

@@ -57,6 +57,7 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 	camera.snap()
+	Fx.camera = camera
 	if debug_sun_ahead:
 		# Light shines along its -Z, so +Z (toward the sun) goes slightly up-right of the view.
 		var cb := camera.global_basis
@@ -68,6 +69,7 @@ func _ready() -> void:
 	flares = LensFlares.new()
 	flares.battle = self
 	add_child(flares)
+	add_child(CameraGrade.new())
 	hud = BattleHUD.new()
 	hud.battle = self
 	hud.show_help = debug_show_help
@@ -125,22 +127,28 @@ func _build_environment() -> void:
 	mat.shader = load("res://shaders/starfield.gdshader")
 	sky.sky_material = mat
 	env.sky = sky
+	# Grade (docs/visual_style.md): one hard key light, almost no fill, near-monochrome,
+	# high contrast. Colour survives only in emissive accents (radiators, lasers, gunfire).
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.14, 0.15, 0.19)
-	env.ambient_light_energy = 0.7
+	env.ambient_light_color = Color(0.12, 0.12, 0.13)
+	env.ambient_light_energy = 0.3
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.1
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.12
+	env.adjustment_saturation = 0.85
 	env.glow_enabled = true
-	env.glow_intensity = 0.9
-	env.glow_bloom = 0.05
-	env.glow_hdr_threshold = 1.0
+	env.glow_intensity = 0.6
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.2
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-35, 40, 0)
-	sun.light_energy = 2.2
-	sun.light_color = Color(1.0, 0.97, 0.92)
+	sun.light_energy = 3.2
+	sun.light_color = Color(1.0, 0.98, 0.95)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 4000.0
 	add_child(sun)
@@ -280,7 +288,8 @@ func _update_aps() -> void:
 		best.aps_rolled[sid] = true
 		var from := s.global_position + (best.global_position - s.global_position).normalized() * s.radius() * 0.5
 		var ok := s.aps_try_intercept(best)
-		spawn_beam(from, best.global_position, Color(0.4, 0.9, 1.0) if ok else Color(0.4, 0.5, 0.6), 0.25, 0.1)
+		# The hard-kill burst: a hair-thin pale line out to the threat.
+		spawn_beam(from, best.global_position, Color(1.0, 0.85, 0.8) if ok else Color(0.6, 0.6, 0.6), Fx.screen_width(0.1, best.global_position), 0.07, 1.6)
 		if ok:
 			best.destroy_intercepted()
 
@@ -336,12 +345,27 @@ func spawn_projectile(def: WeaponDef, source: Ship, pos: Vector3, vel: Vector3, 
 	return p
 
 
+## Muzzle fire: a pinpoint flash and a few short warm sparks thrown out along the shot.
 func on_weapon_fired(mount: WeaponMount) -> void:
-	spawn_flash(mount.muzzle(), mount.def.tracer_color, 1.5 if mount.def.kind != WeaponDef.Kind.KINETIC or mount.def.charge_time <= 0.0 else 2.5, 0.08, 4.0)
-	if mount.ship == player and mount.def.charge_time > 0.0:
-		camera.add_shake(0.35)
-	if mount.def.charge_time > 0.0:
-		add_flare(mount.muzzle(), Color(0.7, 0.85, 1.0), 0.9, 0.25)
+	var m := mount.muzzle()
+	var v := mount.ship.velocity
+	var px := Fx.pixel_world(m)
+	match mount.def.kind:
+		WeaponDef.Kind.MISSILE:
+			spawn_flash(m, Color(1.0, 0.95, 0.85), maxf(0.4, px * 1.5), 0.08, 3.0)
+		WeaponDef.Kind.LASER:
+			pass
+		_:
+			if mount.def.charge_time > 0.0:
+				# Railgun: a hard white flash and a spray of hot fragments off the rails.
+				spawn_flash(m, Color(1.0, 1.0, 1.0), maxf(0.8, px * 2.0), 0.06, 6.0)
+				spawn_debris(m, v, mount.aim_dir, 14, Vector2(60, 160), 18.0, Vector2(0.15, 0.4), Color(1.0, 0.75, 0.45), 4.0, 0.12, false)
+				add_flare(m, Color(0.9, 0.95, 1.0), 0.9, 0.2)
+				if mount.ship == player:
+					camera.add_shake(0.35)
+			else:
+				spawn_flash(m, Color(1.0, 0.7, 0.35), maxf(0.25, px * 1.2), 0.04, 4.0)
+				spawn_debris(m, v, mount.aim_dir, 3, Vector2(40, 110), 25.0, Vector2(0.08, 0.2), Color(1.0, 0.65, 0.3), 4.0, 0.08, false)
 
 
 func on_ship_hit(ship: Ship, amount: float, at: Vector3) -> void:
@@ -349,8 +373,25 @@ func on_ship_hit(ship: Ship, amount: float, at: Vector3) -> void:
 		camera.add_shake(clampf(amount / 50.0, 0.04, 0.6))
 
 
-func spawn_impact(pos: Vector3, def: WeaponDef) -> void:
-	spawn_flash(pos, Color(1.0, 0.75, 0.45), clampf(def.damage * 0.06, 0.8, 4.0), 0.25, 4.0)
+## A round striking a hull: a pinpoint flash, a cone of white fragment glints streaming on
+## along the round's path, and a few warm sparks.
+func spawn_impact(pos: Vector3, def: WeaponDef, round_vel := Vector3.ZERO, target_vel := Vector3.ZERO) -> void:
+	var px := Fx.pixel_world(pos)
+	spawn_flash(pos, Color(1.0, 0.92, 0.8), maxf(clampf(def.damage * 0.015, 0.25, 1.2), px * 1.5), 0.06, 5.0)
+	var rel := round_vel - target_vel
+	var dir := rel.normalized() if rel.length_squared() > 1.0 else Vector3.ZERO
+	var n := clampi(int(def.damage * 0.5), 6, 40)
+	spawn_debris(pos, target_vel, dir, n, Vector2(15, 60), 35.0, Vector2(1.0, 2.5), Color(1, 1, 1), 2.5, 0.12, true)
+	spawn_debris(pos, target_vel, -dir if dir != Vector3.ZERO else dir, 4, Vector2(20, 70), 60.0, Vector2(0.1, 0.3), Color(1.0, 0.65, 0.3), 4.0, 0.08, false)
+
+
+## Fragment glints (twinkle = true) or sparks (twinkle = false). See Fx.Debris.
+func spawn_debris(pos: Vector3, base_vel: Vector3, dir: Vector3, n: int, speed: Vector2, cone_deg: float,
+		life: Vector2, color: Color, energy: float, size: float, twinkle: bool) -> void:
+	var d := Fx.Debris.new()
+	d.twinkle = twinkle
+	d.setup(pos, base_vel, dir, n, speed, cone_deg, life, color, energy, size)
+	_fx_root.add_child(d)
 
 
 func spawn_flash(pos: Vector3, color: Color, radius: float, life := 0.25, energy := 5.0) -> void:
@@ -361,7 +402,7 @@ func spawn_flash(pos: Vector3, color: Color, radius: float, life := 0.25, energy
 	f.material_override = f.mat
 	f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	f.life = life
-	f.grow = 1.5
+	f.grow = 0.6
 	f.base_scale = Vector3.ONE * radius
 	_fx_root.add_child(f)
 	f.global_position = pos
@@ -375,9 +416,12 @@ func add_flare(pos: Vector3, color: Color, strength: float, life: float) -> void
 
 
 func spawn_explosion(pos: Vector3, radius: float) -> void:
-	add_flare(pos, Color(1.0, 0.7, 0.45), clampf(radius / 25.0, 0.6, 1.6), 0.9)
-	spawn_flash(pos, Color(1.0, 0.6, 0.3), radius, 1.2, 6.0)
-	spawn_flash(pos, Color(1.0, 0.95, 0.85), radius * 0.5, 0.4, 10.0)
+	# A brief white-hot flash, then the wreck becomes a slowly dispersing cloud of glints.
+	add_flare(pos, Color(1.0, 0.9, 0.8), clampf(radius / 25.0, 0.6, 1.6), 0.6)
+	spawn_flash(pos, Color(1.0, 0.97, 0.9), radius * 0.6, 0.3, 10.0)
+	spawn_flash(pos, Color(1.0, 0.55, 0.25), radius * 0.35, 0.7, 4.0)
+	spawn_debris(pos, Vector3.ZERO, Vector3.ZERO, 140, Vector2(8, 70), 180.0, Vector2(2.5, 5.0), Color(1, 1, 1), 2.5, 0.2, true)
+	spawn_debris(pos, Vector3.ZERO, Vector3.ZERO, 30, Vector2(40, 140), 180.0, Vector2(0.3, 0.9), Color(1.0, 0.6, 0.25), 4.0, 0.15, false)
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.7, 0.4)
 	l.omni_range = radius * 6.0
@@ -391,15 +435,16 @@ func spawn_explosion(pos: Vector3, radius: float) -> void:
 		camera.add_shake(0.3)
 
 
-func spawn_beam(a: Vector3, b: Vector3, color: Color, width: float, life: float) -> void:
+func spawn_beam(a: Vector3, b: Vector3, color: Color, width: float, life: float, energy := 4.0) -> void:
 	var f := Fx.FxFade.new()
 	f.mesh = Fx.make_beam_mesh()
-	f.base_color = Color(color.r * 4.0, color.g * 4.0, color.b * 4.0)
-	f.mat = Fx.new_glow_material(color, 4.0)
+	f.base_color = Color(color.r * energy, color.g * energy, color.b * energy)
+	f.mat = Fx.new_glow_material(color, energy)
 	f.material_override = f.mat
 	f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	f.life = life
 	f.grow = 0.0
+	f.layers = Fx.LAYER_NO_TELESCOPE
 	_fx_root.add_child(f)
 	f.global_transform = Fx.beam_transform(a, b, width)
 	var s := f.transform.basis.get_scale()
@@ -412,6 +457,7 @@ func make_beam(color: Color, energy: float) -> MeshInstance3D:
 	mi.mesh = Fx.make_beam_mesh()
 	mi.material_override = Fx.glow_material(color, energy)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.layers = Fx.LAYER_NO_TELESCOPE
 	_fx_root.add_child(mi)
 	return mi
 

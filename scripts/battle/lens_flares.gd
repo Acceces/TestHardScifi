@@ -11,6 +11,9 @@ extends CanvasLayer
 ## and, for strong sources, ghost reflections along the line through the screen centre.
 
 const STREAK_TINT := Color(0.55, 0.72, 1.0)
+## "spikes": soft glow + four-point diffraction spikes (the reference look, default).
+## "anamorphic": glow + long horizontal streak + ghost reflections.
+var style := "spikes"
 ## Overall brightness; 0 disables flares.
 var strength := 1.0
 var battle: Battle
@@ -137,6 +140,9 @@ func _draw_flares() -> void:
 		# Core glow.
 		var g := 70.0 * k * unit
 		_canvas.draw_texture_rect(_glow, Rect2(p - Vector2(g, g), Vector2(g, g) * 2.0), false, Color(c.r, c.g, c.b, 0.55 * minf(k, 1.0)))
+		if style == "spikes":
+			_draw_spikes(p, c, k, unit)
+			continue
 		# Anamorphic streak: a very wide, very thin glow.
 		var sw := 520.0 * k * unit
 		var sh := 5.0 * unit * (0.6 + 0.4 * k)
@@ -153,6 +159,25 @@ func _draw_flares() -> void:
 			var r := float(gh[1]) * unit * (0.6 + 0.4 * minf(k, 1.5))
 			var gc := c.lerp(STREAK_TINT, 0.5)
 			_canvas.draw_texture_rect(gh[2], Rect2(gp - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(gc.r, gc.g, gc.b, float(gh[3]) * minf(k, 1.0)))
+
+
+## Four-point diffraction spikes (plus faint diagonals for strong sources), drawn as
+## long thin glows rotated about the source.
+func _draw_spikes(p: Vector2, c: Color, k: float, unit: float) -> void:
+	var a := minf(k, 1.0)
+	var len := 110.0 * k * unit
+	var th := 1.6 * unit
+	var col := Color(c.r, c.g, c.b, 0.45 * a)
+	for ang: float in [0.0, PI * 0.5]:
+		_canvas.draw_set_transform(p, ang)
+		_canvas.draw_texture_rect(_glow, Rect2(Vector2(-len, -th), Vector2(len, th) * 2.0), false, col)
+	if k > 0.8:
+		var dl := len * 0.45
+		var dcol := Color(c.r, c.g, c.b, 0.18 * a)
+		for ang: float in [PI * 0.25, PI * 0.75]:
+			_canvas.draw_set_transform(p, ang)
+			_canvas.draw_texture_rect(_glow, Rect2(Vector2(-dl, -th), Vector2(dl, th) * 2.0), false, dcol)
+	_canvas.draw_set_transform(Vector2.ZERO, 0.0)
 
 
 ## A white radial texture whose alpha follows `stops` ([[offset, alpha], ...]).

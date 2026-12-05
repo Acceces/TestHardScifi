@@ -28,7 +28,7 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
 | `scripts/main.gd` | Top-level flow (skirmish <-> battle), debug CLI flags |
 | `scripts/autoload/` | `GameDB` (loads data by id), `Controls` (all input bindings) |
 | `scripts/data/` | Resource classes: `WeaponDef`, `HullDef`, `EnemyDef` |
-| `scripts/battle/` | `Battle` (manager), `Ship`, `FireGroup`, `WeaponMount`, `Projectile`, `FireControl`, `PlayerController`, `AIController`, `BattleCamera`, `DustField`, `LensFlares`, `ShipModelBuilder`, `Fx` |
+| `scripts/battle/` | `Battle` (manager), `Ship`, `FireGroup`, `WeaponMount`, `Projectile`, `FireControl`, `PlayerController`, `AIController`, `BattleCamera`, `DustField`, `LensFlares`, `CameraGrade`, `ShipModelBuilder`, `Fx` |
 | `scripts/ui/` | `UiStyle` (tokens, theme, draw helpers), `Tooltips` + `TooltipView`, `ConsolePanel`/`ConsoleCard`/`ConsoleSection`, `HudPanel`, `GroupEditor`, `ScreenTransition`, `InfoText`, `BattleHUD`, `TargetingWindow`, `SkirmishMenu` |
 | `assets/fonts/` | Quantico (SIL OFL), the project font |
 | `shaders/starfield.gdshader` | Procedural sky |
@@ -46,6 +46,8 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
   actions by `Controls.apply_groups`.
 - Firing goes through fire groups (`docs/weapon_groups.md`): mounts never read keys directly.
 - Placeholder art is primitive meshes declared in `HullDef.model_parts`.
+- **3D effects follow `docs/visual_style.md`** (thin lines, tiny points, fragments not
+  fireballs, colour only as accents).
 - **All UI follows the Field Console style in `docs/ui_style.md`** (ported from the user's
   Riven Meridian project). Use `UiStyle` tokens/helpers only, attach tooltips with
   `Tooltips.attach` / `Tooltips.compose`, animate every appearance (< 0.4 s, sharp edges), and

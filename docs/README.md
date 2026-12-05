@@ -11,6 +11,7 @@
 | [targeting.md](targeting.md) | Targeting computer (lead solve, arcs) and the telescope window / aim point |
 | [camera.md](camera.md) | Long-lens Expanse camera, dust, starfield, sun, lens flares |
 | [ai.md](ai.md) | Enemy pilot behaviour and tuning fields |
+| [visual_style.md](visual_style.md) | 3D look and weapon effects, matched to *The Lunar War* teaser: grade, tracers, lasers, fragments, drives |
 | [ui_style.md](ui_style.md) | **Field Console UI style** (from Riven Meridian): tokens, anatomy, tooltips, motion, checklist |
 | [hud.md](hud.md) | HUD layout, panels and what each marker means |
 | [controls.md](controls.md) | Full key/mouse binding table |

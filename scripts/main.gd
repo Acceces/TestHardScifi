@@ -13,6 +13,7 @@ extends Node
 ##   --pause-at=SEC       pause the battle after SEC seconds (UI checks)
 ##   --groups-faw         all player fire groups start with fire at will on (group tests)
 ##   --sun-ahead          put the sun near the starting view direction (lens flare checks)
+##   --loadout=hp:w,...   override hardpoint weapons for --autostart (e.g. dorsal:laser)
 
 var config: Dictionary = {}
 var _current: Node
@@ -38,6 +39,13 @@ func _ready() -> void:
 			var kv := pair.split(":")
 			e[kv[0]] = int(kv[1]) if kv.size() > 1 else 1
 		config["enemies"] = e
+	if _args.has("loadout"):
+		var lo: Dictionary = (config.get("loadout", {}) as Dictionary).duplicate()
+		for pair: String in String(_args["loadout"]).split(","):
+			var kv := pair.split(":")
+			if kv.size() == 2:
+				lo[kv[0]] = kv[1]
+		config["loadout"] = lo
 	if _args.has("screenshot"):
 		_shot_timer = float(_args.get("shot-delay", "5"))
 	if _args.has("quit-after"):

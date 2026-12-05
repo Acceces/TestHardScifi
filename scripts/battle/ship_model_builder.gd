@@ -47,7 +47,8 @@ static func build(hull: HullDef, team: int) -> Node3D:
 		var rot: Vector3 = part.get("rot", Vector3.ZERO)
 		var basis := Basis.from_euler(rot * (PI / 180.0)) * extra
 		mi.transform = Transform3D(basis, part.get("pos", Vector3.ZERO))
-		var color: Color = part.get("color", Color(0.55, 0.57, 0.6))
+		# Hulls read near-white under the hard key light (docs/visual_style.md).
+		var color: Color = part.get("color", Color(0.8, 0.8, 0.78))
 		if part.get("accent", false):
 			color = accent
 		var emit: float = part.get("emit", 0.0)
@@ -56,11 +57,12 @@ static func build(hull: HullDef, team: int) -> Node3D:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif part.get("tag", "") == "radiator":
 			var m := StandardMaterial3D.new()
-			m.albedo_color = color
+			# Dark panels so the red heat glow, not the sunlit surface, is what reads.
+			m.albedo_color = color.darkened(0.6)
 			m.roughness = 0.5
 			m.metallic = 0.2
 			m.emission_enabled = true
-			m.emission = Color(1.0, 0.3, 0.08)
+			m.emission = Color(1.0, 0.08, 0.04)
 			m.emission_energy_multiplier = 0.0
 			mi.material_override = m
 			radiators.append(mi)

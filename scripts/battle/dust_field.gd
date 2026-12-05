@@ -12,12 +12,13 @@ var _points: PackedVector3Array = []
 func _ready() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.18, 0.18)
+	quad.size = Vector2(0.14, 0.14)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.7, 0.72, 0.8, 0.35)
+	mat.albedo_color = Color(0.7, 0.7, 0.72, 0.25)
+	mat.albedo_texture = Fx.dot_texture()
 	quad.material = mat
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D

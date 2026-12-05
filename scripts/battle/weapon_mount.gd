@@ -44,6 +44,7 @@ var _salvo_left := 0
 var _salvo_timer := 0.0
 var _beam: MeshInstance3D
 var _laser_end := Vector3.ZERO
+var _persist := false
 
 
 func _init(p_ship: Ship, p_hp: Dictionary, p_def: WeaponDef) -> void:
@@ -311,8 +312,9 @@ func _fire_laser(dt: float) -> void:
 	if dist > def.falloff_start:
 		falloff = clampf(1.0 - (dist - def.falloff_start) / (def.max_range - def.falloff_start), 0.0, 1.0)
 	t.take_damage(def.damage * falloff * dt, hit)
-	if randf() < dt * 12.0:
-		ship.battle.spawn_flash(hit, def.tracer_color, 2.0, 0.15, 4.0)
+	if randf() < dt * 10.0:
+		# Ablation: a few hot sparks boiling off the hull.
+		ship.battle.spawn_debris(hit, t.velocity, (m - hit).normalized(), 3, Vector2(10, 40), 50.0, Vector2(0.15, 0.4), Color(1.0, 0.6, 0.3), 4.0, 0.08, false)
 
 
 func _consume_round() -> void:
@@ -339,8 +341,15 @@ func _update_beam() -> void:
 	if _beam == null:
 		if not laser_active:
 			return
-		_beam = ship.battle.make_beam(def.tracer_color, 4.0)
+		# Dim and thin: lasers read as faint dark-red lines, not glowing beams.
+		_beam = ship.battle.make_beam(def.tracer_color, 1.3)
 	_beam.visible = laser_active
 	if laser_active:
-		var w := def.tracer_width * randf_range(0.8, 1.2)
-		_beam.global_transform = Fx.beam_transform(muzzle(), _laser_end, w)
+		var a := muzzle()
+		# The narrower of the two ends' screen widths: a hair-thin line along its whole length.
+		var w := minf(Fx.screen_width(def.tracer_width, a), Fx.screen_width(def.tracer_width, _laser_end))
+		_beam.global_transform = Fx.beam_transform(a, _laser_end, w)
+		# Persistence: faint fading copies draw the arc left as the beam sweeps.
+		_persist = not _persist
+		if _persist:
+			ship.battle.spawn_beam(a, _laser_end, def.tracer_color, w, 0.3, 0.15)
