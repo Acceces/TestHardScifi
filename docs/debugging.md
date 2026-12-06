@@ -12,6 +12,7 @@ Pass after `--` (parsed in `scripts/main.gd`):
 | `--screenshot=PATH` | Save a PNG of the window after `--shot-delay` seconds (default 5), then quit. Needs a real window, not `--headless` |
 | `--shot-delay=SEC` | See above |
 | `--quit-after=SEC` | Quit after SEC seconds |
+| `--skirmish` | Open the skirmish setup instead of the main menu (`--loadout` implies it) |
 | `--exit-on-end` | Quit as soon as the battle has a result |
 | `--max-time=SEC` | With `--exit-on-end`: quit after SEC battle seconds even without a result (stalled soaks) |
 | `--kill-at=SEC` | Destroy the player's target after SEC seconds (wreck / break-apart screenshots) |

@@ -22,6 +22,9 @@ var hull: HullDef
 var loadout: Dictionary = {}     # hardpoint id -> weapon id
 var pd_modes: Dictionary = {}    # hardpoint id -> bool
 var hovered := ""
+## Display-only mode (main menu backdrop): no frame, grid, title or callouts, no input,
+## and the ship framed larger.
+var showcase := false
 
 var _container: SubViewportContainer
 var _viewport: SubViewport
@@ -47,7 +50,7 @@ func setup(p_hull: HullDef, p_loadout: Dictionary) -> void:
 
 func _ready() -> void:
 	clip_contents = true
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_filter = Control.MOUSE_FILTER_IGNORE if showcase else Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_MOVE
 	_container = SubViewportContainer.new()
 	_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -141,6 +144,8 @@ func _process(delta: float) -> void:
 	var half_v := deg_to_rad(_cam.fov * 0.5)
 	var half_h := atan(tan(half_v) * aspect)
 	var usable := minf(half_v * 1.15, half_h * 0.88)
+	if showcase:
+		usable = minf(half_v * 1.05, half_h * 0.8)
 	var dist := _fit_radius / sin(usable) * _zoom
 	var dir := Vector3(0, sin(-_pitch), cos(_pitch)).normalized()
 	_cam.position = dir * dist + Vector3(0, -_fit_radius * 0.04, 0)
@@ -260,6 +265,8 @@ func set_highlight(hid: String) -> void:
 
 
 func _draw() -> void:
+	if showcase:
+		return
 	var r := Rect2(Vector2.ZERO, size)
 	draw_rect(r, Color(0.035, 0.038, 0.037), true)
 	# Faint drafting grid, brighter toward the centre (fades by distance).
@@ -294,7 +301,7 @@ func _draw() -> void:
 
 func _draw_overlay() -> void:
 	_label_rects.clear()
-	if _model == null:
+	if _model == null or showcase:
 		return
 	var o := _overlay
 	var lay := _layout()
@@ -308,7 +315,7 @@ func _draw_overlay() -> void:
 		col.a *= a
 		var anchor: Vector2 = lay[hid][0]
 		var right_side: bool = lay[hid][1]
-		var name := hid.to_upper()
+		var name := "%s  %s" % [hid.to_upper(), WeaponDef.SIZE_NAMES[WeaponDef.hp_size(hp)]]
 		var wname := w.display_name if w else "Empty mount"
 		var pd_on := w != null and w.pd_capable and bool(pd_modes.get(hid, false))
 		var tw := maxf(UiStyle.text_width(name, 11, true) + (34.0 if pd_on else 0.0), UiStyle.text_width(wname, 16)) + 6.0

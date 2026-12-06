@@ -5,8 +5,14 @@ extends RefCounted
 ## pros / notes / cons; multipliers as "1.5x".
 
 
-static func weapon(w: WeaponDef) -> String:
+## `hp_size` >= 0: describe the weapon as fitted to a hardpoint of that size (missiles scale).
+static func weapon(base: WeaponDef, hp_size := -1) -> String:
+	var w := base.for_hardpoint(hp_size) if hp_size >= 0 else base
 	var notes: Array = []
+	if w.is_missile():
+		notes.append("Fits any hardpoint; salvo and warhead grow with its size" + (" (here %s)" % WeaponDef.SIZE_NAMES[hp_size] if hp_size >= 0 else ""))
+	else:
+		notes.append("Size %s: fits %s hardpoints and larger" % [w.size_name(), w.size_name()])
 	match w.kind:
 		WeaponDef.Kind.LASER:
 			notes.append("Damage %s per second up to %.1f km" % [_num(w.damage), w.falloff_start / 1000.0])

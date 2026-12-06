@@ -88,6 +88,13 @@ static func add_weapon_module(root: Node3D, hp: Dictionary, w: WeaponDef) -> Arr
 	var dark := Fx.hull_material(Color(0.2, 0.2, 0.22))
 	var glow := Fx.glow_material(w.tracer_color, 2.5)
 	var mtype := String(hp.get("type", "turret"))
+	# The module follows the weapon (missiles = cells on any mount), sized by module size:
+	# guns by their own size, missiles by the hardpoint's.
+	if w.is_missile():
+		mtype = "launcher"
+	elif mtype == "launcher" or mtype == "spinal":
+		mtype = "spinal" if w.charge_time > 0.0 and mtype == "spinal" else "turret"
+	var k: float = [0.8, 1.0, 1.3, 1.6][WeaponDef.hp_size(hp) if w.is_missile() else int(w.size)]
 	# Local frame: up = mount axis, fwd = toward the nose (or along the axis for spinal).
 	var up := axis
 	var fwd := Vector3.FORWARD
@@ -96,39 +103,43 @@ static func add_weapon_module(root: Node3D, hp: Dictionary, w: WeaponDef) -> Arr
 		up = Vector3.UP
 	var right := fwd.cross(up).normalized()
 	var frame := Basis(right, up, -fwd)  # columns: x = right, y = up, z = back
-	var at := func(local: Vector3) -> Vector3: return pos + frame * local
-	if mtype == "spinal":
+	var at := func(local: Vector3) -> Vector3: return pos + frame * (local * k)
+	var fk := Basis.from_scale(Vector3.ONE * k)
+	if mtype == "spinal" and w.charge_time > 0.0:
 		for sx: float in [-0.9, 0.9]:
-			parts.append(_part(root, BoxMesh.new(), Vector3(0.35, 0.7, 9.0), Transform3D(frame, at.call(Vector3(sx, 0, 3.5))), metal))
-		parts.append(_part(root, BoxMesh.new(), Vector3(0.5, 0.25, 8.0), Transform3D(frame, at.call(Vector3(0, 0, 3.0))), glow))
+			parts.append(_part(root, BoxMesh.new(), Vector3(0.35, 0.7, 9.0), Transform3D(frame * fk, at.call(Vector3(sx, 0, 3.5))), metal))
+		parts.append(_part(root, BoxMesh.new(), Vector3(0.5, 0.25, 8.0), Transform3D(frame * fk, at.call(Vector3(0, 0, 3.0))), glow))
 		return parts
 	if mtype == "launcher":
-		parts.append(_part(root, BoxMesh.new(), Vector3(4.8, 0.7, 4.8), Transform3D(frame, at.call(Vector3(0, 0.2, 0))), metal))
+		parts.append(_part(root, BoxMesh.new(), Vector3(4.8, 0.7, 4.8), Transform3D(frame * fk, at.call(Vector3(0, 0.2, 0))), metal))
 		for cx: float in [-1.15, 1.15]:
 			for cz: float in [-1.15, 1.15]:
-				parts.append(_part(root, BoxMesh.new(), Vector3(1.8, 0.12, 1.8), Transform3D(frame, at.call(Vector3(cx, 0.6, cz))), dark))
-		parts.append(_part(root, BoxMesh.new(), Vector3(4.0, 0.1, 0.2), Transform3D(frame, at.call(Vector3(0, 0.62, 0))), glow))
+				parts.append(_part(root, BoxMesh.new(), Vector3(1.8, 0.12, 1.8), Transform3D(frame * fk, at.call(Vector3(cx, 0.6, cz))), dark))
+		parts.append(_part(root, BoxMesh.new(), Vector3(4.0, 0.1, 0.2), Transform3D(frame * fk, at.call(Vector3(0, 0.62, 0))), glow))
 		return parts
-	# Turrets: a ring, then the gun along fwd (local -Z).
+	# Turrets: a pedestal reaching down into the hull (hardpoints sit 1-1.5 m above the
+	# surface; hulls have no built-in turret shapes since 2026-12-06), a ring, then the gun
+	# along fwd (local -Z).
 	var ring := Basis(frame.x, frame.y, frame.z)
-	parts.append(_part(root, _cyl(1.5, 1.7, 0.6), Vector3.ONE, Transform3D(ring, at.call(Vector3(0, 0.9, 0))), dark))
+	parts.append(_part(root, _cyl(1.1, 1.3, 3.0), Vector3.ONE, Transform3D(ring * fk, at.call(Vector3(0, -0.8, 0))), metal))
+	parts.append(_part(root, _cyl(1.5, 1.7, 0.6), Vector3.ONE, Transform3D(ring * fk, at.call(Vector3(0, 0.9, 0))), dark))
 	match w.kind:
 		WeaponDef.Kind.LASER:
 			var rod := frame * Basis(Vector3.RIGHT, PI * 0.5)
-			parts.append(_part(root, _cyl(0.3, 0.3, 5.0), Vector3.ONE, Transform3D(rod, at.call(Vector3(0, 1.5, -2.2))), metal))
-			var lens := _part(root, SphereMesh.new(), Vector3.ONE * 0.55, Transform3D(frame, at.call(Vector3(0, 1.5, -4.8))), glow)
+			parts.append(_part(root, _cyl(0.3, 0.3, 5.0), Vector3.ONE, Transform3D(rod * fk, at.call(Vector3(0, 1.5, -2.2))), metal))
+			var lens := _part(root, SphereMesh.new(), Vector3.ONE * 0.55, Transform3D(frame * fk, at.call(Vector3(0, 1.5, -4.8))), glow)
 			(lens.mesh as SphereMesh).radius = 1.0
 			(lens.mesh as SphereMesh).height = 2.0
 			parts.append(lens)
 		WeaponDef.Kind.FLAK:
 			var rod := frame * Basis(Vector3.RIGHT, PI * 0.5)
-			parts.append(_part(root, BoxMesh.new(), Vector3(2.2, 1.3, 2.6), Transform3D(frame, at.call(Vector3(0, 1.6, 0))), metal))
-			parts.append(_part(root, _cyl(0.55, 0.55, 4.0), Vector3.ONE, Transform3D(rod, at.call(Vector3(0, 1.6, -3.0))), metal))
-			parts.append(_part(root, _cyl(0.75, 0.75, 0.7), Vector3.ONE, Transform3D(rod, at.call(Vector3(0, 1.6, -5.0))), dark))
+			parts.append(_part(root, BoxMesh.new(), Vector3(2.2, 1.3, 2.6), Transform3D(frame * fk, at.call(Vector3(0, 1.6, 0))), metal))
+			parts.append(_part(root, _cyl(0.55, 0.55, 4.0), Vector3.ONE, Transform3D(rod * fk, at.call(Vector3(0, 1.6, -3.0))), metal))
+			parts.append(_part(root, _cyl(0.75, 0.75, 0.7), Vector3.ONE, Transform3D(rod * fk, at.call(Vector3(0, 1.6, -5.0))), dark))
 		_:
-			parts.append(_part(root, BoxMesh.new(), Vector3(2.0, 1.0, 2.2), Transform3D(frame, at.call(Vector3(0, 1.5, 0))), metal))
+			parts.append(_part(root, BoxMesh.new(), Vector3(2.0, 1.0, 2.2), Transform3D(frame * fk, at.call(Vector3(0, 1.5, 0))), metal))
 			for sx: float in [-0.45, 0.45]:
-				parts.append(_part(root, BoxMesh.new(), Vector3(0.28, 0.28, 4.5), Transform3D(frame, at.call(Vector3(sx, 1.5, -3.2))), dark))
+				parts.append(_part(root, BoxMesh.new(), Vector3(0.28, 0.28, 4.5), Transform3D(frame * fk, at.call(Vector3(sx, 1.5, -3.2))), dark))
 	return parts
 
 

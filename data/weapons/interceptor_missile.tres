@@ -8,7 +8,6 @@ id = "interceptor_missile"
 display_name = "Interceptor Missiles"
 description = "Agile short-range missiles that hunt other missiles."
 kind = 3
-slot_type = "launcher"
 damage = 6.0
 fire_interval = 0.5
 salvo = 1

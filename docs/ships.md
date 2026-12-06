@@ -46,7 +46,8 @@ Radiator panels on the model glow orange as heat rises.
 ## Hull fields (HullDef)
 See the comments in `scripts/data/hull_def.gd`. Layout fields:
 - `half_extents` — the oriented hit box.
-- `hardpoints` — `{id, type, pos, axis, arc, group}`. `type` is `spinal` / `turret` /
+- `hardpoints` — `{id, size, type, pos, axis, arc, group}`. `size` is `S` / `M` / `L` / `XL`
+  and decides what fits (`weapons.md` "Module sizes"). `type` (geometry only) is `spinal` / `turret` /
   `launcher`. Spinal arcs are measured from the nose, turret arcs from `axis`. `group` (0–5)
   is the hardpoint's **default** fire group; players regroup freely (`weapon_groups.md`).
 - `aim_points` — up to 5 `{name, pos}` presets for keys 1–5 when this hull is targeted.
@@ -55,18 +56,26 @@ See the comments in `scripts/data/hull_def.gd`. Layout fields:
 ## Current hulls
 | Hull | Role | Integrity | APS / Reserve | Main drive | Turn | Hardpoints |
 |---|---|---|---|---|---|---|
-| Harrow (player) | corvette | 300 | 120 / 400 | 540 m/s² | 70°/s | spinal, dorsal turret, ventral turret, launcher cells |
-| Kite | interceptor | 90 | 40 / 60 | 810 m/s² | 120°/s | dorsal turret |
-| Mauler | gunship | 260 | 140 / 300 | 360 m/s² | 45°/s | spinal, dorsal turret, ventral turret |
-| Harrier | missile boat | 150 | 80 / 150 | 495 m/s² | 60°/s | 2 launchers, dorsal turret |
+| Harrow (player) | corvette | 300 | 120 / 400 | 540 m/s² | 70°/s | spinal L, dorsal turret M, ventral turret M, cells M |
+| Kite | interceptor | 90 | 40 / 60 | 810 m/s² | 120°/s | dorsal turret S |
+| Mauler | gunship | 260 | 140 / 300 | 360 m/s² | 45°/s | spinal XL, dorsal turret M, ventral turret M |
+| Harrier | missile boat | 150 | 80 / 150 | 495 m/s² | 60°/s | 2 launchers M, dorsal turret M |
 
 ## Weapon modules (2026-12-06)
 `ShipModelBuilder.add_weapon_module(root, hardpoint, weapon)` adds a small model of each fitted
-weapon on its hardpoint, oriented by the mount axis: autocannon = ring + twin barrels, flak =
+weapon on its hardpoint, oriented by the mount axis and scaled by module size (S 0.8x, M 1x, L 1.3x,
+XL 1.6x; guns by their own size, missiles by the hardpoint's). The shape follows the weapon, not the
+mount: missiles are always cells, guns on spinal or launcher mounts get the turret shape (only the
+railgun on a spinal gets rails): autocannon = ring + twin barrels, flak =
 ring + one fat gun with a muzzle brake, laser = ring + rod with a glowing lens in the beam
 colour, missile/interceptor cells = a box with four hatches and a glow strip, spinal railgun =
 two rails with a glow strip. Battle ships (`Ship.setup`) and the loadout viewer use the same
 builder. The parts are plain MeshInstance3Ds on the model, so they break off with the wreck.
+
+Hull models (`HullDef.model_parts`) have **no built-in turret shapes** (removed 2026-12-06): an
+empty turret mount is bare hull, and every turret module brings its own pedestal reaching
+down into the hull, since turret hardpoints sit 1–1.5 m above the surface. Spinal muzzles and
+the launcher deck plates (accent livery) are still part of the hull models.
 
 ## Destruction (2026-12-06, made violent the same day)
 At 0 Integrity `Ship._die` shuts the mounts down, spawns the death blast

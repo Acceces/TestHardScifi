@@ -13,8 +13,10 @@ enum Kind { KINETIC, FLAK, LASER, MISSILE }
 @export var pros: PackedStringArray = []
 @export var cons: PackedStringArray = []
 @export var kind: Kind = Kind.KINETIC
-## Which hardpoint type accepts this weapon: "spinal", "turret" or "launcher".
-@export var slot_type: String = "turret"
+## Module size (2026-12-06). A weapon fits any hardpoint of its size or larger. Missiles
+## ignore it: they fit every hardpoint and scale with its size instead (for_hardpoint).
+enum Size { S, M, L, XL }
+@export var size: Size = Size.S
 
 @export_group("Fire")
 ## Damage per hit. Lasers: damage per second at full power. Flak: damage at blast centre.
@@ -82,3 +84,42 @@ enum Kind { KINETIC, FLAK, LASER, MISSILE }
 @export var pd_capable := false
 @export var pd_default := false
 @export var pd_range := 2500.0
+
+
+const SIZE_NAMES := ["S", "M", "L", "XL"]
+## Missile scaling per hardpoint size S / M / L / XL (M = the .tres stats):
+## salvo (and magazine) multiplier, warhead multiplier.
+const MISSILE_SALVO_MULT := [0.5, 1.0, 1.5, 2.0]
+const MISSILE_DAMAGE_MULT := [0.75, 1.0, 1.25, 1.5]
+
+
+func is_missile() -> bool:
+	return kind == Kind.MISSILE
+
+
+func size_name() -> String:
+	return "Any" if is_missile() else SIZE_NAMES[size]
+
+
+## Can this weapon go on a hardpoint of size `hp_size`?
+func fits(hp_size: int) -> bool:
+	return is_missile() or int(size) <= hp_size
+
+
+## The weapon as fitted to a hardpoint of size `hp_size`: missiles get a copy with salvo,
+## magazine and warhead scaled; everything else is returned unchanged.
+func for_hardpoint(hp_size: int) -> WeaponDef:
+	if not is_missile():
+		return self
+	var i := clampi(hp_size, 0, 3)
+	var d := duplicate() as WeaponDef
+	d.salvo = maxi(int(round(salvo * MISSILE_SALVO_MULT[i])), 1)
+	if magazine > 0:
+		d.magazine = maxi(int(round(magazine * float(d.salvo) / float(maxi(salvo, 1)))), d.salvo)
+	d.damage = damage * MISSILE_DAMAGE_MULT[i]
+	return d
+
+
+## Size index of a hardpoint dictionary ("size": "S" / "M" / "L" / "XL"; default M).
+static func hp_size(hp: Dictionary) -> int:
+	return maxi(SIZE_NAMES.find(String(hp.get("size", "M"))), 0)

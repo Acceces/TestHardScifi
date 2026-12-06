@@ -30,10 +30,12 @@ func get_enemy(id: String) -> EnemyDef:
 	return enemies.get(id) as EnemyDef
 
 
-func weapons_for_slot(slot_type: String) -> Array[WeaponDef]:
+## Weapons that fit hardpoint `hp` (by size; missiles fit everywhere), by name.
+func weapons_for_hardpoint(hp: Dictionary) -> Array[WeaponDef]:
 	var out: Array[WeaponDef] = []
+	var sz := WeaponDef.hp_size(hp)
 	for w: WeaponDef in weapons.values():
-		if w.slot_type == slot_type:
+		if w.fits(sz):
 			out.append(w)
 	out.sort_custom(func(a: WeaponDef, b: WeaponDef) -> bool: return a.display_name < b.display_name)
 	return out

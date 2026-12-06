@@ -71,10 +71,11 @@ func setup(p_battle: Battle, p_hull: HullDef, loadout: Dictionary, pd_modes: Dic
 		if w == null:
 			push_warning("Unknown weapon '%s' on %s" % [wid, hull.id])
 			continue
-		if w.slot_type != String(hp["type"]):
-			push_warning("Weapon '%s' does not fit hardpoint '%s'" % [wid, hp["id"]])
+		var hsize := WeaponDef.hp_size(hp)
+		if not w.fits(hsize):
+			push_warning("Weapon '%s' (%s) does not fit hardpoint '%s' (%s)" % [wid, w.size_name(), hp["id"], WeaponDef.SIZE_NAMES[hsize]])
 			continue
-		var m := WeaponMount.new(self, hp, w)
+		var m := WeaponMount.new(self, hp, w.for_hardpoint(hsize))
 		if w.pd_capable:
 			m.pd_mode = bool(pd_modes.get(hp["id"], w.pd_default))
 		mounts.append(m)

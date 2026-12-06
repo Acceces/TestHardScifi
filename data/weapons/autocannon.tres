@@ -8,7 +8,6 @@ id = "autocannon"
 display_name = "Autocannon"
 description = "Rotary turret cannon that floods point defenses."
 kind = 0
-slot_type = "turret"
 damage = 4.0
 fire_interval = 0.11
 magazine = 80

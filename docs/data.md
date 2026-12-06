@@ -13,7 +13,7 @@ Every resource needs a unique `id` (String). Every field is documented inline in
 and can be edited in the Godot inspector.
 
 ## Adding a weapon
-1. Duplicate a `.tres` in `data/weapons/`, change `id`, `display_name`, `kind`, `slot_type`.
+1. Duplicate a `.tres` in `data/weapons/`, change `id`, `display_name`, `kind`, `size` (0 S, 1 M, 2 L, 3 XL; ignored for missiles).
 2. Tune its numbers. It appears automatically in the skirmish dropdowns for matching hardpoints.
 3. Add it to the roster table in `docs/weapons.md`.
 

@@ -7,12 +7,14 @@ Field Console style (`ui_style.md`).
 ## Layout (re-designed 2026-12-06: the ship is the centrepiece)
 Full screen under the ribbon, 16 px margins, three columns:
 
-- **Ribbon** (top): `TESTHARDSCIFI | COMBAT TEST BENCH`, right: `HULL`, `HOSTILES`.
+- **Ribbon** (top): `TESTHARDSCIFI | COMBAT TEST BENCH | < MAIN MENU (ESC)` (button; Esc does the
+  same and keeps the configuration, `main_menu.md`), right: `HULL`, `HOSTILES`.
 - **Specification panel** (left, 400 px, full height), tag `PLAYER`: description, PROFILE
   field grid in two columns (integrity, APS | reserve, propellant, main drive, turn accel, turn
   rate, radiators, heat sink), each value with a tooltip. HARDPOINTS section (`FILLED n / 4`)
-  with one card per mount: mount name (tooltip: mount type and arc), weapon dropdown (tooltip:
-  description, pros, stats as notes, cons) and a **PD** toggle (accent when on; disabled with
+  with one card per mount: mount name and size, e.g. `DORSAL M` (tooltip: mount type, what sizes
+  it takes, arc), weapon dropdown listing only what fits (tooltip: description, pros, stats as
+  notes — missile stats as scaled for that hardpoint — cons) and a **PD** toggle (accent when on; disabled with
   the reason in its tooltip for weapons without PD).
 - **Stage** (centre, fills all remaining space): the ship viewer (below).
 - **Weapon groups panel** (centre, under the stage, fixed at the height of six rows —
@@ -23,7 +25,7 @@ Full screen under the ribbon, 16 px margins, three columns:
   weapon updates the column captions; groups are kept.
 - **Opposition panel** (right, 380 px, full height): SHIPS section (`TOTAL n`), one
   hostile-striped card per enemy archetype with name (tooltip: description, range, durability,
-  armament) and a − / + stepper (0–5). Footer: equal-size **CLEAR LOADOUT** and **LAUNCH**
+  armament) and a − / + stepper (0 up, no upper cap since 2026-12-06). Footer: equal-size **CLEAR LOADOUT** and **LAUNCH**
   (disabled with "Needs at least one hostile ship" when the total is 0).
 
 ### Ship viewer stage (`scripts/ui/ship_viewer.gd`, `ShipViewer`)
@@ -38,7 +40,7 @@ Full screen under the ribbon, 16 px margins, three columns:
   same parts the battle ship carries), so a swap is visible at once.
 - Every hardpoint has a marker (filled square = weapon fitted, hollow = empty; dimmed when
   the mount faces away) and a leader line to a callout: mount name (with an accent `PD` tag
-  when PD mode is on) over the weapon name (16 px). Callouts stack in left and right columns
+  when PD mode is on) over the weapon name (16 px). The mount name carries its size (`DORSAL  M`). Callouts stack in left and right columns
   along the stage edges, ordered by height and spread so they never overlap.
 - **Click** a marker or callout to open a weapon picker (same choices as the card's dropdown,
   console dropdown style); picking updates the dropdown, PD toggle, auto-grouping and the model.

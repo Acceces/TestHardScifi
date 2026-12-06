@@ -13,8 +13,9 @@ driven by a temporary skirmish test bench.
 
 ## Run it
 ```bash
-godot --path .                      # skirmish menu -> battle
+godot --path .                      # main menu -> skirmish setup -> battle
 godot --path . -- --autostart       # straight into the default battle
+godot --path . -- --skirmish        # skip the main menu, open the skirmish setup
 godot --headless --fixed-fps 30 --disable-vsync --path . -- --autostart --autopilot --log --exit-on-end --max-time=240   # fast unattended soak (~30 s)
 ```
 More flags and the screenshot workflow: `docs/debugging.md`.

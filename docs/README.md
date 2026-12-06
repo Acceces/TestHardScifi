@@ -3,6 +3,7 @@
 | Doc | Covers |
 |---|---|
 | [vision.md](vision.md) | Pillars, reference games, the full design-decision log |
+| [main_menu.md](main_menu.md) | Title screen: NEW GAME / LOAD GAME (greyed out), SKIRMISH |
 | [combat.md](combat.md) | Battle loop, frame order, start/end conditions |
 | [ships.md](ships.md) | Ship physics: main drive, rotation, destruction/wrecks, nose tracking, heat, propellant |
 | [aps.md](aps.md) | Active Protection System, APS Reserve, Integrity, damage flow |

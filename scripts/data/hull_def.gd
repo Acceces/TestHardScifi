@@ -38,7 +38,8 @@ extends Resource
 @export var drive_heat_per_second := 6.0
 
 @export_group("Layout")
-## Array of Dictionaries: {id, type ("spinal"/"turret"/"launcher"), pos, axis, arc, group}
+## Array of Dictionaries: {id, size ("S"/"M"/"L"/"XL", see WeaponDef.fits), type (mount geometry:
+## "spinal" = along the nose, "turret" = arc around axis, "launcher" = cells), pos, axis, arc, group}
 @export var hardpoints: Array = []
 ## hardpoint id -> weapon id
 @export var default_loadout: Dictionary = {}

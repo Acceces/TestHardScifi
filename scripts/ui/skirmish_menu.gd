@@ -7,6 +7,8 @@ extends Control
 ## Field Console style (docs/ui_style.md). See docs/skirmish.md.
 
 signal launch_requested(config: Dictionary)
+## MAIN MENU button or Esc: back to the title screen, keeping this configuration.
+signal back_requested(config: Dictionary)
 
 const SHIP_WIDTH := 400.0
 const OPPOSITION_WIDTH := 380.0
@@ -14,7 +16,7 @@ const MARGIN := 16.0
 const MOUNT_INFO := {
 	"spinal": "Spinal mount. Fires along the nose only.",
 	"turret": "Turret mount. Covers a wide arc around its axis.",
-	"launcher": "Launch cells. Missiles turn toward the target themselves.",
+	"launcher": "Launch cells. Fires along its axis; missiles steer themselves.",
 }
 
 var config: Dictionary = {}
@@ -35,6 +37,7 @@ var _viewer: ShipViewer
 var _picker: PopupMenu
 var _picker_hid := ""
 var _cards: Dictionary = {}        # hardpoint id -> ConsoleCard
+var _hp_sizes: Dictionary = {}     # hardpoint id -> WeaponDef.Size index
 var _groups_panel: ConsolePanel
 
 
@@ -79,6 +82,22 @@ func _ready() -> void:
 	_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ribbon.draw.connect(_draw_ribbon)
 	add_child(_ribbon)
+	var back := Button.new()
+	back.text = "<  MAIN MENU  (ESC)"
+	back.flat = true
+	back.add_theme_font_override("font", UiStyle.caps_font())
+	back.add_theme_font_size_override("font_size", 10)
+	back.add_theme_color_override("font_color", UiStyle.TEXT_MUTED)
+	back.add_theme_color_override("font_hover_color", UiStyle.ACCENT_TEXT)
+	back.add_theme_color_override("font_pressed_color", UiStyle.ACCENT_TEXT)
+	back.add_theme_color_override("font_focus_color", UiStyle.TEXT_MUTED)
+	back.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	back.position = Vector2(314, 0)
+	back.size = Vector2(170, UiStyle.HEADER_HEIGHT - 4)
+	back.focus_mode = Control.FOCUS_NONE
+	back.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	back.pressed.connect(func() -> void: back_requested.emit(_current_config()))
+	add_child(back)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -172,13 +191,16 @@ func _hardpoint_row(hp: Dictionary, weapon_id: String, pd_on: bool) -> ConsoleCa
 	row.add_theme_constant_override("separation", 8)
 	card.add_child(row)
 
-	var name_label := UiStyle.caps_label(hid, 11, UiStyle.TEXT_STRONG, false)
+	var hsize := WeaponDef.hp_size(hp)
+	_hp_sizes[hid] = hsize
+	var name_label := UiStyle.caps_label("%s  %s" % [hid, WeaponDef.SIZE_NAMES[hsize]], 11, UiStyle.TEXT_STRONG, false)
 	name_label.custom_minimum_size = Vector2(96, 0)
 	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var arc := float(hp.get("arc", 180.0))
 	var mount_type := String(hp["type"])
 	var arc_note := "Arc %s° from the nose" % InfoText._num(arc) if mount_type == "spinal" else ("Arc %s° from its axis" % InfoText._num(arc) if mount_type == "turret" else "Any orientation")
-	Tooltips.attach(name_label, Tooltips.compose(MOUNT_INFO.get(mount_type, ""), [], [arc_note]))
+	var fits_note := "Size %s: takes %s weapons, and missiles" % [WeaponDef.SIZE_NAMES[hsize], " / ".join(WeaponDef.SIZE_NAMES.slice(0, hsize + 1))]
+	Tooltips.attach(name_label, Tooltips.compose(MOUNT_INFO.get(mount_type, ""), [], [fits_note, arc_note]))
 	row.add_child(name_label)
 
 	var opt := OptionButton.new()
@@ -187,7 +209,7 @@ func _hardpoint_row(hp: Dictionary, weapon_id: String, pd_on: bool) -> ConsoleCa
 	UiStyle.style_dropdown(opt)
 	var ids: Array = [""]
 	opt.add_item("Empty slot")
-	for w in GameDB.weapons_for_slot(mount_type):
+	for w in GameDB.weapons_for_hardpoint(hp):
 		opt.add_item(w.display_name)
 		ids.append(w.id)
 	opt.select(maxi(ids.find(weapon_id), 0))
@@ -412,7 +434,7 @@ func _auto_group(hid: String, w: WeaponDef) -> void:
 
 
 func _change_count(eid: String, delta: int) -> void:
-	_counts[eid] = clampi(int(_counts.get(eid, 0)) + delta, 0, 5)
+	_counts[eid] = maxi(int(_counts.get(eid, 0)) + delta, 0)  # no upper cap (2026-12-06)
 	_refresh_all()
 
 
@@ -444,7 +466,7 @@ func _refresh_all() -> void:
 		if w:
 			filled += 1
 			opt.add_theme_color_override("font_color", UiStyle.TEXT)
-			Tooltips.attach(opt, InfoText.weapon(w))
+			Tooltips.attach(opt, InfoText.weapon(w, int(_hp_sizes.get(hid, -1))))
 		else:
 			opt.add_theme_color_override("font_color", UiStyle.TEXT_FAINT)
 			opt.tooltip_text = ""
@@ -485,13 +507,24 @@ func _draw_ribbon() -> void:
 	var x := 14.0 + UiStyle.caps_font().get_string_size("TESTHARDSCIFI", HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 14.0
 	UiStyle.draw_vbar(r, x, 8, 14)
 	UiStyle.draw_label(r, Vector2(x + 14.0, 19), "Combat test bench")
+	UiStyle.draw_vbar(r, 306.0, 8, 14)
 	var total := 0
 	for eid: String in _counts:
 		total += int(_counts[eid])
 	UiStyle.draw_readouts_right(r, w - 14.0, 19, [["Hull", _hull.display_name], ["Hostiles", str(total)]])
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		back_requested.emit(_current_config())
+
+
 func _on_launch() -> void:
+	launch_requested.emit(_current_config())
+
+
+func _current_config() -> Dictionary:
 	var loadout := {}
 	var pd := {}
 	for hid: String in _weapon_opts:
@@ -505,5 +538,5 @@ func _on_launch() -> void:
 	for eid: String in _counts:
 		if int(_counts[eid]) > 0:
 			enemies[eid] = int(_counts[eid])
-	launch_requested.emit({"hull": config.get("hull", "harrow"), "loadout": loadout, "pd_modes": pd,
-		"groups": FireGroup.list_to_dicts(_groups), "enemies": enemies})
+	return {"hull": config.get("hull", "harrow"), "loadout": loadout, "pd_modes": pd,
+		"groups": FireGroup.list_to_dicts(_groups), "enemies": enemies}

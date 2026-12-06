@@ -50,7 +50,7 @@ Answers from the design discussion of 2026-12-05. Add new rows when decisions ar
 | 12 | Retreat | ~~Burning out of the fight retreats~~ Removed 2026-12-06 (user request): there is no disengage; a battle ends in victory, defeat or abort |
 | 13 | Resources | Heat, propellant, magazines with reload, finite missiles per battle |
 | 14 | Map fuel | No run-level propellant for now |
-| 15 | Slots | Hardpoints by type (spinal / turret / launcher) + modules + one utility slot (modules/utility not built) |
+| 15 | Slots | Hardpoints by size S / M / L / XL (2026-12-06): weapons fit their size or larger, missiles fit any and scale with it. Mount type (spinal / turret / launcher) is geometry only. Modules + one utility slot not built |
 | 16 | Refit | Only at stations |
 | 17 | Roster | Railgun, guided missiles, laser, flak, autocannon (+ interceptor missiles for PD) |
 | M | PD | Flak, interceptor missiles and (since 2026-12-06) the autocannon have a PD mode that targets incoming missiles |

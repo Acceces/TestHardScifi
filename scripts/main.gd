@@ -1,8 +1,10 @@
 extends Node
-## Top-level flow. For now: skirmish setup <-> battle. The map layer will plug in here.
+## Top-level flow: main menu -> skirmish setup <-> battle. The campaign (map layer) will
+## plug in behind the main menu's NEW GAME / LOAD GAME.
 ##
 ## Debug command-line flags (after `--`), see docs/debugging.md:
 ##   --autostart          launch the default skirmish immediately
+##   --skirmish           open the skirmish setup instead of the main menu
 ##   --autopilot          the player ship is flown by the AI (unattended tests)
 ##   --log                print a ship-state line every 2 s
 ##   --enemies=a:1,b:2    override the enemy group for --autostart
@@ -59,8 +61,10 @@ func _ready() -> void:
 		get_tree().create_timer(float(_args["quit-after"])).timeout.connect(get_tree().quit)
 	if _args.has("autostart"):
 		start_battle(config)
-	else:
+	elif _args.has("skirmish") or _args.has("loadout"):
 		show_skirmish()
+	else:
+		show_main_menu()
 	_transition.reveal()
 
 
@@ -75,11 +79,21 @@ func _process(delta: float) -> void:
 			get_tree().quit()
 
 
+func show_main_menu() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var m := MainMenu.new()
+	m.skirmish_requested.connect(show_skirmish)
+	_swap(m)
+
+
 func show_skirmish() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var m := SkirmishMenu.new()
 	m.config = config.duplicate(true)
 	m.launch_requested.connect(start_battle)
+	m.back_requested.connect(func(cfg: Dictionary) -> void:
+		config = cfg
+		show_main_menu())
 	_swap(m)
 
 
