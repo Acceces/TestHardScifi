@@ -51,8 +51,11 @@ Over everything 3D (still under the HUD), `CameraGrade` adds film grain and a vi
 | Sun (from the battle's DirectionalLight3D) | strong; fades toward the frame edge and when a ship hull covers it (0.12 s) | yes |
 | Drive plumes (every burning nozzle) | throttle × how directly the plume points at the camera (cubed) × apparent size, so distant ships flare little and your own drive burning toward the camera flares hard | when facing the camera |
 | Missile motors (while burning) | small | no |
+| Rounds with `WeaponDef.tracer_flare` > 0 (railgun slugs) | that value (railgun 0.6), in the round's colour | no |
 | Explosions (`Battle.spawn_explosion`) | by blast size, 0.9 s fade | when large |
 | Railgun discharges | 0.25 s | yes |
+| Impacts on ships (`Battle.spawn_impact`) | damage / 70, 0.25–0.8, 0.25 s, rides with the target | no |
+| Flak bursts, missiles shot down (PD or APS) | 0.2–0.35, ~0.2 s, rides with the debris | no |
 
 `Battle.add_flare(pos, color, strength, life)` adds a transient source. `LensFlares.strength`
 scales everything (0 disables). Flares are not occluded except the sun.

@@ -27,8 +27,10 @@ A mount fires when it **wants to** and **can**:
   reloading, rounds in the magazine.
 
 ## Ammo
-`magazine` rounds, then a `reload_time` reload drawing from `total_ammo` (−1 = unlimited).
-`magazine = 0` means no ammo at all (laser). Ammo resets each battle for now.
+**Currently unlimited** (`WeaponMount.UNLIMITED_AMMO = true`, 2026-12-06, user request): reserves
+never run out, so nothing goes EMPTY; magazines and reloads still apply and the HUD shows only the
+magazine count. With the switch off: `magazine` rounds, then a `reload_time` reload drawing from
+`total_ammo` (−1 = unlimited). `magazine = 0` means no ammo at all (laser). Ammo resets each battle.
 
 ## Point-defense mode
 Weapons with `pd_capable` (autocannon, flak, interceptor missiles) can be set to PD mode in the

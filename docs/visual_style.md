@@ -52,8 +52,15 @@ studied at 1:02, 1:04–1:25 in 1–2 s steps, plus 0:12, 0:30, 0:45, 0:56.
   glowing dot (`WeaponDef.tracer_dot_px`: autocannon 3.5, flak 4.5, railgun 6 px at 1080p) with
   only a faint short tail showing direction (`tracer_max_px`: autocannon 6, flak 4, railgun
   14 px). The APS intercept is a ~60 px dash ending at the threat, not a line from the ship.
+- **Effects ride with their source.** Muzzle flashes, impact flashes and transient flares carry
+  the velocity of the ship that made them (`FxFade.velocity`, flare `vel`); at km/s a static
+  flash was left behind and looked like a second, stale projectile (user report 2026-12-06).
+  Tracer tails point along motion relative to the player (`Fx.observer_velocity`), i.e. how
+  rounds actually move on screen.
 - **Railgun slugs glow blue** (user request 2026-12-06): `tracer_color` (0.3, 0.6, 1.0) with
-  `tracer_glow` 6 (blooms; other rounds use 2.5). Its muzzle flash and lens flare use the same blue.
+  `tracer_glow` 6 (blooms; other rounds use 2.5). Its muzzle flash and lens flare use the same blue,
+  and every slug carries its own blue lens flare in flight (`WeaponDef.tracer_flare` 0.6, drawn by
+  `LensFlares`; any weapon can set it).
 - Prefer **thin lines and tiny points** over glowing volumes. Size them with `Fx.screen_width` /
   `Fx.pixel_world` so they stay ~1–3 px on screen at any distance.
 - Hits make **fragments, not fireballs**: a 0.05–0.1 s pinpoint flash plus `Battle.spawn_debris`.

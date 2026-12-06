@@ -30,3 +30,4 @@ cons = PackedStringArray("The whole ship must face the target", "The charge warn
 tracer_max_px = 14.0
 tracer_dot_px = 6.0
 tracer_glow = 6.0
+tracer_flare = 0.6

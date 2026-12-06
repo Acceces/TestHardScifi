@@ -40,8 +40,8 @@ func _ready() -> void:
 	_ring = _radial([[0.0, 0.0], [0.72, 0.0], [0.86, 0.5], [0.94, 0.0], [1.0, 0.0]])
 
 
-func add_transient(pos: Vector3, color: Color, s: float, life: float) -> void:
-	_transients.append({"pos": pos, "color": color, "strength": s, "life": life, "age": 0.0})
+func add_transient(pos: Vector3, color: Color, s: float, life: float, vel := Vector3.ZERO) -> void:
+	_transients.append({"pos": pos, "color": color, "strength": s, "life": life, "age": 0.0, "vel": vel})
 
 
 func _process(delta: float) -> void:
@@ -100,9 +100,18 @@ func _process(delta: float) -> void:
 			if k > 0.03:
 				_sources.append({"screen": sp, "color": s.hull.drive_color, "strength": minf(k, 1.3), "ghosts": facing > 0.85 and k > 0.6})
 
-	# Missile motors: small glow + streak while burning.
+	# Missile motors (small, while burning) and rounds whose weapon asks for an in-flight flare
+	# (WeaponDef.tracer_flare: the railgun's blue slug).
 	for pr in battle.projectiles:
-		if not pr.alive or not pr.is_missile or pr.fuel <= 0.0:
+		if not pr.alive:
+			continue
+		if not pr.is_missile:
+			if pr.def.tracer_flare > 0.0 and not cam.is_position_behind(pr.global_position):
+				var rp := cam.unproject_position(pr.global_position)
+				if Rect2(Vector2.ZERO, vs).grow(50).has_point(rp):
+					_sources.append({"screen": rp, "color": pr.def.tracer_color, "strength": pr.def.tracer_flare, "ghosts": false})
+			continue
+		if pr.fuel <= 0.0:
 			continue
 		if cam.is_position_behind(pr.global_position):
 			continue
@@ -118,6 +127,7 @@ func _process(delta: float) -> void:
 		if float(t["age"]) >= life:
 			_transients.remove_at(i)
 			continue
+		t["pos"] = (t["pos"] as Vector3) + (t["vel"] as Vector3) * delta
 		var pos: Vector3 = t["pos"]
 		if cam.is_position_behind(pos):
 			continue

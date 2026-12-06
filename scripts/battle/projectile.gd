@@ -89,7 +89,10 @@ func _build_visual() -> void:
 
 
 func orient_now() -> void:
-	var d := _thrust_dir if is_missile else velocity
+	# Gun rounds: tail along motion as seen from the (moving) camera, not absolute velocity.
+	var d := _thrust_dir if is_missile else velocity - Fx.observer_velocity
+	if not is_missile and d.length_squared() < 1.0:
+		d = velocity
 	if d.length_squared() > 0.0001:
 		global_basis = FireControl.look_basis(d, Vector3.UP)
 	if _tracer:
@@ -204,7 +207,8 @@ func _detonate() -> void:
 	if not alive:
 		return
 	var pos := global_position
-	# Flak burst: a quick flash and a shell of fragments carried along the shell's path.
+	# Flak burst: a quick flash, a small flare, and a shell of fragments along the shell's path.
+	battle.add_flare(pos, Color(1.0, 0.85, 0.6), 0.35, 0.2, velocity * 0.6)
 	battle.spawn_flash(pos, Color(1.0, 0.85, 0.6), maxf(def.blast_radius * 0.05, Fx.pixel_world(pos) * 1.8), 0.08, 5.0)
 	battle.spawn_debris(pos, velocity * 0.6, Vector3.ZERO, 26, Vector2(30, def.blast_radius * 3.0), 180.0, Vector2(0.6, 1.6), Color(1, 1, 1), 2.2, 0.1, true)
 	for s in battle.ships:
@@ -257,6 +261,7 @@ func _guide(dt: float) -> void:
 func destroy_by_pd() -> void:
 	if not alive:
 		return
+	battle.add_flare(global_position, Color(1.0, 0.85, 0.6), 0.3, 0.2, velocity)
 	battle.spawn_flash(global_position, Color(1.0, 0.8, 0.55), maxf(0.5, Fx.pixel_world(global_position) * 1.5), 0.06, 5.0)
 	battle.spawn_debris(global_position, velocity, velocity, 14, Vector2(10, 40), 30.0, Vector2(1.0, 2.2), Color(1, 1, 1), 2.5, 0.1, true)
 	_remove()
@@ -265,6 +270,7 @@ func destroy_by_pd() -> void:
 func destroy_intercepted() -> void:
 	if not alive:
 		return
+	battle.add_flare(global_position, Color(1.0, 0.95, 0.9), 0.3 if is_missile else 0.2, 0.18, velocity)
 	# Hard-kill intercept: a pinpoint flash and the round's fragments streaming on.
 	battle.spawn_flash(global_position, Color(1.0, 0.95, 0.9), maxf(0.25 if not is_missile else 0.5, Fx.pixel_world(global_position) * 1.5), 0.05, 5.0)
 	battle.spawn_debris(global_position, velocity, velocity, 10 if not is_missile else 18, Vector2(10, 50), 25.0, Vector2(0.8, 2.0), Color(1, 1, 1), 2.5, 0.1, true)

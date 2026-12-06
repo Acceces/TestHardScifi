@@ -9,6 +9,9 @@ static var _mat_cache: Dictionary = {}
 const LAYER_NO_TELESCOPE := 2
 ## The main battle camera; set by Battle. Used to keep thin effects >= ~1 px on screen.
 static var camera: Camera3D
+## Velocity of the observer (the player ship the camera rides with); set by Battle each frame.
+## Tracer tails point along motion relative to this, i.e. how rounds actually move on screen.
+static var observer_velocity := Vector3.ZERO
 
 
 static var _dot: Texture2D
@@ -138,9 +141,12 @@ class FxFade extends MeshInstance3D:
 	var mat: StandardMaterial3D
 	var light: OmniLight3D
 	var light_energy := 0.0
+	## Moves with what spawned it (a ship's muzzle), so flashes aren't left behind at speed.
+	var velocity := Vector3.ZERO
 
 	func _process(delta: float) -> void:
 		age += delta
+		global_position += velocity * delta
 		var k := clampf(age / life, 0.0, 1.0)
 		var fade := (1.0 - k) * (1.0 - k)
 		if mat:

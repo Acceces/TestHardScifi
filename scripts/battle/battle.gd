@@ -89,6 +89,7 @@ func _process(delta: float) -> void:
 		for s in ships:
 			s.tick(dt)
 		_update_aps()
+		Fx.observer_velocity = player.velocity
 		# Two passes so every hit test sees both objects' motion over the same frame.
 		var live := projectiles.duplicate()
 		for p in live:
@@ -364,19 +365,19 @@ func on_weapon_fired(mount: WeaponMount) -> void:
 	var px := Fx.pixel_world(m)
 	match mount.def.kind:
 		WeaponDef.Kind.MISSILE:
-			spawn_flash(m, Color(1.0, 0.95, 0.85), maxf(0.4, px * 1.5), 0.08, 3.0)
+			spawn_flash(m, Color(1.0, 0.95, 0.85), maxf(0.4, px * 1.5), 0.08, 3.0, v)
 		WeaponDef.Kind.LASER:
 			pass
 		_:
 			if mount.def.charge_time > 0.0:
 				# Railgun: a hard white flash and a spray of hot fragments off the rails.
-				spawn_flash(m, mount.def.tracer_color, maxf(0.8, px * 2.0), 0.06, 6.0)
+				spawn_flash(m, mount.def.tracer_color, maxf(0.8, px * 2.0), 0.06, 6.0, v)
 				spawn_debris(m, v, mount.aim_dir, 14, Vector2(60, 160), 18.0, Vector2(0.15, 0.4), Color(1.0, 0.75, 0.45), 4.0, 0.12, false)
-				add_flare(m, mount.def.tracer_color, 0.9, 0.2)
+				add_flare(m, mount.def.tracer_color, 0.9, 0.2, v)
 				if mount.ship == player:
 					camera.add_shake(0.35)
 			else:
-				spawn_flash(m, Color(1.0, 0.7, 0.35), maxf(0.25, px * 1.2), 0.04, 4.0)
+				spawn_flash(m, Color(1.0, 0.7, 0.35), maxf(0.25, px * 1.2), 0.04, 4.0, v)
 				spawn_debris(m, v, mount.aim_dir, 3, Vector2(40, 110), 25.0, Vector2(0.08, 0.2), Color(1.0, 0.65, 0.3), 4.0, 0.08, false)
 
 
@@ -389,9 +390,11 @@ func on_ship_hit(ship: Ship, amount: float, at: Vector3) -> void:
 ## along the round's path, and a few warm sparks.
 func spawn_impact(pos: Vector3, def: WeaponDef, round_vel := Vector3.ZERO, target_vel := Vector3.ZERO) -> void:
 	var px := Fx.pixel_world(pos)
-	spawn_flash(pos, Color(1.0, 0.92, 0.8), maxf(clampf(def.damage * 0.015, 0.25, 1.2), px * 1.5), 0.06, 5.0)
+	spawn_flash(pos, Color(1.0, 0.92, 0.8), maxf(clampf(def.damage * 0.015, 0.25, 1.2), px * 1.5), 0.06, 5.0, target_vel)
 	var rel := round_vel - target_vel
 	var dir := rel.normalized() if rel.length_squared() > 1.0 else Vector3.ZERO
+	# A small lens flare at the impact, riding with the target (bigger hits flare more).
+	add_flare(pos, Color(1.0, 0.9, 0.75), clampf(def.damage / 70.0, 0.25, 0.8), 0.25, target_vel)
 	var n := clampi(int(def.damage * 0.5), 6, 40)
 	spawn_debris(pos, target_vel, dir, n, Vector2(15, 60), 35.0, Vector2(1.0, 2.5), Color(1, 1, 1), 2.5, 0.12, true)
 	spawn_debris(pos, target_vel, -dir if dir != Vector3.ZERO else dir, 4, Vector2(20, 70), 60.0, Vector2(0.1, 0.3), Color(1.0, 0.65, 0.3), 4.0, 0.08, false)
@@ -406,7 +409,7 @@ func spawn_debris(pos: Vector3, base_vel: Vector3, dir: Vector3, n: int, speed: 
 	_fx_root.add_child(d)
 
 
-func spawn_flash(pos: Vector3, color: Color, radius: float, life := 0.25, energy := 5.0) -> void:
+func spawn_flash(pos: Vector3, color: Color, radius: float, life := 0.25, energy := 5.0, vel := Vector3.ZERO) -> void:
 	var f := Fx.FxFade.new()
 	f.mesh = Fx.make_sphere_mesh()
 	f.base_color = Color(color.r * energy, color.g * energy, color.b * energy)
@@ -416,15 +419,16 @@ func spawn_flash(pos: Vector3, color: Color, radius: float, life := 0.25, energy
 	f.life = life
 	f.grow = 0.6
 	f.base_scale = Vector3.ONE * radius
+	f.velocity = vel
 	_fx_root.add_child(f)
 	f.global_position = pos
 	f.scale = f.base_scale
 
 
 ## A short-lived lens flare source (explosions, railgun discharges). See LensFlares.
-func add_flare(pos: Vector3, color: Color, strength: float, life: float) -> void:
+func add_flare(pos: Vector3, color: Color, strength: float, life: float, vel := Vector3.ZERO) -> void:
 	if flares:
-		flares.add_transient(pos, color, strength, life)
+		flares.add_transient(pos, color, strength, life, vel)
 
 
 func spawn_explosion(pos: Vector3, radius: float) -> void:

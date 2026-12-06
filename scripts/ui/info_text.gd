@@ -25,7 +25,7 @@ static func weapon(w: WeaponDef) -> String:
 		notes.append("Muzzle speed %s m/s" % UiStyle.fmt_int(w.muzzle_speed))
 	notes.append("Range %.1f km" % (w.max_range / 1000.0))
 	if w.magazine > 0:
-		notes.append("Magazine %d, %s in reserve, reload %s s" % [w.magazine, "unlimited" if w.total_ammo < 0 else str(w.total_ammo), _num(w.reload_time)])
+		notes.append("Magazine %d, %s in reserve, reload %s s" % [w.magazine, "unlimited" if (w.total_ammo < 0 or WeaponMount.UNLIMITED_AMMO) else str(w.total_ammo), _num(w.reload_time)])
 	if not w.bypass_aps:
 		notes.append("APS intercepts %d%% of rounds" % int(round(w.aps_intercept_chance * 100.0)))
 	return Tooltips.compose(w.description, Array(w.pros), notes, Array(w.cons))

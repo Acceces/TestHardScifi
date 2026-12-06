@@ -7,6 +7,9 @@ extends RefCounted
 const FAW_CONFIDENCE := 0.5
 ## AI ships hold every trigger but skip shots below these odds (no autocannon spray at 15 km).
 const AI_MIN_CONFIDENCE := 0.1
+## Temporary (2026-12-06, user request): reserves never run out; magazines still reload.
+## Set false to restore WeaponDef.total_ammo per battle.
+const UNLIMITED_AMMO := true
 
 var ship: Ship
 var hp: Dictionary
@@ -55,7 +58,7 @@ func _init(p_ship: Ship, p_hp: Dictionary, p_def: WeaponDef) -> void:
 	def = p_def
 	id = String(hp.get("id", ""))
 	mag = def.magazine
-	reserve = def.total_ammo
+	reserve = -1 if UNLIMITED_AMMO else def.total_ammo
 
 
 func mount_type() -> String:

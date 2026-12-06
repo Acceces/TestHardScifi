@@ -50,6 +50,8 @@ enum Kind { KINETIC, FLAK, LASER, MISSILE }
 @export var tracer_dot_px := 4.0
 ## Brightness of the round's dot (above ~1 it blooms). The tail uses a third of it.
 @export var tracer_glow := 2.5
+## Lens flare strength for each round in flight (0 = none). Railgun slugs use it.
+@export var tracer_flare := 0.0
 
 @export_group("APS interaction")
 ## Chance that a defending APS shoots this projectile down when it engages it.
