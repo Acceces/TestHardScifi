@@ -53,7 +53,7 @@ Answers from the design discussion of 2026-12-05. Add new rows when decisions ar
 | 15 | Slots | Hardpoints by type (spinal / turret / launcher) + modules + one utility slot (modules/utility not built) |
 | 16 | Refit | Only at stations |
 | 17 | Roster | Railgun, guided missiles, laser, flak, autocannon (+ interceptor missiles for PD) |
-| M | PD | Flak and interceptor missiles have a PD mode that targets incoming missiles |
+| M | PD | Flak, interceptor missiles and (since 2026-12-06) the autocannon have a PD mode that targets incoming missiles |
 | 18 | Aiming | Targeting computer guides weapons; player picks the aim point in the telescope window |
 | 19 | Battles | Mix of squads, rival duels, capital bosses |
 | 20 | Objectives | Destroy-all first |
@@ -67,5 +67,7 @@ Answers from the design discussion of 2026-12-05. Add new rows when decisions ar
 | 37/O | First milestone | Combat layer only: 1 player hull, 3 enemy types |
 | WG | Weapon groups | Customizable groups, mounts in several groups, hold/toggle, fire at will (hit odds), salvo/ripple, names; edited in loadout and pause; utilities will join groups later. Revised: start with ONE group, add up to 6; keys belong to groups and are unbound by default (`weapon_groups.md`) |
 | SK | Skirmish menu | Starts as a blank slate: no weapons, one empty unbound group, no enemies. A newly fitted weapon in no group joins the first group |
+| PR | Propellant & thrust | 2026-12-06: propellant unlimited for now (`Ship.UNLIMITED_PROPELLANT`); main drives 9x the original (Harrow 540 m/s²) |
+| RG | Combat range | Stretched 5x (2026-12-06): fights at ~3–20 km, spawn 25–32 km, railgun 35 km, missiles 45 km; muzzle speeds unchanged so long shots take seconds; AI skips hopeless shots |
 | VS | 3D look | Match *The Lunar War* teaser (YouTube LEpm1_j1dYM, weapon effects 1:02–1:25): near-monochrome hard-lit grade, hair-thin tracers, dim red lasers, fragment glint clouds, short engine glows (`visual_style.md`) |
 | UI | Interface style | "Field Console" style from Riven Meridian, Quantico font (`ui_style.md`), adopted 2026-12-05 |

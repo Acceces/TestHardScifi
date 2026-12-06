@@ -260,7 +260,7 @@ func _current_warnings() -> Array:
 		out.append(["aps", "APS down", UiStyle.HOSTILE])
 	elif p.aps_reserve <= 0.0:
 		out.append(["reserve", "APS reserve exhausted", UiStyle.WARNING])
-	if p.propellant < p.hull.propellant_dv * 0.15:
+	if not Ship.UNLIMITED_PROPELLANT and p.propellant < p.hull.propellant_dv * 0.15:
 		out.append(["prop", "Propellant low", UiStyle.WARNING])
 	if p.overheated:
 		out.append(["heat", "Overheat  |  weapons offline", UiStyle.HOSTILE])
@@ -464,7 +464,7 @@ func _draw_ring(c: Control) -> void:
 		["Reserve", UiStyle.fmt_int(p.aps_reserve), UiStyle.COVER.darkened(0.35), UiStyle.TEXT_STRONG if p.aps_reserve > 0.0 else UiStyle.HOSTILE],
 		["Integrity", "%s / %s" % [UiStyle.fmt_int(p.integrity), UiStyle.fmt_int(h.max_integrity)], int_col, UiStyle.TEXT_STRONG],
 		["Heat", "OVERHEAT" if p.overheated else "%d%%" % int(heat_r * 100.0), heat_col, UiStyle.HOSTILE if p.overheated else UiStyle.TEXT_STRONG],
-		["Propellant", "%s m/s" % UiStyle.fmt_int(p.propellant), UiStyle.FRIENDLY, UiStyle.TEXT_STRONG if prop_r > 0.15 else UiStyle.WARNING],
+		["Propellant", "Unlimited" if Ship.UNLIMITED_PROPELLANT else "%s m/s" % UiStyle.fmt_int(p.propellant), UiStyle.FRIENDLY, UiStyle.TEXT_STRONG if prop_r > 0.15 else UiStyle.WARNING],
 	]
 	var ly := ctr.y - rows.size() * LINE_H * 0.5 + 12.0
 	for row: Array in rows:

@@ -8,7 +8,7 @@ screen edges with 8 px gaps. The telescope panel is a separate control (`targeti
 | Element | Where | Contents |
 |---|---|---|
 | **Ribbon** | top, full width, 30 px | `TARGET name` (accent, it's the chosen thing), `RANGE`, `CLOSING` (+ = closing) \| `HOSTILES` \| `TIME`; right: `F1 Controls`, `Esc Pause` |
-| **Warning cards** | top centre under the ribbon | Cards with a red/amber stripe: RAIL CHARGE \| ship, MISSILES INBOUND \| n, APS DOWN, APS RESERVE EXHAUSTED, PROPELLANT LOW, OVERHEAT. Wipe in 0.25 s, collapse 0.15 s |
+| **Warning cards** | top centre under the ribbon | Cards with a red/amber stripe: RAIL CHARGE \| ship, MISSILES INBOUND \| n, APS DOWN, APS RESERVE EXHAUSTED, PROPELLANT LOW (off while propellant is unlimited), OVERHEAT. Wipe in 0.25 s, collapse 0.15 s |
 | **Ship overlay ring** | around the locked target (moved there 2026-12-05 so nothing needs a glance away from the target) | See below |
 | **Telescope panel** | bottom-right, 420 px | See `targeting.md` |
 | **Controls drawer** | top-left under the ribbon | F1. Key captions + actions |
@@ -24,7 +24,7 @@ not make the text swim) and is clamped so both columns stay on screen.
 |---|---|
 | **Arc gauges** (radius 118) | Left: APS (outer, azure) and Integrity (inner, health colour). Right: Heat (outer, amber / red when overheated) and Propellant (inner, blue). All fill bottom to top; they sweep in when the target changes |
 | **Above** | Target name (accent) and range |
-| **Left column** | `APS`, `RESERVE`, `INTEGRITY`, `HEAT`, `PROPELLANT` values, right-aligned against the ring, each with a colour tick matching its arc |
+| **Left column** | `APS`, `RESERVE`, `INTEGRITY`, `HEAT`, `PROPELLANT` (shows "Unlimited" for now) values, right-aligned against the ring, each with a colour tick matching its arc |
 | **Right column** | One line per weapon: group keys (accent while a group forces it), name (accent while firing/charging), ammo, status (+ `PD`), with a hairline progress bar for reload (amber) or railgun charge (accent). Then the groups: key, name, `AUTO`; accent while firing or latched |
 | **Below** | `DRIVE` and `TRACK` tags |
 

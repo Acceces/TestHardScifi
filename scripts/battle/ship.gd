@@ -20,6 +20,9 @@ var aps_reserve := 0.0
 var heat := 0.0
 var overheated := false
 var propellant := 0.0
+## Temporary (2026-12-06, user request): propellant is never used up. Set false to restore
+## the per-battle delta-v budget (HullDef.propellant_dv).
+const UNLIMITED_PROPELLANT := true
 var alive := true
 var mounts: Array[WeaponMount] = []
 
@@ -177,7 +180,8 @@ func _update_translation(dt: float) -> void:
 			accel += forward() * hull.main_accel
 			drive_throttle = 1.0
 			heat += hull.drive_heat_per_second * dt
-		propellant = maxf(propellant - accel.length() * dt, 0.0)
+		if not UNLIMITED_PROPELLANT:
+			propellant = maxf(propellant - accel.length() * dt, 0.0)
 	last_accel = accel
 	velocity += accel * dt
 	global_position += velocity * dt

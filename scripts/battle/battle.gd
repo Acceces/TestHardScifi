@@ -11,8 +11,8 @@ signal finished(result: String)
 const PLAYER_TEAM := 0
 const ENEMY_TEAM := 1
 ## Burning this far away from every living enemy ends the battle as a retreat.
-const RETREAT_DISTANCE := 15000.0
-const ENEMY_SPAWN_DISTANCE := 5000.0
+const RETREAT_DISTANCE := 60000.0
+const ENEMY_SPAWN_DISTANCE := 25000.0
 
 var config: Dictionary = {}
 var debug_autopilot := false
@@ -171,7 +171,8 @@ func _spawn_player() -> void:
 	ships.append(player)
 	if debug_autopilot:
 		var profile := EnemyDef.new()
-		profile.preferred_range = 1500.0
+		profile.preferred_range = 7500.0
+		profile.max_closing = 300.0
 		profile.face_target = true
 		profile.dodge_chance = 0.5
 		ai_controllers.append(AIController.new(self, player, profile))
@@ -196,7 +197,7 @@ func _spawn_enemies() -> void:
 			s.name = "Enemy%d" % n
 			s.setup(self, def.hull, def.loadout, def.pd_modes, ENEMY_TEAM, "%s-%d" % [def.display_name.to_upper(), n])
 			add_child(s)
-			s.global_position = Vector3(randf_range(-900, 900), randf_range(-400, 400), -ENEMY_SPAWN_DISTANCE - randf_range(0, 1500))
+			s.global_position = Vector3(randf_range(-4500, 4500), randf_range(-2000, 2000), -ENEMY_SPAWN_DISTANCE - randf_range(0, 7500))
 			s.global_basis = FireControl.look_basis(player.global_position - s.global_position, Vector3.UP)
 			s.desired_basis = s.global_basis
 			ships.append(s)

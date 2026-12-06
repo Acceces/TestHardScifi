@@ -31,20 +31,32 @@ A mount fires when it **wants to** and **can**:
 `magazine = 0` means no ammo at all (laser). Ammo resets each battle for now.
 
 ## Point-defense mode
-Weapons with `pd_capable` (flak, interceptor missiles) can be set to PD mode in the skirmish
-menu or toggled in battle with **B**. A PD mount first looks for the nearest hostile missile
-homing on its team within `pd_range` and engages it automatically (no key needed). With no
-missiles around, it behaves like a normal mount on the locked target. Interceptor launchers
-"claim" a missile so several launchers don't all shoot at the same one.
+Weapons with `pd_capable` (autocannon, flak, interceptor missiles) can be set to PD mode in the
+skirmish menu (PD toggle per mount) or toggled in battle with **B**. A PD mount first looks for
+the nearest hostile missile homing on its team within `pd_range` and engages it automatically
+(no key needed). With no missiles around, it behaves like a normal mount on the locked target.
+- **Autocannon** (PD off by default, reach 8 km): leads the missile and fires a stream; a round
+  passing within 3 m of a missile kills it (`Projectile.PD_HIT_RADIUS`). Accuracy comes from
+  volume of fire.
+- **Flak** (PD on by default, reach 6 km): time- and proximity-fused shells; blasts kill missiles
+  85% of the time.
+- **Interceptor missiles** (PD on by default, reach 7.5 km): each launcher "claims" a missile so
+  several launchers don't all chase the same one.
+
+In a test against two Harriers (autopilot, three runs each), the player died in 35–45 s with the
+dorsal autocannon off PD, and survived the full 3 minutes (one outright win) with it on PD.
 
 ## Current roster
 | Weapon | Slot | Dmg | Rate | Mag / reserve | Speed | Range | APS chance / cost | Heat | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| Railgun | spinal | 55 | 1 / 3.5 s + 1.5 s charge | 10 / 20 | 5000 m/s | 7 km | 5% / 25 | 25/shot | near-unstoppable, telegraphed |
-| Autocannon | turret | 4 | 9/s | 80 / ∞ | 1400 m/s | 3 km | 35% / 2 | 0.7/shot | saturates APS |
-| Flak Cannon | turret | 14 area | 2.2/s | 24 / ∞ | 900 m/s | 2.5 km | 30% / 5 | 2.5/shot | fuse 25 m, blast 35 m, PD default on |
-| Pulse Laser | turret | 22/s | continuous | — | light | 5 km (full to 1.5) | bypasses APS | 20/s | runs hot fast |
-| Guided Missiles | launcher | 35 | salvo 2 / 4 s | 4 / 8 | 40 + 220 m/s² | 9 km | 60% / 15 | 3/missile | 10 s burn |
-| Interceptor Missiles | launcher | 6 | 1 / 0.5 s | 6 / 18 | 60 + 450 m/s² | 2.5 km | 50% / 5 | 1/missile | 4 s burn, PD default on |
+| Railgun | spinal | 55 | 1 / 3.5 s + 1.5 s charge | 10 / 20 | 5000 m/s | 35 km | 5% / 25 | 25/shot | near-unstoppable, telegraphed |
+| Autocannon | turret | 4 | 9/s | 80 / ∞ | 1400 m/s | 15 km | 35% / 2 | 0.7/shot | saturates APS; PD-capable (off by default, 8 km) |
+| Flak Cannon | turret | 14 area | 2.2/s | 24 / ∞ | 900 m/s | 12.5 km | 30% / 5 | 2.5/shot | fuse 25 m, blast 35 m, PD reach 6 km, default on |
+| Pulse Laser | turret | 22/s | continuous | — | light | 25 km (full to 7.5) | bypasses APS | 20/s | runs hot fast |
+| Guided Missiles | launcher | 35 | salvo 2 / 4 s | 4 / 8 | 40 + 220 m/s² | 45 km | 60% / 15 | 3/missile | 14 s burn, 45 s life |
+| Interceptor Missiles | launcher | 6 | 1 / 0.5 s | 6 / 18 | 60 + 450 m/s² | 12.5 km | 50% / 5 | 1/missile | 6 s burn, PD reach 7.5 km, default on |
 
+Ranges were stretched 5x on 2026-12-06 to slow the pace down (muzzle speeds unchanged, so long
+shots take seconds to arrive and can be dodged). Unguided weapons are only accurate far inside
+their maximum range: fire at will and the AI both wait for reasonable hit odds.
 Balance status: first pass only (see `roadmap.md`).

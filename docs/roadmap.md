@@ -58,8 +58,15 @@
 - Changing numbers are not width-locked to their widest digits yet.
 
 ## Known issues / limitations
-- Balance is a first pass. Autopilot soak tests: 1 Kite + 1 Mauler is usually a win in about
-  25 s; 2 Harriers or Mauler×2 + Harrier usually beat the (dumb) autopilot in 20–40 s.
+- Balance is a first pass. After the 5x range stretch, autopilot soak tests: Kite + Mauler won in
+  ~104 s, three Kites in ~68 s; two Harriers still beat the (dumb) autopilot in ~41 s with
+  missile salvos from 25 km — unless the dorsal autocannon is on PD, which held them off for 3
+  minutes in every run.
+- Propellant is unlimited for now (2026-12-06). Before that, long fights (~3 min) burned every
+  ship's tank to zero and they drifted apart; with 9x drives it would drain in well under a
+  minute. Needs a propellant/AI economy pass before the budget is switched back on.
+- With autocannon PD on, two Harriers were survived in 2 of 4 autopilot runs after the second
+  drive tripling (3 of 3 before) — likely noise, worth rechecking in play.
 - Destroyed ships are hidden but keep drifting; there are no wreck models.
 - Ships don't collide with each other.
 - Turrets have no slew rate (instant traverse within arc).

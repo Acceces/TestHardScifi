@@ -14,6 +14,7 @@ extends Node
 ##   --groups-faw         all player fire groups start with fire at will on (group tests)
 ##   --sun-ahead          put the sun near the starting view direction (lens flare checks)
 ##   --loadout=hp:w,...   override hardpoint weapons for --autostart (e.g. dorsal:laser)
+##   --pd=hp,...          switch point-defense mode on for these hardpoints (e.g. dorsal)
 
 var config: Dictionary = {}
 var _current: Node
@@ -46,6 +47,12 @@ func _ready() -> void:
 			if kv.size() == 2:
 				lo[kv[0]] = kv[1]
 		config["loadout"] = lo
+		config["pd_modes"] = SkirmishMenu.default_pd(GameDB.get_hull(String(config.get("hull", "harrow"))), lo)
+	if _args.has("pd"):
+		var pd: Dictionary = (config.get("pd_modes", {}) as Dictionary).duplicate()
+		for hp: String in String(_args["pd"]).split(","):
+			pd[hp] = true
+		config["pd_modes"] = pd
 	if _args.has("screenshot"):
 		_shot_timer = float(_args.get("shot-delay", "5"))
 	if _args.has("quit-after"):

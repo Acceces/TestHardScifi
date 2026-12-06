@@ -14,8 +14,11 @@ var age := 0.0
 var life := 6.0
 ## Flak: seconds after launch to detonate (time fuse). -1 = none.
 var fuse_time := -1.0
-## Flak fired in PD mode: fuses on missiles instead of ships.
+## Fired in PD mode at a missile: flak fuses on missiles instead of ships, and gun rounds
+## (autocannon) can strike missiles directly.
 var pd_shot := false
+## How close a PD gun round must pass to a missile's centre to hit it (missile body ~3 m).
+const PD_HIT_RADIUS := 3.0
 var alive := true
 var is_missile := false
 var fuel := 0.0
@@ -124,6 +127,14 @@ func _check_hits(a: Vector3, b: Vector3) -> bool:
 		battle.spawn_impact(p, def, velocity, s.velocity)
 		_remove()
 		return true
+	# PD gun round vs. missiles: a direct hit within the missile's size kills it.
+	if pd_shot and def.kind == WeaponDef.Kind.KINETIC:
+		for m in battle.projectiles:
+			if m.alive and m.is_missile and m.team != team \
+					and FireControl.segment_point_distance(a, b, m.global_position) < PD_HIT_RADIUS:
+				m.destroy_by_pd()
+				_remove()
+				return true
 	# Interceptor vs. missile: proximity kill.
 	if is_missile and is_instance_valid(target) and target is Projectile:
 		var tp := target as Projectile

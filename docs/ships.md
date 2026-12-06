@@ -10,7 +10,7 @@ Every ship — player or AI — is the same class. A controller writes these inp
 Two separate systems:
 - **RCS** — the translation keys (W/S/A/D/Q/E). Thrusters that push in any direction at
   `rcs_accel` (Harrow 18 m/s², ≈1.8 g). Weak, but independent of facing.
-- **Main drive** — **Shift**. Lights the drive at `main_accel` (Harrow 60 m/s², ≈6 g) and
+- **Main drive** — **Shift**. Lights the drive at `main_accel` (Harrow 540 m/s², ≈55 g; 9x the original after two tripling passes on 2026-12-06) and
   pushes the ship **wherever the nose points**, whatever the translation keys are doing.
   Adds `drive_heat_per_second` while it burns.
 
@@ -32,8 +32,10 @@ target — on the railgun's lead if a spinal weapon is engaged — and mouse ste
 until it is toggled off. HUD tag `TRACK`.
 
 ## Propellant
-`propellant_dv` is the battle's delta-v budget (Harrow 4000 m/s). Every m/s of acceleration
-(main drive and RCS) is subtracted. At zero the ship can only rotate.
+**Currently unlimited** (`Ship.UNLIMITED_PROPELLANT = true`, 2026-12-06, user request): nothing is
+used up and the HUD/loadout show "Unlimited". With the switch off, `propellant_dv` is the
+battle's delta-v budget (Harrow 4000 m/s); every m/s of acceleration (main drive and RCS) is
+subtracted, and at zero the ship can only rotate.
 Refills after each battle (decision #14).
 
 ## Heat
@@ -54,7 +56,7 @@ See the comments in `scripts/data/hull_def.gd`. Layout fields:
 ## Current hulls
 | Hull | Role | Integrity | APS / Reserve | Main drive / RCS | Turn | Hardpoints |
 |---|---|---|---|---|---|---|
-| Harrow (player) | corvette | 300 | 120 / 400 | 60 / 18 | 70°/s | spinal, dorsal turret, ventral turret, launcher cells |
-| Kite | interceptor | 90 | 40 / 60 | 90 / 30 | 120°/s | dorsal turret |
-| Mauler | gunship | 260 | 140 / 300 | 40 / 12 | 45°/s | spinal, dorsal turret, ventral turret |
-| Harrier | missile boat | 150 | 80 / 150 | 55 / 18 | 60°/s | 2 launchers, dorsal turret |
+| Harrow (player) | corvette | 300 | 120 / 400 | 540 / 18 | 70°/s | spinal, dorsal turret, ventral turret, launcher cells |
+| Kite | interceptor | 90 | 40 / 60 | 810 / 30 | 120°/s | dorsal turret |
+| Mauler | gunship | 260 | 140 / 300 | 360 / 12 | 45°/s | spinal, dorsal turret, ventral turret |
+| Harrier | missile boat | 150 | 80 / 150 | 495 / 18 | 60°/s | 2 launchers, dorsal turret |

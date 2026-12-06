@@ -5,6 +5,8 @@ extends RefCounted
 
 ## Fire-at-will only shoots when the targeting computer rates the hit odds at least this.
 const FAW_CONFIDENCE := 0.5
+## AI ships hold every trigger but skip shots below these odds (no autocannon spray at 15 km).
+const AI_MIN_CONFIDENCE := 0.1
 
 var ship: Ship
 var hp: Dictionary
@@ -102,6 +104,8 @@ func update_fire(dt: float) -> void:
 	var wants := pd_engaging
 	if not wants and fire_level > 0 and (free_fire or ripple_token):
 		wants = fire_level >= 2 or confidence >= FAW_CONFIDENCE or (charging and def.charge_time > 0.0)
+		if ship.ai_fire_all and confidence < AI_MIN_CONFIDENCE and not charging:
+			wants = false
 	if def.charge_time > 0.0:
 		_tick_charge(dt, wants)
 	elif wants and can_fire():
@@ -282,9 +286,9 @@ func _tick_salvo(dt: float) -> void:
 func _shoot_projectile() -> void:
 	var dir := FireControl.spread(aim_dir, def.spread_deg)
 	var p := ship.battle.spawn_projectile(def, ship, muzzle(), ship.velocity + dir * def.muzzle_speed, engaged_target)
+	p.pd_shot = engaged_target is Projectile
 	if def.kind == WeaponDef.Kind.FLAK:
 		p.fuse_time = lead_time if lead_time > 0.0 else def.lifetime
-		p.pd_shot = engaged_target is Projectile
 	cooldown = def.fire_interval
 	ship.heat += def.heat_per_shot
 	ripple_token = false

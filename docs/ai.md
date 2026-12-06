@@ -13,18 +13,20 @@ The AI writes exactly the same inputs as the player controller; it has no extra 
 4. **Lateral brake:** if sideways relative speed exceeds `max_lateral_speed`, push against it.
 5. **Facing:** `face_target` ships keep the nose on the spinal weapon's lead (or on the
    target); others point the nose along their thrust so they get full main-drive acceleration.
-6. **Weapons:** `Ship.ai_fire_all` — every trigger held, salvo (AI ignores fire groups).
+6. **Weapons:** `Ship.ai_fire_all` — every trigger held, salvo (AI ignores fire groups), but a
+   shot is skipped when the targeting computer's hit odds are below `AI_MIN_CONFIDENCE` (0.1),
+   so the AI doesn't spray autocannon fire at targets 15 km away.
 7. **Threats** (every `reaction_time` s, at most one dodge per 2 s):
    - an enemy railgun is charging at it and past 40% charge → **dodge**: full sideways RCS
      for 0.9 s (overrides other movement), with probability `dodge_chance`;
-   - a missile homing on it gets within 900 m → one dodge roll per missile.
+   - a missile homing on it gets within 4 km → one dodge roll per missile.
 
 ## Enemy archetypes
 | Enemy | Preferred range | Style |
 |---|---|---|
-| Kite | 700 m | fast, heavy jinking, autocannon turret, dodges 50% |
-| Mauler | 2 km | keeps its railgun on you, flak on PD, slow to turn |
-| Harrier | 4 km | missile salvos from two pods, flak on PD, faces its thrust |
+| Kite | 3.5 km | fast, heavy jinking, autocannon turret, dodges 50% |
+| Mauler | 10 km | keeps its railgun on you, flak on PD, slow to turn |
+| Harrier | 20 km | missile salvos from two pods, flak on PD, faces its thrust |
 
 ## Debug autopilot
 `--autopilot` flies the player with an `EnemyDef` built in code (`preferred_range` 1500,

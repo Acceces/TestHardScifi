@@ -16,7 +16,7 @@ the end banner (or aborts from pause).
 
 ## Setup
 - Player spawns at the origin facing -Z, team 0.
-- Each enemy spawns ~5–6.5 km down -Z with random ±900 m / ±400 m offsets, facing the player, team 1.
+- Each enemy spawns ~25–32.5 km down -Z with random ±4.5 km / ±2 km offsets, facing the player, team 1 (ranges stretched 5x on 2026-12-06).
 - The player's target starts as the nearest enemy.
 - Environment: procedural star sky, one directional "sun" with shadows, low ambient, glow.
 
@@ -37,7 +37,7 @@ No Godot physics bodies are used. Hits are swept segment-vs-oriented-box tests
 |---|---|
 | `victory` | No living enemies |
 | `defeat` | Player Integrity reaches 0 |
-| `retreat` | Player is more than `RETREAT_DISTANCE` (15 km) from every living enemy |
+| `retreat` | Player is more than `RETREAT_DISTANCE` (60 km) from every living enemy |
 | `aborted` | Player pauses (Esc) and presses Enter |
 
 The simulation keeps running behind the end banner (enemies drift, effects finish), but the
