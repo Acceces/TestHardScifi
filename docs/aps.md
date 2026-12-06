@@ -13,7 +13,8 @@ like a modern tank's APS. Every ship has one, enemies included.
 ## How interception works (`Battle._update_aps`, `Ship.aps_try_intercept`)
 Each frame, for every ship whose APS is **ready** (APS > 0 and the `aps_intercept_interval`
 cooldown has elapsed):
-1. Look at hostile projectiles inside `aps_range` that are closing and will pass within 2× the
+1. Look at hostile projectiles inside `aps_range` (Harrow 1.8 km since the 2026-12-06 speed
+   scaling, so even 15 km/s slugs spend a few frames inside it) that are closing and will pass within 2× the
    ship's radius (missiles homing on the ship always count). Lasers (`bypass_aps`) are ignored.
 2. Pick the one that will arrive soonest. Each projectile only ever gets **one roll per ship**.
 3. Roll its weapon's `aps_intercept_chance`:

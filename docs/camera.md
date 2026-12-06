@@ -15,7 +15,12 @@ Goal: the look of The Expanse's ship shots, as if a camera very far away is zoom
   ship surge or fall back in frame before the camera catches up (capped at 5% of distance).
 - **Handheld drift** (slow sine wobble) and **shake** (hits, railgun shots,
   nearby explosions), both scaled with distance.
-- The forward direction is smoothed (slerp) so target switches pan instead of cutting.
+- **Tracking:** while locked, the camera follows the line of sight tightly (`TRACK_RATE` 30/s)
+  and aims slightly ahead of it using the relative velocity (`rel + rel_v / rate`), which cancels
+  the smoothing lag. During high-speed flybys the target stays in frame (measured lag ~0.02°,
+  versus ~2° and seconds of lost lock with the old fixed 5/s smoothing; user report 2026-12-06).
+- **Target switches** still pan smoothly: for `SWITCH_TIME` (0.6 s) after the target changes the
+  rate eases from 5/s back up to 30/s.
 
 Telephoto compression makes the distant enemy look big relative to the player, and makes
 background stars sweep quickly when the camera pans.

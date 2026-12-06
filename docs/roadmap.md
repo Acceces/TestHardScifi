@@ -65,6 +65,10 @@
 - Propellant is unlimited for now (2026-12-06). Before that, long fights (~3 min) burned every
   ship's tank to zero and they drifted apart; with 9x drives it would drain in well under a
   minute. Needs a propellant/AI economy pass before the budget is switched back on.
+- After the projectile speed-up (2026-12-06) fights resolve in 30–60 s again. A 15 km/s railgun
+  slug arrives in under a second; with RCS still at 18 m/s² there is almost no way to sidestep
+  it after the charge warning. Consider scaling RCS up (or a faster dodge) so the railgun stays
+  dodgeable.
 - With autocannon PD on, two Harriers were survived in 2 of 4 autopilot runs after the second
   drive tripling (3 of 3 before) — likely noise, worth rechecking in play.
 - Destroyed ships are hidden but keep drifting; there are no wreck models.

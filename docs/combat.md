@@ -25,12 +25,16 @@ the end banner (or aborts from pause).
 2. `AIController.tick` for each AI ship (enemies, and the player in `--autopilot`)
 3. `Ship.tick` for each ship → rotation, translation, heat/APS regen, every `WeaponMount.tick`
 4. `Battle._update_aps` → each ready APS engages one incoming round (see `aps.md`)
-5. `Projectile.tick` for each projectile → guidance, swept hit test, flak fuses
+5. `Projectile.move` for every projectile (guidance, movement; remembers `prev_position`),
+   then `Projectile.collide` for every projectile (hits, PD kills, flak fuses, expiry)
 6. Dead projectiles are removed; end conditions checked
 7. Camera and dust update (also while paused)
 
 No Godot physics bodies are used. Hits are swept segment-vs-oriented-box tests
-(`Ship.segment_hit_t`), so 5 km/s slugs never tunnel through hulls.
+(`Ship.segment_hit_t`). Because rounds (up to 15 km/s) and ships (km/s) cover 50–250 m per
+frame, every test uses **relative motion over the frame**: against ships the round's start point
+is shifted by the ship's own displacement; against missiles (PD rounds, interceptors, flak fuses)
+the test uses both objects' start and end positions. That is why projectiles update in two passes.
 
 ## End conditions
 | Result | When |

@@ -22,6 +22,13 @@ var _lag_vel := Vector3.ZERO
 var _lag_offset := Vector3.ZERO
 var _shake := 0.0
 var _t := 0.0
+## Tracking: tight while locked, a smooth pan for SWITCH_TIME after the target changes.
+## (A fixed slow rate made flybys lose the target for seconds; user report 2026-12-06.)
+const TRACK_RATE := 30.0
+const SWITCH_RATE := 5.0
+const SWITCH_TIME := 0.6
+var _last_target: Ship
+var _switch_left := 0.0
 
 
 func _ready() -> void:
@@ -39,6 +46,7 @@ func add_shake(amount: float) -> void:
 
 
 func snap() -> void:
+	_last_target = ship.target
 	_fwd = _wanted_forward()
 	_lag_vel = ship.velocity
 	_lag_offset = Vector3.ZERO
@@ -58,7 +66,21 @@ func update_camera(dt: float) -> void:
 		return
 	_t += dt
 	var p := ship.global_position
-	_fwd = _fwd.slerp(_wanted_forward(), 1.0 - exp(-5.0 * dt)).normalized() if dt > 0.0 else _fwd
+	if ship.target != _last_target:
+		_last_target = ship.target
+		_switch_left = SWITCH_TIME
+	_switch_left = maxf(_switch_left - dt, 0.0)
+	var rate := lerpf(TRACK_RATE, SWITCH_RATE, _switch_left / SWITCH_TIME)
+	# Aim at where the line of sight will be ~1/rate s from now: exactly cancels the steady
+	# lag of exponential smoothing while the target sweeps across the sky (flybys).
+	var want := _wanted_forward()
+	if ship.target and ship.target.alive:
+		var rel := ship.target.global_position - ship.global_position
+		var rel_v := ship.target.velocity - ship.velocity
+		var ahead := rel + rel_v / rate
+		if ahead.length_squared() > 1.0 and ahead.dot(rel) > 0.0:
+			want = ahead.normalized()
+	_fwd = _fwd.slerp(want, 1.0 - exp(-rate * dt)).normalized() if dt > 0.0 else _fwd
 	var up := _up - _fwd * _up.dot(_fwd)
 	if up.length_squared() < 0.01:
 		up = ship.global_basis.y - _fwd * ship.global_basis.y.dot(_fwd)

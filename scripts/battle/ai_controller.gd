@@ -103,8 +103,8 @@ func _evaluate_threats(dir_to_target: Vector3) -> void:
 		if _dodged.has(id):
 			continue
 		var to_p := p.global_position - ship.global_position
-		# Missiles close at ~2-3 km/s at these ranges: react with a few seconds to spare.
-		if to_p.length() < 4000.0:
+		# Missiles close at up to ~10 km/s: react while there is still time to sidestep.
+		if to_p.length() < 9000.0:
 			_dodged[id] = true
 			if randf() < def.dodge_chance:
 				_dodge(to_p.normalized())

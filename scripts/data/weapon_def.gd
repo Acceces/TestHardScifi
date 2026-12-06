@@ -43,6 +43,9 @@ enum Kind { KINETIC, FLAK, LASER, MISSILE }
 @export var tracer_color := Color(1.0, 0.8, 0.4)
 @export var tracer_length := 20.0
 @export var tracer_width := 0.6
+## Longest a tracer may look on screen (pixels at 1080p): keeps fast rounds as short dashes
+## instead of screen-wide lines when they pass near the camera.
+@export var tracer_max_px := 40.0
 
 @export_group("APS interaction")
 ## Chance that a defending APS shoots this projectile down when it engages it.

@@ -89,9 +89,14 @@ func _process(delta: float) -> void:
 		for s in ships:
 			s.tick(dt)
 		_update_aps()
-		for p in projectiles.duplicate():
+		# Two passes so every hit test sees both objects' motion over the same frame.
+		var live := projectiles.duplicate()
+		for p in live:
 			if p.alive:
-				p.tick(dt)
+				p.move(dt)
+		for p in live:
+			if p.alive:
+				p.collide(dt)
 		for i in range(projectiles.size() - 1, -1, -1):
 			if not projectiles[i].alive:
 				projectiles.remove_at(i)
@@ -289,8 +294,13 @@ func _update_aps() -> void:
 		best.aps_rolled[sid] = true
 		var from := s.global_position + (best.global_position - s.global_position).normalized() * s.radius() * 0.5
 		var ok := s.aps_try_intercept(best)
-		# The hard-kill burst: a hair-thin pale line out to the threat.
-		spawn_beam(from, best.global_position, Color(1.0, 0.85, 0.8) if ok else Color(0.6, 0.6, 0.6), Fx.screen_width(0.1, best.global_position), 0.07, 1.6)
+		# The hard-kill burst: a short pale dash arriving at the threat (capped at ~60 px on
+		# screen, so a 1.8 km intercept doesn't draw a screen-wide line).
+		var tip := best.global_position
+		var back := (from - tip)
+		var dash := minf(back.length(), Fx.pixel_world(tip) * 60.0)
+		var tail := tip + back.normalized() * dash if back.length() > 0.01 else from
+		spawn_beam(tail, tip, Color(1.0, 0.85, 0.8) if ok else Color(0.6, 0.6, 0.6), Fx.screen_width(0.1, tip), 0.07, 1.6)
 		if ok:
 			best.destroy_intercepted()
 
@@ -341,6 +351,7 @@ func spawn_projectile(def: WeaponDef, source: Ship, pos: Vector3, vel: Vector3, 
 	p.setup(self, def, source, vel, target)
 	_proj_root.add_child(p)
 	p.global_position = pos
+	p.prev_position = pos
 	p.orient_now()
 	projectiles.append(p)
 	return p

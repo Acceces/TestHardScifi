@@ -48,6 +48,10 @@ studied at 1:02, 1:04–1:25 in 1–2 s steps, plus 0:12, 0:30, 0:45, 0:56.
 | Dim dust | Dust motes are small soft dots at low alpha, so they never read as squares |
 
 ## Rules for new effects
+- **Cap lengths in screen pixels, not just widths.** Fast rounds (15 km/s) have long world-space
+  tracers; near the camera those became screen-wide lines (user report 2026-12-06). Tracers are
+  capped by `WeaponDef.tracer_max_px` (autocannon 36, flak 24, railgun 160 px at 1080p) and the
+  APS intercept is a ~60 px dash ending at the threat, not a line from the ship.
 - Prefer **thin lines and tiny points** over glowing volumes. Size them with `Fx.screen_width` /
   `Fx.pixel_world` so they stay ~1–3 px on screen at any distance.
 - Hits make **fragments, not fireballs**: a 0.05–0.1 s pinpoint flash plus `Battle.spawn_debris`.

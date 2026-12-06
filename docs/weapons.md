@@ -49,14 +49,15 @@ dorsal autocannon off PD, and survived the full 3 minutes (one outright win) wit
 ## Current roster
 | Weapon | Slot | Dmg | Rate | Mag / reserve | Speed | Range | APS chance / cost | Heat | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| Railgun | spinal | 55 | 1 / 3.5 s + 1.5 s charge | 10 / 20 | 5000 m/s | 35 km | 5% / 25 | 25/shot | near-unstoppable, telegraphed |
-| Autocannon | turret | 4 | 9/s | 80 / ∞ | 1400 m/s | 15 km | 35% / 2 | 0.7/shot | saturates APS; PD-capable (off by default, 8 km) |
-| Flak Cannon | turret | 14 area | 2.2/s | 24 / ∞ | 900 m/s | 12.5 km | 30% / 5 | 2.5/shot | fuse 25 m, blast 35 m, PD reach 6 km, default on |
+| Railgun | spinal | 55 | 1 / 3.5 s + 1.5 s charge | 10 / 20 | 15000 m/s | 35 km | 5% / 25 | 25/shot | near-unstoppable, telegraphed |
+| Autocannon | turret | 4 | 9/s | 80 / ∞ | 4200 m/s | 15 km | 35% / 2 | 0.7/shot | saturates APS; PD-capable (off by default, 8 km) |
+| Flak Cannon | turret | 14 area | 2.2/s | 24 / ∞ | 2700 m/s | 12.5 km | 30% / 5 | 2.5/shot | fuse 40 m, blast 55 m, PD reach 6 km, default on |
 | Pulse Laser | turret | 22/s | continuous | — | light | 25 km (full to 7.5) | bypasses APS | 20/s | runs hot fast |
-| Guided Missiles | launcher | 35 | salvo 2 / 4 s | 4 / 8 | 40 + 220 m/s² | 45 km | 60% / 15 | 3/missile | 14 s burn, 45 s life |
-| Interceptor Missiles | launcher | 6 | 1 / 0.5 s | 6 / 18 | 60 + 450 m/s² | 12.5 km | 50% / 5 | 1/missile | 6 s burn, PD reach 7.5 km, default on |
+| Guided Missiles | launcher | 35 | salvo 2 / 4 s | 4 / 8 | 120 + 2000 m/s² | 45 km | 60% / 15 | 3/missile | 5 s burn (~10 km/s), 16 s life |
+| Interceptor Missiles | launcher | 6 | 1 / 0.5 s | 6 / 18 | 180 + 4000 m/s² | 12.5 km | 50% / 5 | 1/missile | 3 s burn, PD reach 7.5 km, default on |
 
-Ranges were stretched 5x on 2026-12-06 to slow the pace down (muzzle speeds unchanged, so long
-shots take seconds to arrive and can be dodged). Unguided weapons are only accurate far inside
+Ranges were stretched 5x on 2026-12-06; then, to keep up with the 9x main drives, gun muzzle
+speeds went up 3x and missile acceleration/agility 9x (with shorter burns). A railgun slug now
+crosses 10 km in ~0.7 s. Unguided weapons are only accurate far inside
 their maximum range: fire at will and the AI both wait for reasonable hit odds.
 Balance status: first pass only (see `roadmap.md`).
