@@ -17,6 +17,8 @@ var angular_velocity := Vector3.ZERO
 ## Fraction of main-drive thrust while `main_drive` is on (1 = full). Set by controllers for
 ## precise burns; reset to 1 every frame by whoever sets it.
 var throttle_cap := 1.0
+## Desired RCS translation in world space, length <= 1 (W/A/S/D/Q/E). AI ships leave it zero.
+var thrust_input := Vector3.ZERO
 var integrity := 0.0
 var aps := 0.0
 var aps_reserve := 0.0
@@ -181,14 +183,15 @@ func _update_rotation(dt: float) -> void:
 
 
 func _update_translation(dt: float) -> void:
-	# The main drive is the only thruster (RCS removed 2026-12-06): it pushes along the nose
-	# while `main_drive` is on (Shift / AI). To move somewhere, turn and burn.
+	# Main drive along the nose (Shift / AI) plus RCS translation in any direction
+	# (thrust_input, re-enabled 2026-12-06); their accelerations add.
 	var accel := Vector3.ZERO
 	drive_throttle = 0.0
 	if propellant > 0.0:
+		accel = thrust_input.limit_length(1.0) * hull.rcs_accel
 		if main_drive:
 			# throttle_cap < 1 only for fine burns (velocity matching's last frames).
-			accel = forward() * hull.main_accel * throttle_cap
+			accel += forward() * hull.main_accel * throttle_cap
 			drive_throttle = throttle_cap
 			heat += hull.drive_heat_per_second * dt
 		if not UNLIMITED_PROPELLANT:
@@ -409,6 +412,10 @@ func _update_rcs(dt: float) -> void:
 	var acc_max := deg_to_rad(hull.turn_accel)
 	var strength := clampf(a / maxf(acc_max, 0.001), 0.0, 1.0)
 	var adir := _ang_accel_local / a if a > 0.0001 else Vector3.ZERO
+	# Translation (RCS keys): nozzles whose exhaust points away from the thrust fire too.
+	var tl := global_basis.inverse() * thrust_input if alive else Vector3.ZERO
+	var tstr := clampf(tl.length(), 0.0, 1.0)
+	var tdir := tl / tl.length() if tl.length() > 0.001 else Vector3.ZERO
 	for j: Array in _rcs_jets:
 		var mi: MeshInstance3D = j[0]
 		var want := 0.0
@@ -416,6 +423,10 @@ func _update_rcs(dt: float) -> void:
 			var align: float = (j[3] as Vector3).dot(adir)
 			if align > 0.35:
 				want = strength * align
+		if tstr > 0.05:
+			var push: float = -(j[2] as Vector3).dot(tdir)
+			if push > 0.6:
+				want = maxf(want, tstr * push)
 		# Fast attack, quick fade: puffs rather than steady flames.
 		var k: float = move_toward(float(j[4]), want, dt * (25.0 if want > float(j[4]) else 8.0))
 		j[4] = k

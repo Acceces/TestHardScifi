@@ -116,6 +116,9 @@ when `torque · angular_accel > 0.35` (torque = `port × −exhaust`). Strength 
 angular acceleration / `turn_accel`, so puffs appear as turns **start and stop** and vanish while
 the ship coasts at its max turn rate, like the real thing. Jets snap on fast and fade over ~0.12 s.
 
+Translation thrust (W/A/S/D/E/Q) fires them too: every nozzle whose exhaust points against the
+commanded thrust (`-exhaust · thrust > 0.6`) puffs, at the input's strength.
+
 Look: a cone (`rcs_jet_length`, Harrow 6.5 m) with `shaders/rcs_jet.gdshader`: an
 **alpha-blended** white wisp, densest at the nozzle, fading along the jet and toward its edges,
 and dimmed when seen end-on, plus a short denser core. Additive jets were tried first and bloomed

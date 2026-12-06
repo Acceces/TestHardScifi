@@ -29,14 +29,24 @@ const SWITCH_RATE := 5.0
 const SWITCH_TIME := 0.6
 var _last_target: Ship
 var _switch_left := 0.0
-## Free look (hold C): the mouse orbits the camera around the ship instead of steering, and
-## the view widens so you can see around you. Releasing swings back to the target.
+## Camera modes (C toggles, 2026-12-06; replaced hold-C free look). LOCK: the telephoto
+## chase camera on the locked target (above). FREE: the mouse moves the camera freely, the
+## ship steers toward where it points (mouse-aim, PlayerController), wide adjustable view.
 const LOCK_FOV := 6.5
-const FREE_FOV := 30.0
+const FREE_FOV_DEFAULT := 40.0
+const FREE_FOV_MIN := 15.0
+const FREE_FOV_MAX := 60.0
+## FREE mode framing: closer, with the ship below the screen centre (the aim point).
+const FREE_DISTANCE := 190.0
+const FREE_OFFSET_UP := 0.2
+const MODE_RATE := 5.0
 const FOV_RATE := 6.0
-const FREE_SENS := 0.0035
-var free_look := false
+const FREE_SENS := 0.0030
+var free_mode := false
+var free_fov := FREE_FOV_DEFAULT
 var _free_fwd := Vector3.FORWARD
+## 0 = LOCK framing, 1 = FREE framing (blended so switching is smooth).
+var _mode_k := 0.0
 
 
 func _ready() -> void:
@@ -49,10 +59,10 @@ func zoom(factor: float) -> void:
 	distance = clampf(distance * factor, min_distance, max_distance)
 
 
-func set_free_look(on: bool) -> void:
-	if on == free_look:
+func set_free_mode(on: bool) -> void:
+	if on == free_mode:
 		return
-	free_look = on
+	free_mode = on
 	if on:
 		_free_fwd = _fwd
 	else:
@@ -60,8 +70,23 @@ func set_free_look(on: bool) -> void:
 		_switch_left = SWITCH_TIME
 
 
-## Mouse motion while free-looking: yaw around the camera's up, pitch around its right.
-func free_look_rotate(rel: Vector2) -> void:
+## FREE mode wheel: zoom the field of view.
+func zoom_fov(factor: float) -> void:
+	free_fov = clampf(free_fov * factor, FREE_FOV_MIN, FREE_FOV_MAX)
+
+
+## World direction through the screen centre in FREE mode: where mouse-aim steers the ship.
+func aim_direction() -> Vector3:
+	return _free_fwd
+
+
+## Point FREE mode back along `dir` (Alt released: back to the aim the ship was following).
+func set_aim_direction(dir: Vector3) -> void:
+	_free_fwd = dir.normalized()
+
+
+## Mouse motion in FREE mode: yaw around the camera's up, pitch around its right.
+func free_rotate(rel: Vector2) -> void:
 	var right := _free_fwd.cross(_up).normalized()
 	var f := Basis(_up, -rel.x * FREE_SENS) * Basis(right, -rel.y * FREE_SENS) * _free_fwd
 	# Keep away from straight up/down so the up vector stays well defined.
@@ -108,9 +133,9 @@ func update_camera(dt: float) -> void:
 	# Aim at where the line of sight will be ~1/rate s from now: exactly cancels the steady
 	# lag of exponential smoothing while the target sweeps across the sky (flybys).
 	var want := _wanted_forward()
-	if free_look:
+	if free_mode:
 		want = _free_fwd
-		rate = TRACK_RATE
+		rate = TRACK_RATE if _switch_left <= 0.0 else rate
 	elif _has_view_target():
 		var rel := ship.target.global_position - ship.global_position
 		var rel_v := ship.target.velocity - ship.velocity
@@ -119,7 +144,8 @@ func update_camera(dt: float) -> void:
 			want = ahead.normalized()
 	_fwd = _fwd.slerp(want, 1.0 - exp(-rate * dt)).normalized() if dt > 0.0 else _fwd
 	if dt > 0.0:
-		fov = lerpf(fov, FREE_FOV if free_look else LOCK_FOV, 1.0 - exp(-FOV_RATE * dt))
+		fov = lerpf(fov, free_fov if free_mode else LOCK_FOV, 1.0 - exp(-FOV_RATE * dt))
+		_mode_k = move_toward(_mode_k, 1.0 if free_mode else 0.0, dt * MODE_RATE * 0.5)
 	var up := _up - _fwd * _up.dot(_fwd)
 	if up.length_squared() < 0.01:
 		up = ship.global_basis.y - _fwd * ship.global_basis.y.dot(_fwd)
@@ -134,12 +160,14 @@ func update_camera(dt: float) -> void:
 		_lag_offset *= exp(-1.2 * dt)
 		_lag_offset = _lag_offset.limit_length(distance * 0.05)
 
-	var pos := p - _fwd * distance + _up * distance * offset_up + right * distance * offset_right + _lag_offset
-	var look := p + _fwd * distance * look_ahead + _lag_offset * 0.5
+	var k := UiStyle.ease_out(_mode_k)
+	var dist := lerpf(distance, FREE_DISTANCE, k)
+	var pos := p - _fwd * dist + _up * dist * lerpf(offset_up, FREE_OFFSET_UP, k) + right * dist * offset_right * (1.0 - k) + _lag_offset
+	var look := p + _fwd * dist * look_ahead + _lag_offset * 0.5
 
 	# Slow handheld drift + decaying shake, both scaled with distance so they read the same at any zoom.
 	_shake = maxf(_shake - dt * 1.5, 0.0)
-	var drift := Vector3(sin(_t * 0.37) + sin(_t * 0.91) * 0.5, cos(_t * 0.29) + sin(_t * 0.77) * 0.4, 0.0) * distance * 0.0012
-	var shake := FireControl.random_unit() * _shake * _shake * distance * 0.006 if _shake > 0.0 else Vector3.ZERO
+	var drift := Vector3(sin(_t * 0.37) + sin(_t * 0.91) * 0.5, cos(_t * 0.29) + sin(_t * 0.77) * 0.4, 0.0) * dist * 0.0012
+	var shake := FireControl.random_unit() * _shake * _shake * dist * 0.006 if _shake > 0.0 else Vector3.ZERO
 	global_position = pos
 	look_at(look + right * drift.x + _up * drift.y + shake, _up)

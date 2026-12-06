@@ -26,6 +26,9 @@ extends Resource
 @export_group("Propulsion")
 ## Main drive acceleration (m/s^2), only along the ship's nose, while the drive is lit.
 @export var main_accel := 60.0
+## RCS translation thrust in any direction (m/s^2): W/A/S/D/Q/E. Re-enabled 2026-12-06 at
+## about 10% of the main drive (the old 18 m/s² values predate the 9x drive boost).
+@export var rcs_accel := 6.0
 @export var max_turn_rate := 70.0
 @export var turn_accel := 140.0
 ## Total delta-v budget for one battle (m/s).

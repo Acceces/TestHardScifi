@@ -7,9 +7,14 @@ Weapon-group keys are set per group in the group editor and start **unbound**
 
 | Input | Action | Notes |
 |---|---|---|
-| Shift (hold) | Main drive | the only thruster: full thrust wherever the nose points (RCS removed 2026-12-06) |
+| Shift (hold) | Main drive | full thrust wherever the nose points |
+| W / S | RCS forward / back | camera relative: in LOCK mode toward / away from the target |
+| A / D | RCS left / right | camera right |
+| E / Q | RCS up / down | camera up (E up, Q down) |
 | Mouse | Steer the nose | yaw/pitch around camera axes |
-| C (hold) | Free look | mouse orbits the camera instead of steering (the ship keeps its heading); view widens to 30°; release to swing back to the target |
+| C | Camera mode: LOCK / FREE | LOCK (default): camera on the target, mouse steers the nose. FREE: mouse moves the camera, the ship turns toward where it points (mouse-aim); see camera.md |
+| Alt (FREE mode) | Look around without steering | the ship holds its heading; on release the view returns to the aim the ship was following |
+| Wheel (FREE mode) | Field of view 15–60° | instead of camera distance |
 | Middle mouse | Nose tracking on/off | keeps the nose on the target / railgun lead; mouse steering ignored while on |
 | T | Next target | resets the aim point (was Space until 2026-12-06) |
 | Space | Match velocity on / off | station-keeping with the locked target, see below; Shift also cancels |

@@ -29,7 +29,7 @@ Answers from the design discussion of 2026-12-05. Add new rows when decisions ar
 |---|---|---|
 | 1 | Project | Godot 4.7, GDScript, repo `Acceces/TestHardScifi` |
 | 3 | Dimension | 3D battles, 2D map |
-| 4 | Controls | Camera always locked on the target. Final 2026-12-05: Shift = main drive along the nose, Space = next target (moved to T on 2026-12-06; Space = match velocity), middle mouse = nose-tracking toggle. Removed: quick boost, flight assist, roll, Tab Update 2026-12-06: RCS removed; the main drive and mouse rotation are the only flight controls. |
+| 4 | Controls | Camera always locked on the target. Final 2026-12-05: Shift = main drive along the nose, Space = next target (moved to T on 2026-12-06; Space = match velocity), middle mouse = nose-tracking toggle. Removed: quick boost, flight assist, roll, Tab Update 2026-12-06: RCS removed, then re-enabled the same day on W/A/S/D/E/Q (E up, Q down) at ~10% of the main drive. |
 | A | 3D movement | Full 3D movement, directions relative to the line to the target |
 | B | Orientation | Mouse steers the nose freely; middle mouse toggles nose tracking (railgun lead). Facing matters for spinal arcs and turret arcs |
 | C | Multi-target | T cycles the single locked target (Space until 2026-12-06); all weapons engage it |

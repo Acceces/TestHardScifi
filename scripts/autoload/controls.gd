@@ -9,10 +9,16 @@ const GROUP_COUNT := 6
 
 const KEYS := {
 	"main_drive": [KEY_SHIFT],
+	"thrust_forward": [KEY_W],
+	"thrust_back": [KEY_S],
+	"thrust_left": [KEY_A],
+	"thrust_right": [KEY_D],
+	"thrust_up": [KEY_E],
+	"thrust_down": [KEY_Q],
 	"cycle_target": [KEY_T],
 	"match_velocity": [KEY_SPACE],
 	"marker_mode": [KEY_ALT],
-	"free_look": [KEY_C],
+	"camera_mode": [KEY_C],
 	"aim_preset_1": [KEY_1],
 	"aim_preset_2": [KEY_2],
 	"aim_preset_3": [KEY_3],
@@ -39,8 +45,9 @@ const SHORT_KEYS := {
 }
 
 const LABELS := {
-	"main_drive": "Main drive", "nose_track": "Nose tracking", "cycle_target": "Next target", "match_velocity": "Match velocity",
-	"marker_mode": "Aim point drag", "free_look": "Free look", "pd_toggle": "Point defense", "pause": "Pause", "confirm": "Confirm",
+	"main_drive": "Main drive", "thrust_forward": "RCS forward", "thrust_back": "RCS back",
+	"thrust_left": "RCS left", "thrust_right": "RCS right", "thrust_up": "RCS up", "thrust_down": "RCS down", "nose_track": "Nose tracking", "cycle_target": "Next target", "match_velocity": "Match velocity",
+	"marker_mode": "Aim point drag", "camera_mode": "Camera mode", "pd_toggle": "Point defense", "pause": "Pause", "confirm": "Confirm",
 	"help": "Controls", "zoom_in": "Zoom in", "zoom_out": "Zoom out",
 }
 

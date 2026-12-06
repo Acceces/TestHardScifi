@@ -36,15 +36,26 @@ background stars sweep quickly when the camera pans.
 - **Dust** (`scripts/battle/dust_field.gd`): 700 world-fixed billboard motes in a 320 m box
   that wraps around the player. They don't move, so your own motion streams them past.
 
-## Free look (hold C, added 2026-12-06)
-`BattleCamera.set_free_look` / `free_look_rotate`, driven by `PlayerController`.
-- While **C** is held, mouse motion orbits the camera around the player ship (yaw around the
-  camera's up, pitch around its right, `FREE_SENS` 0.0035 rad/px; kept off the poles) instead of
-  steering. The ship keeps its last desired heading (or keeps tracking, if nose tracking is on).
-- The field of view eases from the 6.5° telephoto (`LOCK_FOV`) to **30°** (`FREE_FOV`,
-  `FOV_RATE` 6/s) so you can actually see around you, and back on release.
-- Releasing swings back to the target with the normal 0.6 s target-switch pan.
-- HUD: a `LOOK` tag lights next to DRIVE / TRACK. Battle end turns free look off.
+## Camera modes: LOCK and FREE (C toggles, 2026-12-06)
+Replaced the earlier hold-C free look. `BattleCamera.free_mode`, switched by `PlayerController`.
+Each battle starts in LOCK; the mode is kept when the battle ends.
+
+**LOCK** (default) is everything above: telephoto 6.5° chase camera on the locked target, mouse
+steers the nose (with Alt moving the aim point, middle mouse nose tracking), wheel = distance.
+
+**FREE**:
+- Mouse motion moves the camera freely around the ship (`free_rotate`, 0.003 rad/px, kept off the
+  poles).
+- **Mouse-aim:** every frame the ship's desired heading is the camera's aim direction
+  (`aim_direction`), so the nose swings after the camera at the hull's turn rate (tested: a 73°
+  aim change is caught in ~1.5 s). Not while nose tracking or the velocity-match autopilot is
+  steering, and not while **Alt** is held: Alt = look around without steering; releasing it
+  returns the view to the aim the ship was following.
+- Framing: closer (190 m) with the ship below the screen centre; 40° view that the **wheel**
+  zooms between 15° and 60° (`free_fov`). Distance, offsets and FOV blend smoothly on switching
+  (`_mode_k`), and switching back to LOCK pans to the target over the usual 0.6 s.
+- Weapons are unchanged: fire control keeps engaging the locked target.
+- HUD: `FREE` tag; flight aids instead of LOCK's steering markers (`hud.md`).
 
 ## Lens flares (`scripts/battle/lens_flares.gd`, added 2026-12-05)
 Screen-space flares for the telephoto look, drawn additively in a CanvasLayer above the 3D view

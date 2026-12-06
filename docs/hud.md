@@ -50,7 +50,18 @@ an edge arrow with the label when off screen (`combat.md` "Asteroid"). Edge-arro
 too) are now kept inside the screen instead of clipping at the side edges.
 
 ## Ring when the target is off screen (2026-12-06)
-When the locked target is off screen (free look, fast flybys) the overlay ring no longer falls
+When the locked target is off screen (FREE camera mode, fast flybys) the overlay ring no longer falls
 back to the screen centre (where it covered your own ship): it rides the edge of its allowed
-area in the target's direction, like an edge arrow. The ring's tag row has a third tag, `LOOK`,
-lit while free look is held.
+area in the target's direction, like an edge arrow. The ring's tag row reads DRIVE, TRACK, FREE (camera mode) and MATCH (velocity matching).
+
+## FREE camera mode flight aids (2026-12-06)
+`BattleHUD._draw_flight_aids`, drawn only in FREE mode (LOCK mode's nose circle, steering cross and
+relative-velocity marker are hidden then). All are projected 100 km out so they sit at infinity:
+| Marker | Meaning |
+|---|---|
+| Circle with a centre dot (white) | aim: where mouse-aim is steering the ship |
+| Cross with a centre dot (blue-grey) | nose: where the ship points now (catches up to the aim) |
+| Circle with three ticks / circle with an X (green) | own velocity prograde / retrograde, with speed |
+| Same pair in orange, `REL n m/s` | velocity relative to the locked target (burn on the X to match) |
+Velocity markers hide below 1 m/s. Enemy brackets, edge arrows, the asteroid marker and the
+target ring work as in LOCK mode. The railgun lead diamond shows in both modes.

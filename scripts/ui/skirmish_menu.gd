@@ -154,6 +154,7 @@ func _build_ship_panel() -> ConsolePanel:
 	else:
 		_field(grid, "Propellant", "%s m/s" % UiStyle.fmt_int(h.propellant_dv), Tooltips.compose("Delta-v budget for one battle.", [], ["The main drive spends it"]))
 	_field(grid, "Main drive", "%s m/s²" % UiStyle.fmt_int(h.main_accel), Tooltips.compose("Thrust along the nose only, while lit.", [], ["Heat %s per second of burn" % UiStyle.fmt_int(h.drive_heat_per_second)]))
+	_field(grid, "RCS", "%s m/s²" % UiStyle.fmt_int(h.rcs_accel), Tooltips.compose("Translation thrusters in any direction.", [], ["W A S D, E up, Q down", "Adds to the main drive"]))
 	_field(grid, "Turn accel", "%s°/s²" % UiStyle.fmt_int(h.turn_accel), Tooltips.compose("How fast the hull starts and stops a turn.", [], ["To change course, turn the nose and burn"]))
 	_field(grid, "Turn rate", "%s°/s" % UiStyle.fmt_int(h.max_turn_rate), Tooltips.compose("Fastest rotation of the hull.", [], ["Angular acceleration %s°/s²" % UiStyle.fmt_int(h.turn_accel)]))
 	_field(grid, "Radiators", "%s/s" % UiStyle.fmt_int(h.heat_dissipation), Tooltips.compose("Heat shed every second.", [], ["Weapons and the main drive add heat"]))

@@ -341,8 +341,8 @@ func _check_end() -> void:
 
 
 func _end(r: String) -> void:
-	if camera:
-		camera.set_free_look(false)
+	if player:
+		player.thrust_input = Vector3.ZERO
 	result = r
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	for s in ships:

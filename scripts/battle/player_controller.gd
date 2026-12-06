@@ -2,12 +2,14 @@ class_name PlayerController
 extends Node
 ## Turns keyboard/mouse input into Ship control inputs. See docs/controls.md.
 ##
-## There are no translation thrusters: Shift lights the main drive, which pushes along the
-## nose, so moving means turning the ship and burning. The mouse steers the ship's desired orientation; with Alt held
+## Shift lights the main drive, which pushes along the nose. W/A/S/D/E/Q fire the RCS
+## thrusters (re-enabled 2026-12-06): forward/back/left/right/up/down relative to the camera
+## (in LOCK mode, forward is toward the target), much weaker than the drive. The mouse steers the ship's desired orientation; with Alt held
 ## it moves the aim marker in the targeting window instead. Middle mouse toggles nose
 ## tracking: the attitude computer keeps the nose on the target (railgun lead), and mouse
-## steering is ignored until it is toggled off. Holding C (free look) gives the mouse to the
-## camera instead: the ship keeps its heading while you look around. Space toggles velocity
+## steering is ignored until it is toggled off. C toggles the camera mode (docs/camera.md):
+## LOCK (all of the above) or FREE, where the mouse moves the camera, the ship steers toward
+## where it points (mouse-aim), Alt looks around without steering and the wheel zooms the view. Space toggles velocity
 ## matching (station-keeping): an autopilot turns the nose against the velocity difference to
 ## the locked target and burns it off, then lets go of the controls while the difference stays
 ## small, correcting again if it grows (targets jink). Space again or Shift cancels.
@@ -37,6 +39,8 @@ var matching := false
 ## Within the deadband: matching is on but not steering or burning.
 var match_holding := false
 var _hold_left := 0.0
+## FREE mode: aim saved when Alt (look only) was pressed, restored on release.
+var _saved_aim := Vector3.ZERO
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -47,14 +51,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var rel: Vector2 = event.relative
-		if battle.camera.free_look:
-			battle.camera.free_look_rotate(rel)
+		if battle.camera.free_mode:
+			battle.camera.free_rotate(rel)
 		elif Input.is_action_pressed("marker_mode"):
 			battle.hud.targeting.move_marker(rel)
 		elif not ship.tracking and not (matching and not match_holding):
 			_rotate_desired(rel)
 		return
-	if event.is_action_pressed("cycle_target"):
+	if event.is_action_pressed("camera_mode"):
+		battle.camera.set_free_mode(not battle.camera.free_mode)
+		_saved_aim = Vector3.ZERO
+	elif battle.camera.free_mode and event.is_action_pressed("marker_mode"):
+		# Look only: remember the aim the ship is following.
+		_saved_aim = battle.camera.aim_direction()
+	elif battle.camera.free_mode and event.is_action_released("marker_mode") and _saved_aim != Vector3.ZERO:
+		battle.camera.set_aim_direction(_saved_aim)
+		_saved_aim = Vector3.ZERO
+	elif event.is_action_pressed("cycle_target"):
 		_cycle_target()
 	elif event.is_action_pressed("match_velocity"):
 		matching = not matching and ship.target != null and ship.target.alive
@@ -67,9 +80,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("pd_toggle"):
 		_toggle_pd()
 	elif event.is_action_pressed("zoom_in"):
-		battle.camera.zoom(0.88)
+		if battle.camera.free_mode:
+			battle.camera.zoom_fov(0.88)
+		else:
+			battle.camera.zoom(0.88)
 	elif event.is_action_pressed("zoom_out"):
-		battle.camera.zoom(1.0 / 0.88)
+		if battle.camera.free_mode:
+			battle.camera.zoom_fov(1.0 / 0.88)
+		else:
+			battle.camera.zoom(1.0 / 0.88)
 	else:
 		for i in mini(Controls.GROUP_COUNT, ship.groups.size()):
 			var g := ship.groups[i]
@@ -95,9 +114,18 @@ func tick(dt: float) -> void:
 		t = null
 	ship.main_drive = Input.is_action_pressed("main_drive")
 	ship.throttle_cap = 1.0
+	var cb := battle.camera.global_basis
+	var rcs := -cb.z * Input.get_axis("thrust_back", "thrust_forward") \
+		+ cb.x * Input.get_axis("thrust_left", "thrust_right") \
+		+ cb.y * Input.get_axis("thrust_down", "thrust_up")
+	ship.thrust_input = rcs.limit_length(1.0)
 	if matching:
 		_match_velocity(t, dt)
-	battle.camera.set_free_look(Input.is_action_pressed("free_look"))
+	# FREE mode mouse-aim: the nose follows the camera's aim (not while looking with Alt, and
+	# not while nose tracking or the velocity-match autopilot is steering).
+	var autopilot := ship.tracking or (matching and not match_holding)
+	if battle.camera.free_mode and not autopilot and not Input.is_action_pressed("marker_mode"):
+		ship.desired_basis = FireControl.look_basis(battle.camera.aim_direction(), battle.camera.global_basis.y)
 
 	if ship.tracking and t and not (matching and not match_holding):
 		var aim := (t.global_position - ship.global_position).normalized()

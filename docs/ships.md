@@ -6,12 +6,16 @@ Every ship — player or AI — is the same class. A controller writes these inp
 `main_drive`, `desired_basis`, `target`,
 `aim_local`, and the fire group triggers (`groups`, or `ai_fire_all` for AI).
 
-## Translation: main drive only (revised 2026-12-06)
+## Translation: main drive and RCS (revised 2026-12-06)
 - **Main drive** — **Shift**. Lights the drive at `main_accel` (Harrow 540 m/s², ≈55 g; 9x the
   original after two tripling passes on 2026-12-06) and pushes the ship **wherever the nose
   points**. Adds `drive_heat_per_second` while it burns.
-- **No RCS translation.** Sideways translation thrusters (W/S/A/D/Q/E, `rcs_accel`) were removed on
-  2026-12-06 at the user's request: the ship is moved by the main drive and mouse rotation only.
+- **RCS** — **W/A/S/D/E/Q**: translation thrusters in any direction at `rcs_accel`, relative to the
+  camera (forward/back, left/right, E up / Q down). Removed earlier on 2026-12-06, re-enabled the
+  same day at about **10% of the main drive** (Harrow 54, Kite 81, Mauler 36, Harrier 50 m/s²):
+  enough to sidestep and fine-tune, far too weak to replace turning and burning. Combined
+  directions are capped at full strength. The two accelerations add. The thruster blocks puff
+  gas in the thrust direction (`visual_style.md`). **AI ships don't use RCS** (yet).
 
 So **where you point the ship decides where acceleration goes**: to change velocity you must
 swing the nose (and the drive) that way, which takes the spinal railgun off target. Dodging a
@@ -57,12 +61,12 @@ See the comments in `scripts/data/hull_def.gd`. Layout fields:
 - `model_parts`, `drive_nozzles`, `drive_scale` — placeholder visuals (`ShipModelBuilder`).
 
 ## Current hulls
-| Hull | Role | Integrity | APS / Reserve | Main drive | Turn | Hardpoints |
+| Hull | Role | Integrity | APS / Reserve | Main drive / RCS | Turn | Hardpoints |
 |---|---|---|---|---|---|---|
-| Harrow (player) | corvette | 300 | 120 / 400 | 540 m/s² | 70°/s | spinal L, dorsal turret M, ventral turret M, cells M |
-| Kite | interceptor | 90 | 40 / 60 | 810 m/s² | 120°/s | dorsal turret S |
-| Mauler | gunship | 260 | 140 / 300 | 360 m/s² | 45°/s | spinal XL, dorsal turret M, ventral turret M |
-| Harrier | missile boat | 150 | 80 / 150 | 495 m/s² | 60°/s | 2 launchers M, dorsal turret M |
+| Harrow (player) | corvette | 300 | 120 / 400 | 540 / 54 m/s² | 70°/s | spinal L, dorsal turret M, ventral turret M, cells M |
+| Kite | interceptor | 90 | 40 / 60 | 810 / 81 m/s² | 120°/s | dorsal turret S |
+| Mauler | gunship | 260 | 140 / 300 | 360 / 36 m/s² | 45°/s | spinal XL, dorsal turret M, ventral turret M |
+| Harrier | missile boat | 150 | 80 / 150 | 495 / 50 m/s² | 60°/s | 2 launchers M, dorsal turret M |
 
 ## Harrow model (2026-12-06)
 Rebuilt from a user reference image (a real show's ship, so only its general style was used: no

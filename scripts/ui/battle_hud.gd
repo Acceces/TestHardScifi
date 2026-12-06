@@ -15,7 +15,9 @@ const RIGHT_W := 300.0
 const LINE_H := 17.0
 const CENTER_W := 760.0
 const HELP_ROWS := [
-	["Shift", "Main drive: the only thruster, pushes along the nose"],
+	["Shift", "Main drive: pushes along the nose"],
+	["W A S D", "RCS forward / left / back / right (camera relative)"],
+	["E / Q", "RCS up / down"],
 	["Mouse", "Steer the nose"],
 	["MMB", "Nose tracking on / off"],
 	["Group keys", "Fire a group / toggle its fire at will (set in the group editor)"],
@@ -24,8 +26,9 @@ const HELP_ROWS := [
 	["Space", "Match velocity with the target (again or Shift: cancel)"],
 	["T", "Next target"],
 	["B", "Point-defense mode"],
-	["C (hold)", "Free look: mouse moves the camera, wide view"],
-	["Wheel", "Camera zoom"],
+	["C", "Camera mode: LOCK on target / FREE (mouse-aim)"],
+	["Alt (FREE)", "Look around without steering"],
+	["Wheel", "Camera zoom (FREE: field of view)"],
 	["Esc", "Pause"],
 ]
 
@@ -316,6 +319,55 @@ func _project(world: Vector3) -> Variant:
 	return cam.unproject_position(world)
 
 
+## FREE camera mode piloting aids (2026-12-06): aim circle (where mouse-aim steers), nose
+## marker (where the nose points now), and prograde / retrograde markers for the ship's own
+## velocity (with speed) and for its velocity relative to the locked target (target orange).
+func _draw_flight_aids(c: Control) -> void:
+	var p := battle.player
+	if not p.alive:
+		return
+	var far := 100000.0
+	var pos := p.global_position
+	var aim: Variant = _project(pos + battle.camera.aim_direction() * far)
+	var aim_col := Color(UiStyle.TEXT_STRONG, 0.8)
+	if aim != null:
+		c.draw_arc(aim, 11.0, 0.0, TAU, 32, aim_col, 1.2, true)
+		c.draw_circle(aim, 1.5, aim_col)
+	var nose: Variant = _project(pos + p.forward() * far)
+	if nose != null:
+		var v := nose as Vector2
+		var col := Color(UiStyle.FRIENDLY.lerp(UiStyle.TEXT, 0.3), 0.95)
+		c.draw_line(v + Vector2(-14, 0), v + Vector2(-5, 0), col, 1.5)
+		c.draw_line(v + Vector2(5, 0), v + Vector2(14, 0), col, 1.5)
+		c.draw_line(v + Vector2(0, -5), v + Vector2(0, -10), col, 1.5)
+		c.draw_circle(v, 2.0, col)
+	_vel_markers(c, pos, p.velocity, Color(UiStyle.GOOD, 0.9), "%d m/s" % int(p.velocity.length()))
+	var t := p.target
+	if t and t.alive:
+		var rv := p.velocity - t.velocity
+		_vel_markers(c, pos, rv, Color(UiStyle.ACCENT_TEXT, 0.9), "REL %d m/s" % int(rv.length()))
+
+
+## Prograde (circle with three ticks) and retrograde (circle with an X) for velocity `v`.
+func _vel_markers(c: Control, pos: Vector3, v: Vector3, col: Color, label: String) -> void:
+	if v.length() < 1.0:
+		return
+	var d := v.normalized()
+	var pro: Variant = _project(pos + d * 100000.0)
+	if pro != null:
+		var a := pro as Vector2
+		c.draw_arc(a, 7.0, 0.0, TAU, 24, col, 1.2, true)
+		for t: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP]:
+			c.draw_line(a + t * 7.0, a + t * 12.0, col, 1.2)
+		UiStyle.draw_label(c, a + Vector2(14, 14), label, col)
+	var retro: Variant = _project(pos - d * 100000.0)
+	if retro != null:
+		var b := retro as Vector2
+		c.draw_arc(b, 7.0, 0.0, TAU, 24, col, 1.2, true)
+		c.draw_line(b + Vector2(-5, -5), b + Vector2(5, 5), col, 1.2)
+		c.draw_line(b + Vector2(-5, 5), b + Vector2(5, -5), col, 1.2)
+
+
 ## Terrain marker (asteroid), muted so it never competes with ship markers: corner brackets
 ## around it with name and range when on screen, an edge arrow with the same label when not.
 func _draw_terrain(c: Control) -> void:
@@ -397,11 +449,13 @@ func _draw_markers(c: Control) -> void:
 		return
 	var t := p.target
 	var dist := p.global_position.distance_to(t.global_position)
-	var nose: Variant = _project(p.global_position + p.forward() * dist)
+	# LOCK mode steering markers; FREE mode draws its own aids (_draw_flight_aids) instead.
+	var lock_mode := not battle.camera.free_mode
+	var nose: Variant = _project(p.global_position + p.forward() * dist) if lock_mode else null
 	if nose != null:
 		c.draw_arc(nose, 9.0, 0.0, TAU, 24, UiStyle.TEXT_STRONG, 1.0, true)
 		c.draw_rect(Rect2((nose as Vector2) - Vector2(1, 1), Vector2(2, 2)), UiStyle.TEXT_STRONG, true)
-	var want: Variant = _project(p.global_position + (-p.desired_basis.z) * dist)
+	var want: Variant = _project(p.global_position + (-p.desired_basis.z) * dist) if lock_mode else null
 	if want != null:
 		var wv := (want as Vector2).round()
 		c.draw_line(wv + Vector2(-5, 0), wv + Vector2(5, 0), UiStyle.TEXT_MUTED, 1.0)
@@ -415,7 +469,7 @@ func _draw_markers(c: Control) -> void:
 			if m.charging:
 				c.draw_arc(pip, 13.0, -PI * 0.5, -PI * 0.5 + TAU * m.charge / m.def.charge_time, 32, UiStyle.ACCENT, 2.0, true)
 	var rv := p.velocity - t.velocity
-	if rv.length() > 2.0:
+	if lock_mode and rv.length() > 2.0:
 		var pro: Variant = _project(p.global_position + rv.normalized() * dist)
 		if pro != null:
 			var v := (pro as Vector2).round()
@@ -427,6 +481,8 @@ func _draw_markers(c: Control) -> void:
 
 func _draw_markers_and_ring(c: Control) -> void:
 	_draw_terrain(c)
+	if battle.camera.free_mode:
+		_draw_flight_aids(c)
 	_draw_markers(c)
 	_draw_ring(c)
 
@@ -502,7 +558,7 @@ func _draw_ring(c: Control) -> void:
 		var d := p.global_position.distance_to(t.global_position)
 		_stext(c, ctr + Vector2(-150, -RING_R - 22), t.display_name, UiStyle.ACCENT_TEXT, 11, true, HORIZONTAL_ALIGNMENT_CENTER, 300)
 		_stext(c, ctr + Vector2(-150, -RING_R - 7), "%.2f km" % (d / 1000.0), UiStyle.TEXT_STRONG, 12, false, HORIZONTAL_ALIGNMENT_CENTER, 300)
-	var tags: Array = [["DRIVE", p.main_drive and p.drive_throttle > 0.0], ["TRACK", p.tracking], ["LOOK", battle.camera.free_look], ["MATCH", battle.player_controller != null and battle.player_controller.matching]]
+	var tags: Array = [["DRIVE", p.main_drive and p.drive_throttle > 0.0], ["TRACK", p.tracking], ["FREE", battle.camera.free_mode], ["MATCH", battle.player_controller != null and battle.player_controller.matching]]
 	var tw := 0.0
 	for tag: Array in tags:
 		tw += UiStyle.label_font().get_string_size(String(tag[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 12.0 + 4.0

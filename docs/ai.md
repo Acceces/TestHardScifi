@@ -4,8 +4,8 @@
 The AI writes exactly the same inputs as the player controller; it has no extra powers.
 
 ## Behaviour per frame
-Since RCS was removed (2026-12-06) the AI, like the player, can only push along its nose with
-the main drive. Every change of velocity therefore costs a turn away from the target, and the
+The AI only pushes along its nose with the main drive. (RCS was removed on 2026-12-06 and
+re-enabled for the player the same day; the AI does not use it yet.) Every change of velocity therefore costs a turn away from the target, and the
 AI is built around that trade-off.
 1. **Target:** nearest hostile ship.
 2. **Range keeping:** desired closing speed = `(range − preferred_range) × 0.12`, clamped to

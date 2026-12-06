@@ -17,6 +17,7 @@ aps_regen_delay = 3.0
 aps_intercept_interval = 0.22
 aps_range = 1650.0
 main_accel = 495.0
+rcs_accel = 50.0
 max_turn_rate = 60.0
 turn_accel = 120.0
 propellant_dv = 4000.0
