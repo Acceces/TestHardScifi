@@ -21,7 +21,8 @@ Each `WeaponMount` publishes `engaged_target`, `aim_dir`, `lead_time`, `in_arc`,
 `Ship.aim_local` is a point in the **target's local space**. All of the player's weapons that
 engage the locked target aim at `target.global_transform * aim_local`. Because it's stored
 locally, it stays on the same part of the hull as the target rotates. Cycling targets resets
-it to the centre. AI ships always aim at the centre.
+it to the centre. When the target is destroyed it stays locked for 0.5 s before the nearest
+enemy is picked automatically. AI ships always aim at the centre.
 
 There are no armour zones or subsystems yet (decision G). Today the aim point only changes
 where shots go: aiming at the edge of a hull makes more rounds miss. Subsystem damage will

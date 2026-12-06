@@ -31,4 +31,5 @@ pd_default = true
 pd_range = 6000.0
 pros = PackedStringArray("Blast damages without a direct hit", "Point-defense mode engages missiles")
 cons = PackedStringArray("Short range")
-tracer_max_px = 24.0
+tracer_max_px = 4.0
+tracer_dot_px = 4.5

@@ -46,6 +46,10 @@ enum Kind { KINETIC, FLAK, LASER, MISSILE }
 ## Longest a tracer may look on screen (pixels at 1080p): keeps fast rounds as short dashes
 ## instead of screen-wide lines when they pass near the camera.
 @export var tracer_max_px := 40.0
+## Size of the round's glowing dot on screen (pixels at 1080p).
+@export var tracer_dot_px := 4.0
+## Brightness of the round's dot (above ~1 it blooms). The tail uses a third of it.
+@export var tracer_glow := 2.5
 
 @export_group("APS interaction")
 ## Chance that a defending APS shoots this projectile down when it engages it.

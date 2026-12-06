@@ -24,6 +24,8 @@ var propellant := 0.0
 ## the per-battle delta-v budget (HullDef.propellant_dv).
 const UNLIMITED_PROPELLANT := true
 var alive := true
+## Battle time of destruction (-1 while alive). The camera lingers on a fresh wreck.
+var death_time := -1.0
 var mounts: Array[WeaponMount] = []
 
 # --- control inputs (written by the controller)
@@ -232,6 +234,7 @@ func take_damage(amount: float, at: Vector3) -> void:
 
 func _die() -> void:
 	alive = false
+	death_time = battle.elapsed
 	for m in mounts:
 		m.shutdown()
 	battle.spawn_explosion(global_position, radius() * 1.6)

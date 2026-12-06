@@ -370,9 +370,9 @@ func on_weapon_fired(mount: WeaponMount) -> void:
 		_:
 			if mount.def.charge_time > 0.0:
 				# Railgun: a hard white flash and a spray of hot fragments off the rails.
-				spawn_flash(m, Color(1.0, 1.0, 1.0), maxf(0.8, px * 2.0), 0.06, 6.0)
+				spawn_flash(m, mount.def.tracer_color, maxf(0.8, px * 2.0), 0.06, 6.0)
 				spawn_debris(m, v, mount.aim_dir, 14, Vector2(60, 160), 18.0, Vector2(0.15, 0.4), Color(1.0, 0.75, 0.45), 4.0, 0.12, false)
-				add_flare(m, Color(0.9, 0.95, 1.0), 0.9, 0.2)
+				add_flare(m, mount.def.tracer_color, 0.9, 0.2)
 				if mount.ship == player:
 					camera.add_shake(0.35)
 			else:

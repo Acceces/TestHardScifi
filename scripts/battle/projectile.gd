@@ -31,6 +31,7 @@ var aps_rolled: Dictionary = {}
 var _thrust_dir := Vector3.FORWARD
 var _plume: MeshInstance3D
 var _tracer: MeshInstance3D
+var _head: MeshInstance3D
 
 
 func setup(p_battle: Battle, p_def: WeaponDef, p_source: Ship, vel: Vector3, p_target: Object) -> void:
@@ -70,11 +71,21 @@ func _build_visual() -> void:
 		tm.size = Vector3(1, 1, def.tracer_length)
 		_tracer.mesh = tm
 		_tracer.position = Vector3(0, 0, def.tracer_length * 0.5)  # trail behind the round
-		_tracer.material_override = Fx.glow_material(def.tracer_color, 1.6)
+		# A faint short tail; the round itself is the bright dot (_head) below.
+		_tracer.material_override = Fx.glow_material(def.tracer_color, maxf(0.9, def.tracer_glow / 3.0))
 		_tracer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if source and source.is_player:
 			_tracer.layers = Fx.LAYER_NO_TELESCOPE
 		add_child(_tracer)
+		_head = MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2.ONE
+		_head.mesh = q
+		_head.material_override = Fx.dot_material(def.tracer_color, def.tracer_glow)
+		_head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if source and source.is_player:
+			_head.layers = Fx.LAYER_NO_TELESCOPE
+		add_child(_head)
 
 
 func orient_now() -> void:
@@ -90,6 +101,9 @@ func orient_now() -> void:
 			length = minf(length, px * def.tracer_max_px)
 		_tracer.scale = Vector3(w, w, length / def.tracer_length)
 		_tracer.position = Vector3(0, 0, length * 0.5)
+		# The round: a soft dot ~4 px across at any range (heavier rounds a little bigger).
+		var dot := maxf(def.tracer_width * 3.0, px * def.tracer_dot_px) if px > 0.0 else def.tracer_width * 3.0
+		_head.scale = Vector3.ONE * dot
 	elif _plume:
 		var r := maxf(def.tracer_width * 0.6, Fx.pixel_world(global_position) * 1.5)
 		_plume.visible = fuel > 0.0

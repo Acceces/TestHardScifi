@@ -10,6 +10,8 @@ extends Node
 ## steering is ignored until it is toggled off.
 
 const MOUSE_SENS := 0.0022
+## Seconds the camera stays on a target after destroying it.
+const DEATH_HOLD := 0.5
 const MAX_LEAD_ANGLE := 80.0  # how far the desired orientation may run ahead of the ship
 
 var battle: Battle
@@ -54,10 +56,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func tick(dt: float) -> void:
 	var cam := battle.camera
 	var t := ship.target
-	if t == null or not t.alive:
+	# A destroyed target stays locked for DEATH_HOLD seconds (the camera watches it break up),
+	# then the next nearest enemy is picked.
+	var holding := t != null and not t.alive and battle.elapsed - t.death_time < DEATH_HOLD
+	if not holding and (t == null or not t.alive):
 		t = battle.nearest_enemy(ship)
 		if t != ship.target:
 			_set_target(t)
+	if t != null and not t.alive:
+		t = null
 	var fwd := -cam.global_basis.z
 	if t:
 		fwd = (t.global_position - ship.global_position).normalized()

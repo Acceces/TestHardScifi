@@ -31,6 +31,22 @@ static func dot_texture() -> Texture2D:
 	return _dot
 
 
+## Additive billboarded soft dot (projectile heads). Cached per colour/energy.
+static func dot_material(color: Color, energy := 3.0) -> StandardMaterial3D:
+	var key := "dot|%s|%.2f" % [color.to_html(), energy]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_texture = dot_texture()
+	m.albedo_color = Color(color.r * energy, color.g * energy, color.b * energy, 1.0)
+	_mat_cache[key] = m
+	return m
+
+
 ## World size of one screen pixel at `pos` for the main camera (1080-line reference).
 static func pixel_world(pos: Vector3) -> float:
 	if camera == null or not is_instance_valid(camera):

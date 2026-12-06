@@ -38,7 +38,7 @@ studied at 1:02, 1:04–1:25 in 1–2 s steps, plus 0:12, 0:30, 0:45, 0:56.
 | Monochrome grade, hard light | `Battle._build_environment`: low neutral ambient, stronger sun, AgX tonemap, contrast/saturation adjustment; whiter default hull colour |
 | Grain + vignette | `scripts/battle/camera_grade.gd` (`CameraGrade`): full-screen grain and vignette under the HUD |
 | Dim sparse stars | `shaders/starfield.gdshader` star brightness / density lowered, neutral galactic band |
-| Hair-thin tracers | `Projectile`: tracers are thin, low-glow, and scale their width with camera distance so they stay ~1–1.5 px on screen at any range (`Fx.screen_width`, capped at ~3 px up close) |
+| Rounds | `Projectile`: a soft glowing dot (`Fx.dot_material`) sized in screen pixels, plus a faint short tail capped in pixels. (The reference shows long thin tracer lines; the user prefers dots.) |
 | Dim red lasers + sweep arcs | `WeaponMount._update_beam`: thin dark-red beam, plus faint fading copies (every other frame) that draw the sweep trail |
 | Muzzle sparks | `Battle.on_weapon_fired` → `Fx.Debris` warm spark burst + tiny flash |
 | Fragment glint clouds | `Fx.Debris` (MultiMesh of twinkling glints) for impacts, intercepts, flak bursts and ship deaths, streaming along the incoming round's velocity |
@@ -48,10 +48,12 @@ studied at 1:02, 1:04–1:25 in 1–2 s steps, plus 0:12, 0:30, 0:45, 0:56.
 | Dim dust | Dust motes are small soft dots at low alpha, so they never read as squares |
 
 ## Rules for new effects
-- **Cap lengths in screen pixels, not just widths.** Fast rounds (15 km/s) have long world-space
-  tracers; near the camera those became screen-wide lines (user report 2026-12-06). Tracers are
-  capped by `WeaponDef.tracer_max_px` (autocannon 36, flak 24, railgun 160 px at 1080p) and the
-  APS intercept is a ~60 px dash ending at the threat, not a line from the ship.
+- **Rounds are dots, not lines** (user feedback 2026-12-06, twice). Each gun round is a soft
+  glowing dot (`WeaponDef.tracer_dot_px`: autocannon 3.5, flak 4.5, railgun 6 px at 1080p) with
+  only a faint short tail showing direction (`tracer_max_px`: autocannon 6, flak 4, railgun
+  14 px). The APS intercept is a ~60 px dash ending at the threat, not a line from the ship.
+- **Railgun slugs glow blue** (user request 2026-12-06): `tracer_color` (0.3, 0.6, 1.0) with
+  `tracer_glow` 6 (blooms; other rounds use 2.5). Its muzzle flash and lens flare use the same blue.
 - Prefer **thin lines and tiny points** over glowing volumes. Size them with `Fx.screen_width` /
   `Fx.pixel_world` so they stay ~1–3 px on screen at any distance.
 - Hits make **fragments, not fireballs**: a 0.05–0.1 s pinpoint flash plus `Battle.spawn_debris`.

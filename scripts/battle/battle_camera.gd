@@ -53,8 +53,14 @@ func snap() -> void:
 	update_camera(0.0)
 
 
+## True while the camera should look at the current target: alive, or a fresh wreck
+## (PlayerController holds a destroyed target for DEATH_HOLD seconds).
+func _has_view_target() -> bool:
+	return ship.target != null and (ship.target.alive or ship.target.death_time >= 0.0)
+
+
 func _wanted_forward() -> Vector3:
-	if ship.target and ship.target.alive:
+	if _has_view_target():
 		var to := ship.target.global_position - ship.global_position
 		if to.length_squared() > 1.0:
 			return to.normalized()
@@ -74,7 +80,7 @@ func update_camera(dt: float) -> void:
 	# Aim at where the line of sight will be ~1/rate s from now: exactly cancels the steady
 	# lag of exponential smoothing while the target sweeps across the sky (flybys).
 	var want := _wanted_forward()
-	if ship.target and ship.target.alive:
+	if _has_view_target():
 		var rel := ship.target.global_position - ship.global_position
 		var rel_v := ship.target.velocity - ship.velocity
 		var ahead := rel + rel_v / rate
