@@ -309,12 +309,6 @@ func _fire_laser(dt: float) -> void:
 	var m := muzzle()
 	var dir := FireControl.spread(aim_dir, def.spread_deg)
 	var end := m + dir * def.max_range
-	# The asteroid blocks the beam: it ends on the rock and does no damage beyond it.
-	var rock := ship.battle.asteroid
-	if rock:
-		var tr := rock.segment_hit_t(m, end)
-		if tr >= 0.0:
-			end = m.lerp(end, tr)
 	_laser_end = end
 	var t := engaged_target as Ship
 	if t == null:

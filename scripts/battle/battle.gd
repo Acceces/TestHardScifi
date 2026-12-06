@@ -38,8 +38,6 @@ var elapsed := 0.0
 var _fx_root: Node3D
 var _proj_root: Node3D
 var _log_timer := 0.0
-## Skirmish terrain: one large asteroid between the fleets (config "asteroid": false skips it).
-var asteroid: Asteroid
 
 
 func _ready() -> void:
@@ -50,25 +48,6 @@ func _ready() -> void:
 	_proj_root = Node3D.new()
 	_proj_root.name = "Projectiles"
 	add_child(_proj_root)
-	if config.get("asteroid", true):
-		asteroid = Asteroid.new()
-		asteroid.name = "Asteroid"
-		asteroid.setup(2000.0, 7)
-		# Just behind and beside the enemy start (they spawn 25-32.5 km out), so it is the
-		# backdrop when you first lock on: the telephoto camera only shows what lies near the
-		# line of sight to the target (user report 2026-12-06: "cannot find the asteroid").
-		asteroid.position = Vector3(1200, -500, -40000)
-		add_child(asteroid)
-		# Dim cool fill from opposite the sun, on the asteroid's own layer only ("planet
-		# shine"): seen from its night side it was black on black (user report 2026-12-06).
-		var fill := DirectionalLight3D.new()
-		fill.name = "AsteroidFill"
-		fill.light_color = Color(0.55, 0.62, 0.78)
-		fill.light_energy = 0.45
-		fill.light_cull_mask = Asteroid.FILL_LAYER
-		fill.shadow_enabled = false
-		add_child(fill)
-		fill.global_basis = FireControl.look_basis(sun.global_basis.z + Vector3(0, -0.3, 0), Vector3.UP)
 	_spawn_player()
 	_spawn_enemies()
 	camera = BattleCamera.new()
@@ -107,8 +86,6 @@ func _process(delta: float) -> void:
 			ai.tick(dt)
 		for s in ships:
 			s.tick(dt)
-			if asteroid and s.alive:
-				_asteroid_contact(s)
 		_update_aps()
 		Fx.observer_velocity = player.velocity
 		# Two passes so every hit test sees both objects' motion over the same frame.
@@ -451,28 +428,6 @@ func add_flare(pos: Vector3, color: Color, strength: float, life: float, vel := 
 ## read as a kill at any range (the earlier 0.2-0.3 flares went unnoticed; 2026-12-06).
 func add_kill_flare(pos: Vector3, vel: Vector3, missile: bool, color := Color(1.0, 0.9, 0.75)) -> void:
 	add_flare(pos, color, 1.0 if missile else 0.65, 0.4 if missile else 0.3, vel)
-
-
-## Ships can't pass through the asteroid: pushed back out to the surface, the inward
-## velocity removed, and damage for anything harder than a gentle touch.
-func _asteroid_contact(s: Ship) -> void:
-	var margin := s.radius() * 0.6
-	if not asteroid.contains(s.global_position, margin):
-		return
-	var n := asteroid.outward(s.global_position)
-	# Step out along the normal until clear.
-	var p := s.global_position
-	for _i in 40:
-		if not asteroid.contains(p, margin):
-			break
-		p += n * 20.0
-	s.global_position = p
-	var vn := s.velocity.dot(n)
-	if vn < 0.0:
-		s.velocity -= n * vn * 1.15   # a slight bounce
-		if -vn > 40.0:
-			s.take_damage((-vn - 40.0) * 0.08, p - n * margin)
-			spawn_debris(p - n * margin, Vector3.ZERO, n, 25, Vector2(5, 60), 70.0, Vector2(1.0, 3.0), Color(0.8, 0.75, 0.7), 1.5, 0.3, true)
 
 
 ## Adds a tumbling chunk of a destroyed ship (Ship._break_apart).

@@ -371,48 +371,6 @@ func _vel_markers(c: Control, pos: Vector3, v: Vector3, col: Color, label: Strin
 		c.draw_line(b + Vector2(-5, 5), b + Vector2(5, -5), col, 1.2)
 
 
-## Terrain marker (asteroid), muted so it never competes with ship markers: corner brackets
-## around it with name and range when on screen, an edge arrow with the same label when not.
-func _draw_terrain(c: Control) -> void:
-	var rock := battle.asteroid
-	if rock == null:
-		return
-	var vs := c.size
-	var col := Color(UiStyle.TEXT_MUTED, 0.75)
-	var p := battle.player.global_position
-	var label := "ASTEROID  %.1f km" % (rock.surface_distance(p) / 1000.0)
-	var sp: Variant = _project(rock.global_position)
-	var screen := Rect2(Vector2.ZERO, vs).grow(-30)
-	var r := 40.0
-	if sp != null:
-		var edge: Variant = _project(rock.global_position + battle.camera.global_basis.x * rock.bound_radius() * 0.8)
-		if edge != null:
-			r = maxf((edge as Vector2).distance_to(sp), 18.0)
-	if sp == null or not screen.grow(r * 0.8).has_point(sp):
-		_edge_arrow(c, rock.global_position, vs, col, label)
-		return
-	var v := sp as Vector2
-	if not screen.has_point(v) or r > vs.y * 0.45:
-		# Partly in view (centre off screen, or it fills the frame): pin the label to the
-		# part of it nearest the middle of the screen instead of drawing brackets.
-		var mid := vs * 0.5
-		var toward := (mid - v).normalized()
-		# Just inside the rock's near edge, but clear of the target ring in the middle.
-		var at := v + toward * maxf(r - 90.0, 0.0)
-		if at.distance_to(mid) < 300.0:
-			at = mid - toward * 300.0
-		at = at.clamp(Vector2(40, 60), vs - Vector2(220, 60))
-		UiStyle.draw_label(c, at, label, col)
-		return
-	var arm := minf(r * 0.3, 22.0)
-	for sx: float in [-1.0, 1.0]:
-		for sy: float in [-1.0, 1.0]:
-			var corner := v + Vector2(sx, sy) * r
-			c.draw_line(corner, corner - Vector2(sx * arm, 0), col, 1.0)
-			c.draw_line(corner, corner - Vector2(0, sy * arm), col, 1.0)
-	UiStyle.draw_label(c, v + Vector2(-r, -r - 8.0), label, col)
-
-
 func _draw_markers(c: Control) -> void:
 	var vs := c.size
 	var p := battle.player
@@ -483,7 +441,6 @@ func _draw_markers(c: Control) -> void:
 
 
 func _draw_markers_and_ring(c: Control) -> void:
-	_draw_terrain(c)
 	if battle.camera.free_mode:
 		_draw_flight_aids(c)
 	_draw_markers(c)

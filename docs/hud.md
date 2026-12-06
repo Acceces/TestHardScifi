@@ -43,11 +43,8 @@ NO ARC / OUT OF RANGE / NO TARGET / LOW ODDS faint; OVERHEAT / EMPTY red.
 | Diamond (green in arc / amber not) + accent ring while charging | **Railgun lead pip**: put the nose circle on it |
 | Circle with three ticks + m/s (muted) | Velocity **relative to the target** |
 
-## Terrain marker (2026-12-06)
-The skirmish asteroid gets a muted grey marker under the ship markers: corner brackets and
-`ASTEROID  xx.x km` (range to its surface) on screen, the label alone when it fills the frame,
-an edge arrow with the label when off screen (`combat.md` "Asteroid"). Edge-arrow labels (ships
-too) are now kept inside the screen instead of clipping at the side edges.
+## Edge-arrow labels (2026-12-06)
+Edge-arrow labels are kept inside the screen instead of clipping at the side edges.
 
 ## Ring when the target is off screen (2026-12-06)
 When the locked target is off screen (FREE camera mode, fast flybys) the overlay ring no longer falls
@@ -64,5 +61,5 @@ relative-velocity marker are hidden then). All are projected 100 km out so they 
 | Cross with a centre dot (blue-grey) | nose: where the ship points now (catches up to the aim) |
 | Circle with three ticks / circle with an X (green) | own velocity prograde / retrograde, with speed |
 | Same pair in orange, `REL n m/s` | velocity relative to the locked target (burn on the X to match) |
-Velocity markers hide below 1 m/s. Enemy brackets, edge arrows, the asteroid marker and the
+Velocity markers hide below 1 m/s. Enemy brackets, edge arrows and the
 target ring work as in LOCK mode. The railgun lead diamond shows in both modes.

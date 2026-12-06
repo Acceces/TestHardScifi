@@ -21,8 +21,6 @@ const JINK_INTERVAL_SCALE := 3.0
 ## unless the velocity error grows past URGENT x the deadband.
 const ATTACK_MIN_TIME := 2.5
 const URGENT := 3.0
-## Seconds of look-ahead for asteroid avoidance.
-const AVOID_TIME := 4.0
 
 var battle: Battle
 var ship: Ship
@@ -98,14 +96,6 @@ func tick(dt: float) -> void:
 		burn_dir = _dodge_dir if _dodge_left > 0.0 else Vector3.ZERO
 	elif _manoeuvring:
 		burn_dir = dv.normalized()
-	# Asteroid avoidance beats everything: if the current course runs into the rock within
-	# AVOID_TIME, turn and burn straight away from it.
-	var rock := battle.asteroid
-	if rock and ship.velocity.length_squared() > 1.0:
-		var ahead := ship.global_position + ship.velocity * AVOID_TIME
-		if rock.segment_hit_t(ship.global_position, ahead, ship.radius() * 3.0) >= 0.0:
-			burn_dir = rock.outward(ship.global_position)
-			_manoeuvring = false
 	if burn_dir != Vector3.ZERO:
 		face = burn_dir
 	elif def.face_target:
