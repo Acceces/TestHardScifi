@@ -1,13 +1,16 @@
 class_name SkirmishMenu
 extends Control
 ## Temporary combat test bench (until the map layer exists): pick the loadout for each
-## hardpoint, PD modes, and the enemy group, then launch a battle.
+## hardpoint, PD modes, and the enemy group, then launch a battle. Layout (re-designed
+## 2026-12-06): the ship viewer is the centrepiece stage; specification + hardpoints on the
+## left, opposition + launch on the right, weapon groups in a strip under the stage.
 ## Field Console style (docs/ui_style.md). See docs/skirmish.md.
 
 signal launch_requested(config: Dictionary)
 
-const SHIP_WIDTH := 520.0
-const OPPOSITION_WIDTH := 460.0
+const SHIP_WIDTH := 400.0
+const OPPOSITION_WIDTH := 380.0
+const MARGIN := 16.0
 const MOUNT_INFO := {
 	"spinal": "Spinal mount. Fires along the nose only.",
 	"turret": "Turret mount. Covers a wide arc around its axis.",
@@ -28,6 +31,11 @@ var _ribbon: Control
 var _launch: Button
 var _groups: Array[FireGroup] = []
 var _group_editor: GroupEditor
+var _viewer: ShipViewer
+var _picker: PopupMenu
+var _picker_hid := ""
+var _cards: Dictionary = {}        # hardpoint id -> ConsoleCard
+var _groups_panel: ConsolePanel
 
 
 ## Blank slate: nothing fitted, no groups filled, no enemies (the starting menu state).
@@ -72,23 +80,36 @@ func _ready() -> void:
 	_ribbon.draw.connect(_draw_ribbon)
 	add_child(_ribbon)
 
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.offset_top = UiStyle.HEADER_HEIGHT
-	add_child(center)
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.offset_top = UiStyle.HEADER_HEIGHT
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, int(MARGIN))
+	add_child(margin)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", int(UiStyle.GAP))
-	center.add_child(row)
-	row.add_child(_build_ship_panel())
-	row.add_child(_build_groups_panel())
-	row.add_child(_build_opposition_panel())
+	margin.add_child(row)
+	var left := _build_ship_panel()
+	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_child(left)
+	var middle := VBoxContainer.new()
+	middle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	middle.add_theme_constant_override("separation", int(UiStyle.GAP))
+	row.add_child(middle)
+	middle.add_child(_build_stage())
+	_groups_panel = _build_groups_panel()
+	middle.add_child(_groups_panel)
+	var right := _build_opposition_panel()
+	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_child(right)
 	_refresh_all()
+	_reserve_group_rows.call_deferred()
 
 
 # ------------------------------------------------------------------ ship panel
 
 func _build_ship_panel() -> ConsolePanel:
-	var panel := ConsolePanel.new(_hull.display_name, "%s  |  PLAYER" % _hull.class_label.to_upper(), UiStyle.FRIENDLY.lerp(UiStyle.TEXT, 0.4))
+	var panel := ConsolePanel.new("Specification", "PLAYER", UiStyle.FRIENDLY.lerp(UiStyle.TEXT, 0.4))
 	panel.custom_minimum_size = Vector2(SHIP_WIDTH, 0)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
@@ -100,7 +121,7 @@ func _build_ship_panel() -> ConsolePanel:
 
 	vb.add_child(ConsoleSection.new("Profile"))
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 8)
 	vb.add_child(grid)
@@ -118,7 +139,6 @@ func _build_ship_panel() -> ConsolePanel:
 	_field(grid, "Turn rate", "%s°/s" % UiStyle.fmt_int(h.max_turn_rate), Tooltips.compose("Fastest rotation of the hull.", [], ["Angular acceleration %s°/s²" % UiStyle.fmt_int(h.turn_accel)]))
 	_field(grid, "Radiators", "%s/s" % UiStyle.fmt_int(h.heat_dissipation), Tooltips.compose("Heat shed every second.", [], ["Weapons and the main drive add heat"]))
 	_field(grid, "Heat sink", UiStyle.fmt_int(h.heat_capacity), Tooltips.compose("Heat stored before weapons shut down.", [], ["Radiators shed %s per second" % UiStyle.fmt_int(h.heat_dissipation)], ["Overheat locks weapons until 40%"]))
-	_field(grid, "Hardpoints", str(h.hardpoints.size()), "")
 
 	_hardpoint_section = ConsoleSection.new("Hardpoints")
 	vb.add_child(_hardpoint_section)
@@ -145,6 +165,9 @@ func _field(grid: GridContainer, caption: String, value: String, tooltip: String
 func _hardpoint_row(hp: Dictionary, weapon_id: String, pd_on: bool) -> ConsoleCard:
 	var hid: String = hp["id"]
 	var card := ConsoleCard.new(UiStyle.FRIENDLY)
+	_cards[hid] = card
+	card.mouse_entered.connect(func() -> void: if _viewer: _viewer.set_highlight(hid))
+	card.mouse_exited.connect(func() -> void: if _viewer and _viewer.hovered == hid: _viewer.set_highlight(""))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	card.add_child(row)
@@ -178,10 +201,63 @@ func _hardpoint_row(hp: Dictionary, weapon_id: String, pd_on: bool) -> ConsoleCa
 	pd.toggle_mode = true
 	pd.button_pressed = pd_on
 	pd.custom_minimum_size = Vector2(48, 0)
-	pd.toggled.connect(func(_on: bool) -> void: _refresh_pd(hid))
+	pd.toggled.connect(func(_on: bool) -> void: _refresh_all())
 	row.add_child(pd)
 	_pd_buttons[hid] = pd
 	return card
+
+
+## Weapon picker for a mount, opened from the 3D viewer. Same choices as the card's dropdown.
+func _open_picker(hid: String, at: Vector2) -> void:
+	_picker_hid = hid
+	_picker.clear()
+	var opt: OptionButton = _weapon_opts[hid]
+	for i in opt.item_count:
+		_picker.add_radio_check_item(opt.get_item_text(i), i)
+		_picker.set_item_checked(i, i == opt.selected)
+	_picker.reset_size()
+	_picker.popup(Rect2i(Vector2i(at), Vector2i.ZERO))
+
+
+func _on_picker(idx: int) -> void:
+	if _picker_hid == "" or not _weapon_opts.has(_picker_hid):
+		return
+	(_weapon_opts[_picker_hid] as OptionButton).select(idx)
+	_on_weapon_changed(_picker_hid)
+
+
+## Hovering a mount in the viewer lights up its card.
+func _highlight_card(hid: String) -> void:
+	for k: String in _cards:
+		(_cards[k] as ConsoleCard).modulate = Color(1.25, 1.2, 1.15) if k == hid else Color.WHITE
+
+
+func _current_loadout() -> Dictionary:
+	var lo := {}
+	for hid: String in _weapon_opts:
+		var wid := _selected_weapon(hid)
+		if wid != "":
+			lo[hid] = wid
+	return lo
+
+
+# ------------------------------------------------------------------ stage
+
+## The centrepiece: the hull in 3D with clickable hardpoint callouts (docs/skirmish.md).
+func _build_stage() -> ShipViewer:
+	_viewer = ShipViewer.new()
+	_viewer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_viewer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_viewer.setup(_hull, config.get("loadout", {}))
+	_viewer.pd_modes = config.get("pd_modes", {})
+	_viewer.hardpoint_clicked.connect(_open_picker)
+	_viewer.hardpoint_hovered.connect(_highlight_card)
+	_picker = PopupMenu.new()
+	UiStyle.style_popup(_picker)
+	_picker.min_size = Vector2i(200, 0)
+	_picker.id_pressed.connect(_on_picker)
+	add_child(_picker)
+	return _viewer
 
 
 # ------------------------------------------------------------------ groups panel
@@ -199,6 +275,18 @@ func _build_groups_panel() -> ConsolePanel:
 	_group_editor.setup(_groups, _mount_list())
 	vb.add_child(_group_editor)
 	return panel
+
+
+## Fix the groups panel at the height it needs for FireGroup.MAX rows, so adding or removing
+## groups never resizes the ship stage above it (user request 2026-12-06). Measured from a
+## real row once the layout has settled.
+func _reserve_group_rows() -> void:
+	await get_tree().process_frame
+	if _group_editor.get_child_count() < 2:
+		return
+	var row_h := (_group_editor.get_child(1) as Control).size.y + float(_group_editor.get_theme_constant("separation"))
+	var base := _groups_panel.get_combined_minimum_size().y - row_h * _groups.size()
+	_groups_panel.custom_minimum_size.y = ceilf(base + row_h * FireGroup.MAX)
 
 
 ## One entry per hardpoint for the group editor's columns.
@@ -371,6 +459,12 @@ func _refresh_all() -> void:
 		l.add_theme_color_override("font_color", UiStyle.TEXT_STRONG if n > 0 else UiStyle.TEXT_FAINT)
 		(_minus_buttons[eid] as Button).disabled = n <= 0
 	_ship_section.set_count("TOTAL %d" % total)
+	if _viewer:
+		var pd := {}
+		for hid: String in _pd_buttons:
+			pd[hid] = (_pd_buttons[hid] as Button).button_pressed
+		_viewer.pd_modes = pd
+		_viewer.set_loadout(_current_loadout())
 	_launch.disabled = total == 0
 	if total == 0:
 		Tooltips.attach(_launch, Tooltips.compose("Start the battle.", [], [], ["Needs at least one hostile ship"]))

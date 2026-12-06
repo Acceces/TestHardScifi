@@ -60,6 +60,14 @@ See the comments in `scripts/data/hull_def.gd`. Layout fields:
 | Mauler | gunship | 260 | 140 / 300 | 360 m/s² | 45°/s | spinal, dorsal turret, ventral turret |
 | Harrier | missile boat | 150 | 80 / 150 | 495 m/s² | 60°/s | 2 launchers, dorsal turret |
 
+## Weapon modules (2026-12-06)
+`ShipModelBuilder.add_weapon_module(root, hardpoint, weapon)` adds a small model of each fitted
+weapon on its hardpoint, oriented by the mount axis: autocannon = ring + twin barrels, flak =
+ring + one fat gun with a muzzle brake, laser = ring + rod with a glowing lens in the beam
+colour, missile/interceptor cells = a box with four hatches and a glow strip, spinal railgun =
+two rails with a glow strip. Battle ships (`Ship.setup`) and the loadout viewer use the same
+builder. The parts are plain MeshInstance3Ds on the model, so they break off with the wreck.
+
 ## Destruction (2026-12-06, made violent the same day)
 At 0 Integrity `Ship._die` shuts the mounts down, spawns the death blast
 (`Battle.spawn_explosion`, moving with the ship's velocity) and calls `_break_apart`: the

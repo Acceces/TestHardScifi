@@ -372,7 +372,11 @@ static func _chevron_icon() -> Texture2D:
 ## Dropdown list in this style: flat panel, hovered item on CARD_HOVER, the chosen item
 ## marked by a 3x12 accent bar instead of a radio circle.
 static func style_dropdown(option: OptionButton, font_size := 12) -> void:
-	var popup := option.get_popup()
+	style_popup(option.get_popup(), font_size)
+
+
+## Dropdown-list look for any PopupMenu (radio items show the accent bar when chosen).
+static func style_popup(popup: PopupMenu, font_size := 12) -> void:
 	var panel := StyleBoxFlat.new()
 	panel.bg_color = Color(PANEL, 0.98)
 	panel.border_color = FRAME

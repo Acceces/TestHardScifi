@@ -79,6 +79,8 @@ func setup(p_battle: Battle, p_hull: HullDef, loadout: Dictionary, pd_modes: Dic
 			m.pd_mode = bool(pd_modes.get(hp["id"], w.pd_default))
 		mounts.append(m)
 	_model = ShipModelBuilder.build(hull, team)
+	for m in mounts:
+		ShipModelBuilder.add_weapon_module(_model, m.hp, m.def)
 	add_child(_model)
 	_radiators = _model.get_meta("radiators", [])
 	_build_drive()

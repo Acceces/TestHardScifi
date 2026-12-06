@@ -71,3 +71,86 @@ static func build(hull: HullDef, team: int) -> Node3D:
 		root.add_child(mi)
 	root.set_meta("radiators", radiators)
 	return root
+
+
+## Adds a small model of weapon `w` on hardpoint `hp` to `root` (as plain MeshInstance3D
+## parts, so wrecks break them off like any hull part). Used by the battle Ship and the
+## loadout viewer, so swapping a weapon visibly changes the ship. Returns the parts added.
+## Shapes: autocannon twin barrels, flak one fat gun, laser a rod with a glowing lens,
+## missile/interceptor cells a hatched box, spinal railgun two rails with a glow strip.
+static func add_weapon_module(root: Node3D, hp: Dictionary, w: WeaponDef) -> Array[MeshInstance3D]:
+	var parts: Array[MeshInstance3D] = []
+	if w == null:
+		return parts
+	var pos: Vector3 = hp.get("pos", Vector3.ZERO)
+	var axis: Vector3 = (hp.get("axis", Vector3.UP) as Vector3).normalized()
+	var metal := Fx.hull_material(Color(0.42, 0.43, 0.46))
+	var dark := Fx.hull_material(Color(0.2, 0.2, 0.22))
+	var glow := Fx.glow_material(w.tracer_color, 2.5)
+	var mtype := String(hp.get("type", "turret"))
+	# Local frame: up = mount axis, fwd = toward the nose (or along the axis for spinal).
+	var up := axis
+	var fwd := Vector3.FORWARD
+	if absf(up.dot(fwd)) > 0.9:
+		fwd = up
+		up = Vector3.UP
+	var right := fwd.cross(up).normalized()
+	var frame := Basis(right, up, -fwd)  # columns: x = right, y = up, z = back
+	var at := func(local: Vector3) -> Vector3: return pos + frame * local
+	if mtype == "spinal":
+		for sx: float in [-0.9, 0.9]:
+			parts.append(_part(root, BoxMesh.new(), Vector3(0.35, 0.7, 9.0), Transform3D(frame, at.call(Vector3(sx, 0, 3.5))), metal))
+		parts.append(_part(root, BoxMesh.new(), Vector3(0.5, 0.25, 8.0), Transform3D(frame, at.call(Vector3(0, 0, 3.0))), glow))
+		return parts
+	if mtype == "launcher":
+		parts.append(_part(root, BoxMesh.new(), Vector3(4.8, 0.7, 4.8), Transform3D(frame, at.call(Vector3(0, 0.2, 0))), metal))
+		for cx: float in [-1.15, 1.15]:
+			for cz: float in [-1.15, 1.15]:
+				parts.append(_part(root, BoxMesh.new(), Vector3(1.8, 0.12, 1.8), Transform3D(frame, at.call(Vector3(cx, 0.6, cz))), dark))
+		parts.append(_part(root, BoxMesh.new(), Vector3(4.0, 0.1, 0.2), Transform3D(frame, at.call(Vector3(0, 0.62, 0))), glow))
+		return parts
+	# Turrets: a ring, then the gun along fwd (local -Z).
+	var ring := Basis(frame.x, frame.y, frame.z)
+	parts.append(_part(root, _cyl(1.5, 1.7, 0.6), Vector3.ONE, Transform3D(ring, at.call(Vector3(0, 0.9, 0))), dark))
+	match w.kind:
+		WeaponDef.Kind.LASER:
+			var rod := frame * Basis(Vector3.RIGHT, PI * 0.5)
+			parts.append(_part(root, _cyl(0.3, 0.3, 5.0), Vector3.ONE, Transform3D(rod, at.call(Vector3(0, 1.5, -2.2))), metal))
+			var lens := _part(root, SphereMesh.new(), Vector3.ONE * 0.55, Transform3D(frame, at.call(Vector3(0, 1.5, -4.8))), glow)
+			(lens.mesh as SphereMesh).radius = 1.0
+			(lens.mesh as SphereMesh).height = 2.0
+			parts.append(lens)
+		WeaponDef.Kind.FLAK:
+			var rod := frame * Basis(Vector3.RIGHT, PI * 0.5)
+			parts.append(_part(root, BoxMesh.new(), Vector3(2.2, 1.3, 2.6), Transform3D(frame, at.call(Vector3(0, 1.6, 0))), metal))
+			parts.append(_part(root, _cyl(0.55, 0.55, 4.0), Vector3.ONE, Transform3D(rod, at.call(Vector3(0, 1.6, -3.0))), metal))
+			parts.append(_part(root, _cyl(0.75, 0.75, 0.7), Vector3.ONE, Transform3D(rod, at.call(Vector3(0, 1.6, -5.0))), dark))
+		_:
+			parts.append(_part(root, BoxMesh.new(), Vector3(2.0, 1.0, 2.2), Transform3D(frame, at.call(Vector3(0, 1.5, 0))), metal))
+			for sx: float in [-0.45, 0.45]:
+				parts.append(_part(root, BoxMesh.new(), Vector3(0.28, 0.28, 4.5), Transform3D(frame, at.call(Vector3(sx, 1.5, -3.2))), dark))
+	return parts
+
+
+static func _cyl(r_top: float, r_bottom: float, h: float) -> CylinderMesh:
+	var cm := CylinderMesh.new()
+	cm.top_radius = r_top
+	cm.bottom_radius = r_bottom
+	cm.height = h
+	cm.radial_segments = 16
+	return cm
+
+
+static func _part(root: Node3D, mesh: Mesh, size: Vector3, xf: Transform3D, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	if mesh is BoxMesh:
+		(mesh as BoxMesh).size = size
+		mi.transform = xf
+	else:
+		mi.transform = Transform3D(xf.basis * Basis.from_scale(size), xf.origin)
+	mi.mesh = mesh
+	mi.material_override = mat
+	if mat == null or (mat is StandardMaterial3D and (mat as StandardMaterial3D).shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED):
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	return mi
