@@ -95,6 +95,13 @@ Implementation: `shaders/drive_plume.gdshader` on an open cone (`CylinderMesh` w
 - **Colour:** blends from the core colour to the haze colour over the first third.
 - **Throat:** a bright sphere in the core colour covers the end-on view, when you look straight
   down your own burning drive.
+- **Front view** (added 2026-12-06): seen from in front of the ship, the plume points away from
+  the camera and the whole cone is edge-on, so the edge softness made it vanish (user report:
+  reverse burns in FREE mode were barely visible). A front-view term keeps the gas glowing there:
+  softness becomes `max(|N·V|^2, 0.75 · smoothstep(0.35, 0.95, front))`, where `front` is how
+  directly the plume axis points away from the camera. It is not applied from behind, so the
+  usual chase view (looking along the plume toward the ship) is unchanged and the haze can't wash
+  over the hull.
 
 Colours are per hull (`HullDef.drive_color`, `drive_haze_color`):
 

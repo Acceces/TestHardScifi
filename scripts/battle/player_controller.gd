@@ -9,7 +9,10 @@ extends Node
 ## tracking: the attitude computer keeps the nose on the target (railgun lead), and mouse
 ## steering is ignored until it is toggled off. C toggles the camera mode (docs/camera.md):
 ## LOCK (all of the above) or FREE, where the mouse moves the camera, the ship steers toward
-## where it points (mouse-aim), Alt looks around without steering and the wheel zooms the view. Space toggles velocity
+## where it points (mouse-aim), Alt looks around without steering and the wheel zooms the view.
+## Attitude holds (hold X / Z / V / R): the ship points at relative retrograde / relative
+## prograde / the target / its own retrograde, overriding every other steering, while the
+## camera stays put, so you can flip and burn without looking backward. Space toggles velocity
 ## matching (station-keeping): an autopilot turns the nose against the velocity difference to
 ## the locked target and burns it off, then lets go of the controls while the difference stays
 ## small, correcting again if it grows (targets jink). Space again or Shift cancels.
@@ -39,6 +42,9 @@ var matching := false
 ## Within the deadband: matching is on but not steering or burning.
 var match_holding := false
 var _hold_left := 0.0
+## Active attitude hold ("" = none): "REL RETRO", "REL PRO", "TARGET", "RETRO".
+var attitude_hold := ""
+const HOLDS := [["hold_rel_retro", "REL RETRO"], ["hold_rel_pro", "REL PRO"], ["hold_target", "TARGET"], ["hold_retro", "RETRO"]]
 ## FREE mode: aim saved when Alt (look only) was pressed, restored on release.
 var _saved_aim := Vector3.ZERO
 
@@ -55,7 +61,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			battle.camera.free_rotate(rel)
 		elif Input.is_action_pressed("marker_mode"):
 			battle.hud.targeting.move_marker(rel)
-		elif not ship.tracking and not (matching and not match_holding):
+		elif not ship.tracking and not (matching and not match_holding) and attitude_hold == "":
 			_rotate_desired(rel)
 		return
 	if event.is_action_pressed("camera_mode"):
@@ -135,8 +141,49 @@ func tick(dt: float) -> void:
 				break
 		ship.desired_basis = FireControl.look_basis(aim, ship.desired_basis.y)
 
+	_attitude_hold(t, dt)
+
 	for i in mini(Controls.GROUP_COUNT, ship.groups.size()):
 		ship.groups[i].held = Input.is_action_pressed(Controls.fire_action(i))
+
+
+## Attitude holds win over all other steering while their key is held. Directions that don't
+## exist (no target, no relative motion) leave the heading alone. Once the nose is aligned the
+## main drive fires by itself: the retrograde holds burn the speed off and stop exactly (partial
+## throttle on the last frames), the prograde / target holds burn while the key is held.
+func _attitude_hold(t: Ship, dt: float) -> void:
+	attitude_hold = ""
+	for h: Array in HOLDS:
+		if Input.is_action_pressed(String(h[0])):
+			attitude_hold = String(h[1])
+			break
+	if attitude_hold == "":
+		return
+	var dir := Vector3.ZERO
+	var rv := ship.velocity - t.velocity if t else Vector3.ZERO
+	match attitude_hold:
+		"REL RETRO":
+			if t and rv.length() > 1.0:
+				dir = -rv
+		"REL PRO":
+			if t and rv.length() > 1.0:
+				dir = rv
+		"TARGET":
+			if t:
+				dir = t.global_position - ship.global_position
+		"RETRO":
+			if ship.velocity.length() > 1.0:
+				dir = -ship.velocity
+	if dir.length_squared() < 0.0001:
+		return
+	var d := dir.normalized()
+	ship.desired_basis = FireControl.look_basis(d, ship.global_basis.y)
+	var along := ship.forward().dot(d)
+	if along > MATCH_ALIGN:
+		ship.main_drive = true
+		if (attitude_hold == "REL RETRO" or attitude_hold == "RETRO") and dt > 0.0:
+			# Burn exactly the remaining speed (dir's length) and no more.
+			ship.throttle_cap = clampf(dir.length() * along / (ship.hull.main_accel * dt), 0.0, 1.0)
 
 
 ## Turn against the velocity difference and burn it off; the last frames use a partial

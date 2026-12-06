@@ -55,7 +55,9 @@ steers the nose (with Alt moving the aim point, middle mouse nose tracking), whe
   zooms between 15° and 60° (`free_fov`). Distance, offsets and FOV blend smoothly on switching
   (`_mode_k`), and switching back to LOCK pans to the target over the usual 0.6 s.
 - Weapons are unchanged: fire control keeps engaging the locked target.
-- HUD: `FREE` tag; flight aids instead of LOCK's steering markers (`hud.md`).
+- Attitude holds (X / Z / V / R, `controls.md`) override mouse-aim while held, so you can brake
+  or point at the target without swinging the camera round.
+- HUD: flight aids instead of LOCK's steering markers (`hud.md`). No mode tag.
 
 ## Lens flares (`scripts/battle/lens_flares.gd`, added 2026-12-05)
 Screen-space flares for the telephoto look, drawn additively in a CanvasLayer above the 3D view

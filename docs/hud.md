@@ -52,7 +52,8 @@ too) are now kept inside the screen instead of clipping at the side edges.
 ## Ring when the target is off screen (2026-12-06)
 When the locked target is off screen (FREE camera mode, fast flybys) the overlay ring no longer falls
 back to the screen centre (where it covered your own ship): it rides the edge of its allowed
-area in the target's direction, like an edge arrow. The ring's tag row reads DRIVE, TRACK, FREE (camera mode) and MATCH (velocity matching).
+area in the target's direction, like an edge arrow. The ring's tag row reads TRACK, MATCH (velocity matching) and the attitude hold (DRIVE and FREE
+were removed 2026-12-06 at the user's request; the plume and the camera already show them) (`HOLD`, or the active one's name: REL RETRO / REL PRO / TARGET / RETRO).
 
 ## FREE camera mode flight aids (2026-12-06)
 `BattleHUD._draw_flight_aids`, drawn only in FREE mode (LOCK mode's nose circle, steering cross and

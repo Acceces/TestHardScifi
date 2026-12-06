@@ -18,6 +18,9 @@ const HELP_ROWS := [
 	["Shift", "Main drive: pushes along the nose"],
 	["W A S D", "RCS forward / left / back / right (camera relative)"],
 	["E / Q", "RCS up / down"],
+	["X (hold)", "Brake against the target (turns and burns)"],
+	["Z / V (hold)", "Burn along relative prograde / toward the target"],
+	["R (hold)", "Stop: turn and burn your own speed off"],
 	["Mouse", "Steer the nose"],
 	["MMB", "Nose tracking on / off"],
 	["Group keys", "Fire a group / toggle its fire at will (set in the group editor)"],
@@ -518,6 +521,13 @@ func _update_ring_pos(delta: float, vs: Vector2) -> void:
 	_ring_pos = _ring_pos.lerp(want, 1.0 - exp(-14.0 * delta))
 
 
+## Tag text for the attitude hold: its name while one is held, "HOLD" otherwise.
+func _hold_tag() -> String:
+	if battle.player_controller and battle.player_controller.attitude_hold != "":
+		return battle.player_controller.attitude_hold
+	return "HOLD"
+
+
 ## Text with a 1 px dark shadow so it reads over stars, plumes and hulls.
 func _stext(c: Control, pos: Vector2, text: String, color: Color, size := 12, caps := false, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
 	var font := UiStyle.label_font() if caps else UiStyle.body_font()
@@ -558,7 +568,9 @@ func _draw_ring(c: Control) -> void:
 		var d := p.global_position.distance_to(t.global_position)
 		_stext(c, ctr + Vector2(-150, -RING_R - 22), t.display_name, UiStyle.ACCENT_TEXT, 11, true, HORIZONTAL_ALIGNMENT_CENTER, 300)
 		_stext(c, ctr + Vector2(-150, -RING_R - 7), "%.2f km" % (d / 1000.0), UiStyle.TEXT_STRONG, 12, false, HORIZONTAL_ALIGNMENT_CENTER, 300)
-	var tags: Array = [["DRIVE", p.main_drive and p.drive_throttle > 0.0], ["TRACK", p.tracking], ["FREE", battle.camera.free_mode], ["MATCH", battle.player_controller != null and battle.player_controller.matching]]
+	# DRIVE and FREE tags removed 2026-12-06 (user request): the plume and the camera show both.
+	var tags: Array = [["TRACK", p.tracking], ["MATCH", battle.player_controller != null and battle.player_controller.matching],
+		[_hold_tag(), battle.player_controller != null and battle.player_controller.attitude_hold != ""]]
 	var tw := 0.0
 	for tag: Array in tags:
 		tw += UiStyle.label_font().get_string_size(String(tag[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 12.0 + 4.0
