@@ -29,3 +29,5 @@ aim_points = [{"name": "CENTER", "pos": Vector3(0, 0, 0)}, {"name": "COCKPIT", "
 model_parts = [{"shape": "box", "size": Vector3(4, 2.5, 16), "pos": Vector3(0, 0, 0)}, {"shape": "cylinder", "size": Vector3(0.5, 2, 5), "pos": Vector3(0, 0, -10.5)}, {"shape": "box", "size": Vector3(10, 0.2, 6), "pos": Vector3(0, 0, 3), "color": Color(0.32, 0.32, 0.35, 1), "tag": "radiator"}, {"shape": "box", "size": Vector3(2, 1, 2), "pos": Vector3(0, 1.75, -3), "accent": true}, {"shape": "box", "size": Vector3(0.3, 0.3, 2.5), "pos": Vector3(0, 2, -5), "color": Color(0.3, 0.3, 0.32, 1)}, {"shape": "cylinder", "size": Vector3(1.5, 1.8, 3), "pos": Vector3(0, 0, 9.5), "color": Color(0.35, 0.35, 0.38, 1)}, {"shape": "box", "size": Vector3(4.1, 2.6, 1.5), "pos": Vector3(0, 0, -4), "accent": true}]
 drive_nozzles = [Vector3(0, 0, 11)]
 drive_scale = 0.55
+drive_color = Color(1, 0.62, 0.35, 1)
+drive_haze_color = Color(0.6, 0.5, 1, 1)

@@ -26,8 +26,8 @@ studied at 1:02, 1:04–1:25 in 1–2 s steps, plus 0:12, 0:30, 0:45, 0:56.
 - **Railgun-class shots:** a single bright, thin white line.
 
 **Ships**
-- Engines: **no long exhaust plume.** Nozzle bells glow white-hot at the throat/rim with red-hot
-  banding; at most a faint grey haze behind.
+- Engines: no long exhaust plume in the teaser. **Overridden 2026-12-06 by user request** (see
+  "Drive plumes" below).
 - Radiator panels glow a constant deep red.
 - Bright point lights get a soft bloom and short four-point diffraction spikes — not anamorphic
   streaks.
@@ -42,7 +42,7 @@ studied at 1:02, 1:04–1:25 in 1–2 s steps, plus 0:12, 0:30, 0:45, 0:56.
 | Dim red lasers + sweep arcs | `WeaponMount._update_beam`: thin dark-red beam, plus faint fading copies (every other frame) that draw the sweep trail |
 | Muzzle sparks | `Battle.on_weapon_fired` → `Fx.Debris` warm spark burst + tiny flash |
 | Fragment glint clouds | `Fx.Debris` (MultiMesh of twinkling glints) for impacts, intercepts, flak bursts and ship deaths, streaming along the incoming round's velocity |
-| Short engine glow | `Ship._build_drive`: white-hot nozzle glow + faint short haze cone instead of a 28 m plume |
+| Drive plumes (revised 2026-12-06, see below) | `Ship._build_drive` + `shaders/drive_plume.gdshader`: bright core at the nozzle and a long soft widening plume in each hull's drive colours |
 | Red radiators | radiator emission is deep red, faintly lit at all times, brighter with heat |
 | Diffraction spikes | `LensFlares` draws soft glow + four-point spikes (main + faint diagonals); anamorphic streaks and ghosts are off by default (`LensFlares.style`) |
 | Dim dust | Dust motes are small soft dots at low alpha, so they never read as squares |
@@ -63,6 +63,32 @@ studied at 1:02, 1:04–1:25 in 1–2 s steps, plus 0:12, 0:30, 0:45, 0:56.
 | Grain / vignette | `camera_grade.gd` | grain 0.045, vignette 0.55 |
 | Impact glints | `Battle.spawn_impact` | damage x 0.5 glints (6–40), 15–60 m/s, 35° cone along the round, 1–2.5 s |
 | Wreck | `Battle.spawn_explosion` | 140 glints 8–70 m/s for 2.5–5 s + 30 sparks |
-| Drive | `Ship._update_visuals` | throat glow 1.9 m x drive scale, haze 9 m x throttle |
+| Drive plume | `Ship`, `drive_plume.gdshader` | 70 m x drive scale long (35% at idle-off fade), radius 2 -> 7.5 m x drive scale, lights in 0.12 s, dies in 0.45 s |
 | Radiators | `Ship._update_visuals` | emission 0.25 + 3 x heat^2, deep red |
 
+
+## Drive plumes (2026-12-06)
+By user request the drives no longer follow the teaser's "no plume" look. They follow a second
+reference image: a row of engines firing downward, each with a **small, intense, saturated core
+at the nozzle** (cyan, blue or orange) that turns into a **long, soft, widening plume** of
+lavender-blue glow fading out with distance. There are no hard edges: the plume reads as
+glowing gas.
+
+Implementation: `shaders/drive_plume.gdshader` on an open cone (`CylinderMesh` without caps).
+- **Edge softness:** brightness falls off with view angle (`|N·V|^2`).
+- **Core:** a hot term near the nozzle (`exp(-9·along)`).
+- **Haze:** fades down the length (`(1-along)^1.6`).
+- **Colour:** blends from the core colour to the haze colour over the first third.
+- **Throat:** a bright sphere in the core colour covers the end-on view, when you look straight
+  down your own burning drive.
+
+Colours are per hull (`HullDef.drive_color`, `drive_haze_color`):
+
+| Hull | Core | Haze |
+|---|---|---|
+| Harrow | cyan-blue | lavender |
+| Kite | orange | lavender |
+| Mauler | blue | violet |
+| Harrier | orange-red | lavender |
+
+The drive light and lens flares use the core colour.

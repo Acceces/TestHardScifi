@@ -273,10 +273,21 @@ func distance_to_hull(p: Vector3) -> float:
 
 # ------------------------------------------------------------------ visuals
 
-## Drive look (docs/visual_style.md): no long exhaust plume — a white-hot glow in the
-## nozzle throat and a faint, short haze behind it. Each pivot's +Y points out the back.
+## Drive look (docs/visual_style.md, "Drive plumes"): a bright core glow in the nozzle and a
+## long, soft, widening plume (shaders/drive_plume.gdshader) in the hull's drive colours.
+## Each pivot's +Y points out the back.
+const PLUME_LENGTH := 70.0
+var _plume_mat: ShaderMaterial
+## Smoothed plume strength: the drive lights fast and dies away more slowly.
+var _plume_k := 0.0
+
+
 func _build_drive() -> void:
 	var sum := Vector3.ZERO
+	_plume_mat = ShaderMaterial.new()
+	_plume_mat.shader = load("res://shaders/drive_plume.gdshader")
+	_plume_mat.set_shader_parameter("core_color", hull.drive_color)
+	_plume_mat.set_shader_parameter("haze_color", hull.drive_haze_color)
 	for n: Vector3 in hull.drive_nozzles:
 		var pivot := Node3D.new()
 		pivot.position = n
@@ -284,48 +295,54 @@ func _build_drive() -> void:
 		var throat := MeshInstance3D.new()
 		throat.name = "Throat"
 		throat.mesh = Fx.make_sphere_mesh()
-		throat.material_override = Fx.glow_material(Color(1.0, 0.96, 0.9), 4.0)
+		throat.material_override = Fx.glow_material(hull.drive_color.lerp(Color.WHITE, 0.35), 4.0)
 		throat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pivot.add_child(throat)
-		var haze := MeshInstance3D.new()
-		haze.name = "Haze"
+		var plume := MeshInstance3D.new()
+		plume.name = "Plume"
 		var cm := CylinderMesh.new()
-		cm.bottom_radius = 1.6 * hull.drive_scale
-		cm.top_radius = 3.2 * hull.drive_scale
+		cm.bottom_radius = 2.0 * hull.drive_scale
+		cm.top_radius = 7.5 * hull.drive_scale
 		cm.height = 1.0
-		cm.radial_segments = 12
-		cm.rings = 1
-		haze.mesh = cm
-		haze.material_override = Fx.glow_material(Color(0.7, 0.75, 0.85), 0.35)
-		haze.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		pivot.add_child(haze)
+		cm.radial_segments = 24
+		cm.rings = 8
+		cm.cap_top = false
+		cm.cap_bottom = false
+		plume.mesh = cm
+		plume.material_override = _plume_mat
+		plume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pivot.add_child(plume)
 		pivot.visible = false
 		add_child(pivot)
 		_plumes.append(pivot)
 		sum += n
 	if not hull.drive_nozzles.is_empty():
 		_drive_light = OmniLight3D.new()
-		_drive_light.light_color = Color(0.6, 0.8, 1.0)
+		_drive_light.light_color = hull.drive_color
 		_drive_light.omni_range = 90.0 * hull.drive_scale
 		_drive_light.position = sum / hull.drive_nozzles.size() + Vector3(0, 0, 8)
 		_drive_light.light_energy = 0.0
 		add_child(_drive_light)
 
 
-func _update_visuals(_dt: float) -> void:
+func _update_visuals(dt: float) -> void:
+	var target_k := clampf(drive_throttle, 0.0, 1.0)
+	_plume_k = move_toward(_plume_k, target_k, dt / (0.12 if target_k > _plume_k else 0.45))
 	var flicker := 1.0 + randf_range(-0.05, 0.05)
-	var tr := 1.9 * hull.drive_scale * (0.6 + 0.4 * drive_throttle) * flicker
-	var haze_len := 9.0 * hull.drive_scale * drive_throttle * flicker
+	var tr := 1.9 * hull.drive_scale * (0.6 + 0.4 * _plume_k) * flicker
+	var plen := PLUME_LENGTH * hull.drive_scale * (0.35 + 0.65 * _plume_k) * flicker
+	if _plume_mat:
+		_plume_mat.set_shader_parameter("intensity", _plume_k * flicker)
 	for p in _plumes:
-		p.visible = drive_throttle > 0.02
+		p.visible = _plume_k > 0.01
 		var throat := p.get_node("Throat") as MeshInstance3D
 		throat.scale = Vector3(tr, tr * 0.35, tr)
 		throat.position = Vector3(0, 0.3, 0)
-		var haze := p.get_node("Haze") as MeshInstance3D
-		haze.scale = Vector3(1, maxf(haze_len, 0.01), 1)
-		haze.position = Vector3(0, haze_len * 0.5 + 0.5, 0)
+		var plume := p.get_node("Plume") as MeshInstance3D
+		plume.scale = Vector3(1, plen, 1)
+		plume.position = Vector3(0, plen * 0.5, 0)
 	if _drive_light:
-		_drive_light.light_energy = 6.0 * drive_throttle * flicker
+		_drive_light.light_energy = 6.0 * _plume_k * flicker
 	# Radiators always glow a faint deep red, brighter as heat builds.
 	var glow := 0.25 + pow(heat / hull.heat_capacity, 2.0) * 3.0
 	for r: MeshInstance3D in _radiators:

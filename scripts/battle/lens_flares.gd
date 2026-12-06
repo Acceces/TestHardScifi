@@ -98,7 +98,7 @@ func _process(delta: float) -> void:
 			var size_k := clampf(px / 12.0, 0.15, 1.0)
 			var k := s.drive_throttle * (0.25 + 0.75 * pow(facing, 3.0)) * size_k * s.hull.drive_scale
 			if k > 0.03:
-				_sources.append({"screen": sp, "color": Color(0.6, 0.78, 1.0), "strength": minf(k, 1.3), "ghosts": facing > 0.85 and k > 0.6})
+				_sources.append({"screen": sp, "color": s.hull.drive_color, "strength": minf(k, 1.3), "ghosts": facing > 0.85 and k > 0.6})
 
 	# Missile motors: small glow + streak while burning.
 	for pr in battle.projectiles:

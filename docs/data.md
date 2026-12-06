@@ -27,6 +27,9 @@ and can be edited in the Godot inspector.
    `pd_modes` and AI tuning (`docs/ai.md`).
 2. It appears automatically in the skirmish opposition list.
 
+## Drive colours
+`HullDef.drive_color` (plume core / drive light / flare) and `drive_haze_color` (plume haze).
+
 ## Model parts (`ShipModelBuilder`)
 `{"shape": "box"|"cylinder"|"sphere", "size": Vector3, "pos": Vector3, "rot": Vector3 (deg),
 "color": Color, "accent": bool, "emit": float, "tag": "radiator"}`.

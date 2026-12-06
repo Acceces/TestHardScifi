@@ -51,3 +51,6 @@ extends Resource
 ## Local positions of drive nozzles (plumes extend toward +Z).
 @export var drive_nozzles: Array = []
 @export var drive_scale := 1.0
+## Drive plume colours: the hot core at the nozzle, and the haze it fades into.
+@export var drive_color := Color(0.45, 0.85, 1.0)
+@export var drive_haze_color := Color(0.55, 0.5, 1.0)
