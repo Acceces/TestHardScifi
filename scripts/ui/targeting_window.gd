@@ -77,19 +77,30 @@ func _to_ui(world: Vector3) -> Vector2:
 	return (cam.unproject_position(world) / _px + VIEW_POS).round()
 
 
+var _view_ship: Ship
+
+
 func update_view() -> void:
 	_fit_resolution()
 	var p := battle.player
 	var t := p.target
 	_has_target = t != null and t.alive and p.alive
-	if _has_target:
-		var to := t.global_position - p.global_position
+	if t != null:
+		_view_ship = t
+	# Keep following the last viewed ship after it dies: its wreck coasts on, and a frozen
+	# camera would have the chunks fly straight through it.
+	var v := _view_ship
+	if v != null and is_instance_valid(v) and p.alive:
+		var to := v.global_position - p.global_position
 		var dist := to.length()
 		var dir := to / maxf(dist, 0.01)
-		var size_m := t.hull.half_extents.length()
+		var size_m := v.hull.half_extents.length()
+		# Pull back on a wreck as its chunks spread.
+		if not v.alive:
+			size_m *= 1.0 + clampf((battle.elapsed - v.death_time) * 0.6, 0.0, 3.0)
 		# Same line of sight as from the player's ship, just magnified (camera slid along it).
 		_view_dist = minf(size_m * 1.6 / tan(deg_to_rad(cam.fov * 0.5)), dist)
-		cam.global_position = t.global_position - dir * _view_dist
+		cam.global_position = v.global_position - dir * _view_dist
 		cam.global_basis = FireControl.look_basis(dir, p.global_basis.y)
 	queue_redraw()
 	_markers.queue_redraw()

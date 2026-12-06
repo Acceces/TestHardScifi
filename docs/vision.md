@@ -29,7 +29,7 @@ Answers from the design discussion of 2026-12-05. Add new rows when decisions ar
 |---|---|---|
 | 1 | Project | Godot 4.7, GDScript, repo `Acceces/TestHardScifi` |
 | 3 | Dimension | 3D battles, 2D map |
-| 4 | Controls | Camera always locked on the target. Final 2026-12-05: W/S/A/D/Q/E = RCS (toward/away, left/right, up/down), Shift = main drive along the nose, Space = next target, middle mouse = nose-tracking toggle. Removed: quick boost, flight assist, roll, Tab |
+| 4 | Controls | Camera always locked on the target. Final 2026-12-05: Shift = main drive along the nose, Space = next target, middle mouse = nose-tracking toggle. Removed: quick boost, flight assist, roll, Tab Update 2026-12-06: RCS removed; the main drive and mouse rotation are the only flight controls. |
 | A | 3D movement | Full 3D movement, directions relative to the line to the target |
 | B | Orientation | Mouse steers the nose freely; middle mouse toggles nose tracking (railgun lead). Facing matters for spinal arcs and turret arcs |
 | C | Multi-target | Space cycles the single locked target; all weapons engage it |
@@ -47,7 +47,7 @@ Answers from the design discussion of 2026-12-05. Add new rows when decisions ar
 | L | Enemies | Use the same APS rules |
 | 9 | Penetration | Expressed through intercept chance per round type (railgun ~5%) |
 | 11 | System damage | Planned, not in the first build |
-| 12 | Retreat | Burning out of the fight retreats (currently: > 15 km from every enemy) |
+| 12 | Retreat | ~~Burning out of the fight retreats~~ Removed 2026-12-06 (user request): there is no disengage; a battle ends in victory, defeat or abort |
 | 13 | Resources | Heat, propellant, magazines with reload, finite missiles per battle |
 | 14 | Map fuel | No run-level propellant for now |
 | 15 | Slots | Hardpoints by type (spinal / turret / launcher) + modules + one utility slot (modules/utility not built) |

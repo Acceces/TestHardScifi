@@ -126,8 +126,8 @@ static func make_sphere_mesh() -> SphereMesh:
 	var sm := SphereMesh.new()
 	sm.radius = 1.0
 	sm.height = 2.0
-	sm.radial_segments = 12
-	sm.rings = 6
+	sm.radial_segments = 32
+	sm.rings = 16
 	return sm
 
 

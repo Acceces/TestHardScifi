@@ -4,22 +4,33 @@
 The AI writes exactly the same inputs as the player controller; it has no extra powers.
 
 ## Behaviour per frame
+Since RCS was removed (2026-12-06) the AI, like the player, can only push along its nose with
+the main drive. Every change of velocity therefore costs a turn away from the target, and the
+AI is built around that trade-off.
 1. **Target:** nearest hostile ship.
 2. **Range keeping:** desired closing speed = `(range − preferred_range) × 0.12`, clamped to
-   ±`max_closing`. Thrust radially with RCS to match it. The main drive is lit when the nose points within
-   ~30° of the needed thrust and the speed error is above 20 m/s.
-3. **Jink:** every `jink_interval` (random min..max) seconds, pick a new random sideways push
-   of strength `jink_strength`. This is what makes lead solutions miss.
-4. **Lateral brake:** if sideways relative speed exceeds `max_lateral_speed`, push against it.
-5. **Facing:** `face_target` ships keep the nose on the spinal weapon's lead (or on the
-   target); others point the nose along their thrust so they get full main-drive acceleration.
-6. **Weapons:** `Ship.ai_fire_all` — every trigger held, salvo (AI ignores fire groups), but a
+   ±`max_closing`. Only the closing speed is steered: matching the target's sideways velocity
+   would mean turning away every time it jinks (tried first; both sides spent whole fights
+   nose-off and soak runs stalled for 4+ minutes).
+3. **Manoeuvre vs attack (hysteresis):** when the closing-speed error exceeds the deadband
+   (`max(max_closing × 0.3, 150)` m/s) the AI **manoeuvres**: turns the nose along the needed
+   change and burns once within ~20° (`ALIGN_COS` 0.94). It stops below 40% of the deadband,
+   then **attacks** for at least `ATTACK_MIN_TIME` (2.5 s): nose on the target (on the
+   spinal weapon's lead for `face_target` ships). Inside that window only an error above 3×
+   the deadband starts a new manoeuvre.
+4. **Jink:** every `jink_interval` × 3 (`JINK_INTERVAL_SCALE`) seconds, if not in the attack
+   window, a short sideways burn worth `max_lateral_speed × jink_strength × 0.5` m/s,
+   perpendicular to the target line on the side closest to where the nose already points.
+   This is what makes lead solutions miss.
+5. **Weapons:** `Ship.ai_fire_all` — every trigger held, salvo (AI ignores fire groups), but a
    shot is skipped when the targeting computer's hit odds are below `AI_MIN_CONFIDENCE` (0.1),
-   so the AI doesn't spray autocannon fire at targets 15 km away.
-7. **Threats** (every `reaction_time` s, at most one dodge per 2 s):
-   - an enemy railgun is charging at it and past 40% charge → **dodge**: full sideways RCS
-     for 0.9 s (overrides other movement), with probability `dodge_chance`;
-   - a missile homing on it gets within 4 km → one dodge roll per missile.
+   so the AI doesn't spray autocannon fire at targets 15 km away. Turrets keep firing during
+   manoeuvres; the spinal railgun only when the nose comes back.
+6. **Threats** (every `reaction_time` s, at most one dodge per `DODGE_COOLDOWN` 2.5 s):
+   - an enemy railgun is charging at it and past 40% charge → **dodge** with probability
+     `dodge_chance`: turn to the nearest direction perpendicular to the threat and burn for
+     `DODGE_TIME` (0.8 s of burn; turning time is extra, capped at 3 s);
+   - a missile homing on it gets within range → one dodge roll per missile.
 
 ## Enemy archetypes
 | Enemy | Preferred range | Style |
@@ -29,5 +40,5 @@ The AI writes exactly the same inputs as the player controller; it has no extra 
 | Harrier | 20 km | missile salvos from two pods, flak on PD, faces its thrust |
 
 ## Debug autopilot
-`--autopilot` flies the player with an `EnemyDef` built in code (`preferred_range` 1500,
-`face_target` true, `dodge_chance` 0.5) for unattended tests.
+`--autopilot` flies the player with an `EnemyDef` built in code (`preferred_range` 7500,
+`face_target` true) for unattended tests.

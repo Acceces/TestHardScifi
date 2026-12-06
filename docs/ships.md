@@ -3,23 +3,22 @@
 `scripts/battle/ship.gd` (`Ship`), data in `data/hulls/*.tres` (`HullDef`).
 
 Every ship — player or AI — is the same class. A controller writes these inputs each frame:
-`thrust_input` (RCS direction, world vector, ≤1), `main_drive`, `desired_basis`, `target`,
+`main_drive`, `desired_basis`, `target`,
 `aim_local`, and the fire group triggers (`groups`, or `ai_fire_all` for AI).
 
-## Translation: RCS and the main drive (revised 2026-12-05)
-Two separate systems:
-- **RCS** — the translation keys (W/S/A/D/Q/E). Thrusters that push in any direction at
-  `rcs_accel` (Harrow 18 m/s², ≈1.8 g). Weak, but independent of facing.
-- **Main drive** — **Shift**. Lights the drive at `main_accel` (Harrow 540 m/s², ≈55 g; 9x the original after two tripling passes on 2026-12-06) and
-  pushes the ship **wherever the nose points**, whatever the translation keys are doing.
-  Adds `drive_heat_per_second` while it burns.
+## Translation: main drive only (revised 2026-12-06)
+- **Main drive** — **Shift**. Lights the drive at `main_accel` (Harrow 540 m/s², ≈55 g; 9x the
+  original after two tripling passes on 2026-12-06) and pushes the ship **wherever the nose
+  points**. Adds `drive_heat_per_second` while it burns.
+- **No RCS.** Sideways translation thrusters (W/S/A/D/Q/E, `rcs_accel`) were removed on
+  2026-12-06 at the user's request: the ship is moved by the main drive and mouse rotation only.
 
-Both can run at once (their accelerations add). So **where you point the ship decides where
-real acceleration goes**: to change velocity fast you must swing the nose (and the drive)
-that way, which takes the spinal railgun off target. This is the core movement/facing trade-off.
+So **where you point the ship decides where acceleration goes**: to change velocity you must
+swing the nose (and the drive) that way, which takes the spinal railgun off target. Dodging a
+railgun charge means turning sideways and burning. This is the core movement/facing trade-off.
 
 There is no flight assist and no quick boost (both removed 2026-12-05): velocity persists
-until you cancel it yourself with RCS or by turning and burning the drive.
+until you cancel it yourself by turning and burning the drive.
 
 ## Rotation
 The attitude controller steers toward `desired_basis` with a bang-bang profile limited by
@@ -34,7 +33,7 @@ until it is toggled off. HUD tag `TRACK`.
 ## Propellant
 **Currently unlimited** (`Ship.UNLIMITED_PROPELLANT = true`, 2026-12-06, user request): nothing is
 used up and the HUD/loadout show "Unlimited". With the switch off, `propellant_dv` is the
-battle's delta-v budget (Harrow 4000 m/s); every m/s of acceleration (main drive and RCS) is
+battle's delta-v budget (Harrow 4000 m/s); every m/s of main-drive acceleration is
 subtracted, and at zero the ship can only rotate.
 Refills after each battle (decision #14).
 
@@ -54,9 +53,28 @@ See the comments in `scripts/data/hull_def.gd`. Layout fields:
 - `model_parts`, `drive_nozzles`, `drive_scale` — placeholder visuals (`ShipModelBuilder`).
 
 ## Current hulls
-| Hull | Role | Integrity | APS / Reserve | Main drive / RCS | Turn | Hardpoints |
+| Hull | Role | Integrity | APS / Reserve | Main drive | Turn | Hardpoints |
 |---|---|---|---|---|---|---|
-| Harrow (player) | corvette | 300 | 120 / 400 | 540 / 18 | 70°/s | spinal, dorsal turret, ventral turret, launcher cells |
-| Kite | interceptor | 90 | 40 / 60 | 810 / 30 | 120°/s | dorsal turret |
-| Mauler | gunship | 260 | 140 / 300 | 360 / 12 | 45°/s | spinal, dorsal turret, ventral turret |
-| Harrier | missile boat | 150 | 80 / 150 | 495 / 18 | 60°/s | 2 launchers, dorsal turret |
+| Harrow (player) | corvette | 300 | 120 / 400 | 540 m/s² | 70°/s | spinal, dorsal turret, ventral turret, launcher cells |
+| Kite | interceptor | 90 | 40 / 60 | 810 m/s² | 120°/s | dorsal turret |
+| Mauler | gunship | 260 | 140 / 300 | 360 m/s² | 45°/s | spinal, dorsal turret, ventral turret |
+| Harrier | missile boat | 150 | 80 / 150 | 495 m/s² | 60°/s | 2 launchers, dorsal turret |
+
+## Destruction (2026-12-06, made violent the same day)
+At 0 Integrity `Ship._die` shuts the mounts down, spawns the death blast
+(`Battle.spawn_explosion`, moving with the ship's velocity) and calls `_break_apart`: the
+model's parts are split into 4–6 chunks at random cut points along the hull (Z), and each part
+has a 30% chance to tear loose on its own (hulls with more than 4 parts). Every chunk becomes a
+`Wreck` node (`scripts/battle/wreck.gd`) under the battle's effects root with:
+- the ship's velocity plus an outward kick of 50–130 m/s (2x for 1–2 part chunks) and ±25 m/s
+  of random spread;
+- a fast tumble, 0.8–2.2 rad/s (2.5x for small chunks);
+- scorched, darkened materials (window strips and radiators go dark); about 40% of the parts
+  glow orange-hot and cool over a few seconds (`Wreck.COOL_TIME` 3 s);
+- a trail of orange sparks while hot;
+- 0–2 **secondary blasts** (`Battle.spawn_secondary`, fuel/ammo cooking off) 0.25–2 s after
+  the kill, each shoving the chunk 20–60 m/s, spinning it up and re-heating it.
+
+Wrecks persist for the rest of the battle, stop while paused, and have no collision. The dead
+`Ship` node stays hidden but keeps coasting with its last velocity, so the camera's 0.5 s kill
+hold and the telescope (which keeps following the last viewed ship) stay centred on the wreck.

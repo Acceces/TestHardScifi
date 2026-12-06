@@ -15,7 +15,7 @@ driven by a temporary skirmish test bench.
 ```bash
 godot --path .                      # skirmish menu -> battle
 godot --path . -- --autostart       # straight into the default battle
-godot --headless --path . -- --autostart --autopilot --log --exit-on-end   # unattended test
+godot --headless --fixed-fps 30 --disable-vsync --path . -- --autostart --autopilot --log --exit-on-end --max-time=240   # fast unattended soak (~30 s)
 ```
 More flags and the screenshot workflow: `docs/debugging.md`.
 After adding/renaming a `class_name` script, run `godot --headless --path . --import` once
@@ -57,7 +57,7 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
 ## Current state (2026-12-05)
 Combat vertical slice: 1 player hull (Harrow), 3 enemies (Kite, Mauler, Harrier),
 6 weapons (railgun, autocannon, flak, laser, guided missiles, interceptor missiles),
-APS + APS Reserve + Integrity, heat, propellant, RCS + Shift main drive, nose tracking, telescope
+APS + APS Reserve + Integrity, heat, propellant, Shift main drive only (no RCS), break-apart wrecks, nose tracking, telescope
 targeting window with draggable aim point, Expanse-style long-lens camera, AI, HUD.
 UI restyled to the Field Console style with structured tooltips and transitions.
 Customizable weapon groups (start with 1, up to 6, unbound keys set per group, fire at will by hit odds, salvo/ripple).

@@ -41,8 +41,10 @@ the test uses both objects' start and end positions. That is why projectiles upd
 |---|---|
 | `victory` | No living enemies |
 | `defeat` | Player Integrity reaches 0 |
-| `retreat` | Player is more than `RETREAT_DISTANCE` (60 km) from every living enemy |
 | `aborted` | Player pauses (Esc) and presses Enter |
+
+There is no retreat/disengage result (removed 2026-12-06, user request): flying away from the
+fight no longer ends it.
 
 The simulation keeps running behind the end banner (enemies drift, effects finish), but the
 player's controls are cut. Enter returns to the skirmish menu.

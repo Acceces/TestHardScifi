@@ -261,7 +261,7 @@ func _guide(dt: float) -> void:
 func destroy_by_pd() -> void:
 	if not alive:
 		return
-	battle.add_flare(global_position, Color(1.0, 0.85, 0.6), 0.3, 0.2, velocity)
+	battle.add_kill_flare(global_position, velocity, true, Color(1.0, 0.85, 0.6))
 	battle.spawn_flash(global_position, Color(1.0, 0.8, 0.55), maxf(0.5, Fx.pixel_world(global_position) * 1.5), 0.06, 5.0)
 	battle.spawn_debris(global_position, velocity, velocity, 14, Vector2(10, 40), 30.0, Vector2(1.0, 2.2), Color(1, 1, 1), 2.5, 0.1, true)
 	_remove()
@@ -270,7 +270,7 @@ func destroy_by_pd() -> void:
 func destroy_intercepted() -> void:
 	if not alive:
 		return
-	battle.add_flare(global_position, Color(1.0, 0.95, 0.9), 0.3 if is_missile else 0.2, 0.18, velocity)
+	battle.add_kill_flare(global_position, velocity, is_missile, Color(1.0, 0.95, 0.9))
 	# Hard-kill intercept: a pinpoint flash and the round's fragments streaming on.
 	battle.spawn_flash(global_position, Color(1.0, 0.95, 0.9), maxf(0.25 if not is_missile else 0.5, Fx.pixel_world(global_position) * 1.5), 0.05, 5.0)
 	battle.spawn_debris(global_position, velocity, velocity, 10 if not is_missile else 18, Vector2(10, 50), 25.0, Vector2(0.8, 2.0), Color(1, 1, 1), 2.5, 0.1, true)

@@ -1,7 +1,7 @@
 # Roadmap, open questions, known issues
 
 ## Done — combat vertical slice (2026-12-05)
-- 3D Newtonian ships: RCS translation + nose-only main drive (Shift), bang-bang attitude
+- 3D Newtonian ships: nose-only main drive (Shift), no RCS (removed 2026-12-06), bang-bang attitude
   control, nose tracking toggle, heat, propellant
 - APS / APS Reserve / Integrity with real per-round interception and saturation
 - Weapons: railgun (charged), autocannon, flak (time + proximity fuse), laser, guided
@@ -31,7 +31,7 @@
   spike flares (`visual_style.md`)
 
 ## Next up (combat layer)
-- Playtest pass on feel: mouse sensitivity, camera offsets, turn rates, RCS vs drive balance
+- Playtest pass on feel: mouse sensitivity, camera offsets, turn rates, turn rate vs drive balance
   (no flight assist or quick boost any more: check that railgun charges are still dodgeable)
 - Balance pass (missile pressure vs PD, railgun lethality, autocannon vs APS saturation)
 - Utility slot + first abilities (decoy flares, ECM burst, emergency APS recharge) — as
@@ -65,13 +65,13 @@
 - Propellant is unlimited for now (2026-12-06). Before that, long fights (~3 min) burned every
   ship's tank to zero and they drifted apart; with 9x drives it would drain in well under a
   minute. Needs a propellant/AI economy pass before the budget is switched back on.
-- After the projectile speed-up (2026-12-06) fights resolve in 30–60 s again. A 15 km/s railgun
-  slug arrives in under a second; with RCS still at 18 m/s² there is almost no way to sidestep
-  it after the charge warning. Consider scaling RCS up (or a faster dodge) so the railgun stays
-  dodgeable.
+- RCS removed (2026-12-06): dodging a railgun now means turning sideways and burning, so
+  heavy ships (Mauler 45°/s) barely dodge. Autopilot soaks vs Kite + Mauler: 4/4 victories in
+  66–221 s (was ~30 s with RCS). Watch whether fights now drag; shorter `ATTACK_MIN_TIME` or
+  more aggressive `preferred_range` values are the first knobs.
 - With autocannon PD on, two Harriers were survived in 2 of 4 autopilot runs after the second
   drive tripling (3 of 3 before) — likely noise, worth rechecking in play.
-- Destroyed ships are hidden but keep drifting; there are no wreck models.
+- Wreck chunks have no collision and never despawn (fine for skirmish-sized battles).
 - Ships don't collide with each other.
 - Turrets have no slew rate (instant traverse within arc).
 - `Ship` hit boxes are single oriented boxes.

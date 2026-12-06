@@ -8,12 +8,6 @@ extends Node
 const GROUP_COUNT := 6
 
 const KEYS := {
-	"thrust_forward": [KEY_W],
-	"thrust_back": [KEY_S],
-	"thrust_left": [KEY_A],
-	"thrust_right": [KEY_D],
-	"thrust_up": [KEY_Q],
-	"thrust_down": [KEY_E],
 	"main_drive": [KEY_SHIFT],
 	"cycle_target": [KEY_SPACE],
 	"marker_mode": [KEY_ALT],
@@ -43,8 +37,6 @@ const SHORT_KEYS := {
 }
 
 const LABELS := {
-	"thrust_forward": "Thrust toward target", "thrust_back": "Thrust away", "thrust_left": "Strafe left",
-	"thrust_right": "Strafe right", "thrust_up": "Strafe up", "thrust_down": "Strafe down",
 	"main_drive": "Main drive", "nose_track": "Nose tracking", "cycle_target": "Next target",
 	"marker_mode": "Aim point drag", "pd_toggle": "Point defense", "pause": "Pause", "confirm": "Confirm",
 	"help": "Controls", "zoom_in": "Zoom in", "zoom_out": "Zoom out",

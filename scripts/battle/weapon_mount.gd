@@ -7,6 +7,9 @@ extends RefCounted
 const FAW_CONFIDENCE := 0.5
 ## AI ships hold every trigger but skip shots below these odds (no autocannon spray at 15 km).
 const AI_MIN_CONFIDENCE := 0.1
+## Share of a target's main-drive acceleration assumed available for sideways dodging
+## (it has to turn first). Used by the hit-odds estimate.
+const DODGE_ACCEL_FRACTION := 0.25
 ## Temporary (2026-12-06, user request): reserves never run out; magazines still reload.
 ## Set false to restore WeaponDef.total_ammo per battle.
 const UNLIMITED_AMMO := true
@@ -219,7 +222,7 @@ func _compute_solution() -> void:
 
 
 ## Hit odds: target size against the miss expected from dispersion at this range plus how
-## far the target could dodge with its RCS during the round's flight time. Missiles and
+## far the target could dodge (turn and burn) during the round's flight time. Missiles and
 ## lasers use range bands instead. Point-defense targets always count as good odds.
 func _estimate_confidence(dist: float) -> float:
 	if not (engaged_target is Ship):
@@ -232,7 +235,8 @@ func _estimate_confidence(dist: float) -> float:
 	var t := engaged_target as Ship
 	var size := t.radius() * 0.6
 	var spread_miss := dist * tan(deg_to_rad(def.spread_deg))
-	var dodge := 0.5 * t.hull.rcs_accel * lead_time * lead_time
+	# Without RCS a target dodges by turning and burning: allow a fraction of its main drive.
+	var dodge := 0.5 * t.hull.main_accel * DODGE_ACCEL_FRACTION * lead_time * lead_time
 	return clampf(size / maxf(spread_miss + dodge, 0.01), 0.0, 1.0)
 
 

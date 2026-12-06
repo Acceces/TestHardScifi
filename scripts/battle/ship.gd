@@ -29,8 +29,6 @@ var death_time := -1.0
 var mounts: Array[WeaponMount] = []
 
 # --- control inputs (written by the controller)
-## Desired RCS thrust direction in world space, length <= 1.
-var thrust_input := Vector3.ZERO
 ## Main drive firing: full main-drive thrust along the nose.
 var main_drive := false
 ## The player's nose-tracking toggle is on (HUD only; the controller does the steering).
@@ -98,6 +96,8 @@ func forward() -> Vector3:
 
 func tick(dt: float) -> void:
 	if not alive:
+		# The (invisible) dead ship keeps coasting so camera/HUD holds follow the wreck.
+		global_position += velocity * dt
 		return
 	_update_rotation(dt)
 	_update_translation(dt)
@@ -172,14 +172,13 @@ func _update_rotation(dt: float) -> void:
 
 
 func _update_translation(dt: float) -> void:
-	# Translation keys are RCS only, in any direction. The main drive is separate: it can
-	# only push along the nose, and only while `main_drive` is on (Shift / AI).
+	# The main drive is the only thruster (RCS removed 2026-12-06): it pushes along the nose
+	# while `main_drive` is on (Shift / AI). To move somewhere, turn and burn.
 	var accel := Vector3.ZERO
 	drive_throttle = 0.0
 	if propellant > 0.0:
-		accel = thrust_input.limit_length(1.0) * hull.rcs_accel
 		if main_drive:
-			accel += forward() * hull.main_accel
+			accel = forward() * hull.main_accel
 			drive_throttle = 1.0
 			heat += hull.drive_heat_per_second * dt
 		if not UNLIMITED_PROPELLANT:
@@ -237,9 +236,61 @@ func _die() -> void:
 	death_time = battle.elapsed
 	for m in mounts:
 		m.shutdown()
-	battle.spawn_explosion(global_position, radius() * 1.6)
+	battle.spawn_explosion(global_position, radius() * 1.6, velocity)
+	_break_apart()
 	visible = false
 	destroyed.emit(self)
+
+
+## Splits the model into 4-6 chunks along the hull (plus the odd loose part) that tumble
+## away as Wreck nodes. Cut points are random, so every kill breaks differently.
+func _break_apart() -> void:
+	var parts: Array = []
+	for c in _model.get_children():
+		if c is MeshInstance3D:
+			parts.append(c)
+	if parts.is_empty():
+		return
+	var zmin := INF
+	var zmax := -INF
+	for mi: MeshInstance3D in parts:
+		zmin = minf(zmin, mi.position.z)
+		zmax = maxf(zmax, mi.position.z)
+	var n := randi_range(4, 6)
+	var cuts: Array[float] = []
+	for i in n - 1:
+		cuts.append(lerpf(zmin, zmax, (float(i) + randf_range(0.6, 1.4)) / float(n)))
+	cuts.sort()
+	var chunks: Array = []
+	for i in n:
+		chunks.append([])
+	for mi: MeshInstance3D in parts:
+		var k := 0
+		while k < cuts.size() and mi.position.z > cuts[k]:
+			k += 1
+		# Small bits sometimes tear loose on their own.
+		if randf() < 0.3 and parts.size() > 4:
+			chunks.append([mi])
+		else:
+			chunks[k].append(mi)
+	var centre := global_position
+	for chunk: Array in chunks:
+		if chunk.is_empty():
+			continue
+		var local := Vector3.ZERO
+		for mi: MeshInstance3D in chunk:
+			local += mi.position
+		local /= float(chunk.size())
+		var w := Wreck.new()
+		battle.add_wreck(w)
+		w.global_transform = Transform3D(global_basis, global_transform * local)
+		var out := (w.global_position - centre)
+		out = out.normalized() if out.length_squared() > 1.0 else FireControl.random_unit()
+		var small := chunk.size() <= 2
+		# Violent (2026-12-06): chunks are blown out hard and tumble fast; small bits fastest.
+		var kick := out * randf_range(50.0, 130.0) * (2.0 if small else 1.0) + FireControl.random_unit() * 25.0
+		var spin := FireControl.random_unit() * randf_range(0.8, 2.2) * (2.5 if small else 1.0)
+		w.setup(battle, chunk, velocity + kick, spin, randf_range(0.7, 1.0))
 
 
 # ------------------------------------------------------------------ geometry

@@ -34,8 +34,9 @@ A mount takes the strongest level among its groups. It fires freely if any engag
 holds it; if it is only in engaged ripple groups, it waits for that group's ripple token.
 
 **Hit odds** (`WeaponMount._estimate_confidence`):
-- unguided rounds: `target size / (dispersion miss at range + RCS dodge distance during the
-  round's flight time)` — so fire at will holds fire at long range against agile targets and
+- unguided rounds: `target size / (dispersion miss at range + dodge distance during the
+  round's flight time)`, the dodge being a sideways burn at 25% of the target's main drive
+  (`DODGE_ACCEL_FRACTION`: it has to turn before it can burn) — so fire at will holds fire at long range against agile targets and
   opens up as the range closes or against sluggish ships;
 - lasers: good only inside full-power range (`falloff_start`);
 - missiles: good within 70% of max range;

@@ -95,6 +95,11 @@ func start_battle(cfg: Dictionary) -> void:
 	b.debug_sun_ahead = _args.has("sun-ahead")
 	b.finished.connect(_on_battle_finished)
 	_swap(b)
+	if _args.has("kill-at"):
+		# Debug: destroy the player's target at T seconds (wreck / break-apart checks).
+		get_tree().create_timer(float(_args["kill-at"])).timeout.connect(func() -> void:
+			if is_instance_valid(b) and b.player.target and b.player.target.alive:
+				b.player.target.take_damage(1e9, b.player.target.global_position))
 	if _args.has("pause-at"):
 		get_tree().create_timer(float(_args["pause-at"])).timeout.connect(func() -> void:
 			if is_instance_valid(b):
@@ -131,6 +136,13 @@ func _parse_args() -> void:
 		t.wait_time = 0.5
 		t.autostart = true
 		t.timeout.connect(func() -> void:
-			if _current is Battle and (_current as Battle).result != "":
+			if not _current is Battle:
+				return
+			var b := _current as Battle
+			# --max-time=N (battle seconds) caps soak runs that stall into a standoff.
+			if b.result == "" and _args.has("max-time") and b.elapsed >= float(_args["max-time"]):
+				print("[Battle] stopped: max-time %ss reached" % _args["max-time"])
+				get_tree().quit()
+			elif b.result != "":
 				get_tree().quit())
 		add_child(t)

@@ -55,7 +55,8 @@ Over everything 3D (still under the HUD), `CameraGrade` adds film grain and a vi
 | Explosions (`Battle.spawn_explosion`) | by blast size, 0.9 s fade | when large |
 | Railgun discharges | 0.25 s | yes |
 | Impacts on ships (`Battle.spawn_impact`) | damage / 70, 0.25–0.8, 0.25 s, rides with the target | no |
-| Flak bursts, missiles shot down (PD or APS) | 0.2–0.35, ~0.2 s, rides with the debris | no |
+| Flak bursts | 0.35, 0.2 s | no |
+| Rounds and missiles shot down (APS, PD fire, flak; `Battle.add_kill_flare`) | missiles 1.0 for 0.4 s, rounds 0.65 for 0.3 s; APS kills white, PD/flak kills warm; rides with the fragments. Raised from 0.2–0.3 on 2026-12-06 so kills read | missiles only |
 
 `Battle.add_flare(pos, color, strength, life)` adds a transient source. `LensFlares.strength`
 scales everything (0 disables). Flares are not occluded except the sun.

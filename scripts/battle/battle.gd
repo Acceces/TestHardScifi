@@ -10,8 +10,6 @@ signal finished(result: String)
 
 const PLAYER_TEAM := 0
 const ENEMY_TEAM := 1
-## Burning this far away from every living enemy ends the battle as a retreat.
-const RETREAT_DISTANCE := 60000.0
 const ENEMY_SPAWN_DISTANCE := 25000.0
 
 var config: Dictionary = {}
@@ -32,7 +30,7 @@ var hud: BattleHUD
 var dust: DustField
 var flares: LensFlares
 var sun: DirectionalLight3D
-## "" while fighting, then "victory" / "defeat" / "retreat" / "aborted".
+## "" while fighting, then "victory" / "defeat" / "aborted".
 var result := ""
 var paused := false
 var elapsed := 0.0
@@ -314,15 +312,9 @@ func _check_end() -> void:
 	if not player.alive:
 		_end("defeat")
 		return
-	var enemies := enemies_of(player)
-	if enemies.is_empty():
+	# No retreat: burning away no longer ends the battle (removed 2026-12-06, user request).
+	if enemies_of(player).is_empty():
 		_end("victory")
-		return
-	var nearest := INF
-	for e in enemies:
-		nearest = minf(nearest, e.global_position.distance_to(player.global_position))
-	if nearest > RETREAT_DISTANCE:
-		_end("retreat")
 
 
 func _end(r: String) -> void:
@@ -333,7 +325,6 @@ func _end(r: String) -> void:
 			for g in s.groups:
 				g.held = false
 				g.latched = false
-			s.thrust_input = Vector3.ZERO
 			s.main_drive = false
 	save_groups()
 	print("[Battle] ended: %s after %.1fs" % [r, elapsed])
@@ -431,24 +422,51 @@ func add_flare(pos: Vector3, color: Color, strength: float, life: float, vel := 
 		flares.add_transient(pos, color, strength, life, vel)
 
 
-func spawn_explosion(pos: Vector3, radius: float) -> void:
-	# A brief white-hot flash, then the wreck becomes a slowly dispersing cloud of glints.
-	add_flare(pos, Color(1.0, 0.9, 0.8), clampf(radius / 25.0, 0.6, 1.6), 0.6)
-	spawn_flash(pos, Color(1.0, 0.97, 0.9), radius * 0.6, 0.3, 10.0)
-	spawn_flash(pos, Color(1.0, 0.55, 0.25), radius * 0.35, 0.7, 4.0)
-	spawn_debris(pos, Vector3.ZERO, Vector3.ZERO, 140, Vector2(8, 70), 180.0, Vector2(2.5, 5.0), Color(1, 1, 1), 2.5, 0.2, true)
-	spawn_debris(pos, Vector3.ZERO, Vector3.ZERO, 30, Vector2(40, 140), 180.0, Vector2(0.3, 0.9), Color(1.0, 0.6, 0.25), 4.0, 0.15, false)
+## Lens flare where a round or missile is shot down (APS, PD fire, flak). Bright enough to
+## read as a kill at any range (the earlier 0.2-0.3 flares went unnoticed; 2026-12-06).
+func add_kill_flare(pos: Vector3, vel: Vector3, missile: bool, color := Color(1.0, 0.9, 0.75)) -> void:
+	add_flare(pos, color, 1.0 if missile else 0.65, 0.4 if missile else 0.3, vel)
+
+
+## Adds a tumbling chunk of a destroyed ship (Ship._break_apart).
+func add_wreck(w: Wreck) -> void:
+	_fx_root.add_child(w)
+
+
+## A ship's death blast (made violent 2026-12-06): blinding flash and flare, a fireball, a
+## fast shell of white-hot fragments and sparks, then a slower glinting cloud. Everything moves
+## with the dying ship's velocity so it doesn't get left behind at km/s.
+func spawn_explosion(pos: Vector3, radius: float, vel := Vector3.ZERO) -> void:
+	add_flare(pos, Color(1.0, 0.9, 0.8), clampf(radius / 15.0, 1.0, 2.6), 0.9, vel)
+	spawn_flash(pos, Color(1.0, 0.97, 0.9), radius * 1.1, 0.35, 16.0, vel)
+	spawn_flash(pos, Color(1.0, 0.6, 0.25), radius * 0.7, 1.1, 6.0, vel)
+	spawn_flash(pos, Color(1.0, 0.35, 0.1), radius * 0.45, 1.8, 3.0, vel)
+	# Fast fragment shell, sparks, then the slow glint cloud.
+	spawn_debris(pos, vel, Vector3.ZERO, 120, Vector2(150, 450), 180.0, Vector2(0.6, 1.6), Color(1.0, 0.85, 0.6), 6.0, 0.35, false)
+	spawn_debris(pos, vel, Vector3.ZERO, 80, Vector2(60, 260), 180.0, Vector2(0.5, 1.4), Color(1.0, 0.5, 0.2), 5.0, 0.25, false)
+	spawn_debris(pos, vel, Vector3.ZERO, 220, Vector2(10, 110), 180.0, Vector2(3.0, 7.0), Color(1, 1, 1), 2.5, 0.25, true)
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.7, 0.4)
-	l.omni_range = radius * 6.0
+	l.omni_range = radius * 10.0
 	_fx_root.add_child(l)
 	l.global_position = pos
 	var tw := l.create_tween()
-	l.light_energy = 12.0
-	tw.tween_property(l, "light_energy", 0.0, 1.2)
+	l.light_energy = 24.0
+	tw.tween_property(l, "light_energy", 0.0, 1.6)
 	tw.tween_callback(l.queue_free)
-	if camera and pos.distance_to(player.global_position) < 3000.0:
-		camera.add_shake(0.3)
+	if camera:
+		var d := pos.distance_to(player.global_position)
+		camera.add_shake(clampf(1.0 - d / 30000.0, 0.15, 0.7))
+
+
+## A smaller blast on a wreck chunk (fuel/ammo cooking off) a moment after the kill.
+func spawn_secondary(pos: Vector3, vel: Vector3, radius: float) -> void:
+	add_flare(pos, Color(1.0, 0.75, 0.5), clampf(radius / 20.0, 0.5, 1.2), 0.5, vel)
+	spawn_flash(pos, Color(1.0, 0.85, 0.6), radius, 0.25, 10.0, vel)
+	spawn_flash(pos, Color(1.0, 0.45, 0.15), radius * 0.6, 0.7, 4.0, vel)
+	spawn_debris(pos, vel, Vector3.ZERO, 50, Vector2(60, 220), 180.0, Vector2(0.4, 1.1), Color(1.0, 0.6, 0.25), 5.0, 0.25, false)
+	if camera and pos.distance_to(player.global_position) < 15000.0:
+		camera.add_shake(0.12)
 
 
 func spawn_beam(a: Vector3, b: Vector3, color: Color, width: float, life: float, energy := 4.0) -> void:

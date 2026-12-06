@@ -7,10 +7,7 @@ Weapon-group keys are set per group in the group editor and start **unbound**
 
 | Input | Action | Notes |
 |---|---|---|
-| W / S | RCS toward / away from target | relative to the target line |
-| A / D | RCS left / right | camera right |
-| Q / E | RCS up / down | camera up |
-| Shift (hold) | Main drive | full drive thrust wherever the nose points |
+| Shift (hold) | Main drive | the only thruster: full thrust wherever the nose points (RCS removed 2026-12-06) |
 | Mouse | Steer the nose | yaw/pitch around camera axes |
 | Middle mouse | Nose tracking on/off | keeps the nose on the target / railgun lead; mouse steering ignored while on |
 | Space | Next target | resets the aim point |

@@ -2,9 +2,8 @@ class_name PlayerController
 extends Node
 ## Turns keyboard/mouse input into Ship control inputs. See docs/controls.md.
 ##
-## Translation keys fire RCS thrusters relative to the line toward the locked target
-## (W = toward it), with camera right/up for strafing. Shift lights the main drive, which
-## pushes along the nose. The mouse steers the ship's desired orientation; with Alt held
+## There are no translation thrusters: Shift lights the main drive, which pushes along the
+## nose, so moving means turning the ship and burning. The mouse steers the ship's desired orientation; with Alt held
 ## it moves the aim marker in the targeting window instead. Middle mouse toggles nose
 ## tracking: the attitude computer keeps the nose on the target (railgun lead), and mouse
 ## steering is ignored until it is toggled off.
@@ -53,8 +52,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				battle.hud.targeting.set_preset(i)
 
 
-func tick(dt: float) -> void:
-	var cam := battle.camera
+func tick(_dt: float) -> void:
 	var t := ship.target
 	# A destroyed target stays locked for DEATH_HOLD seconds (the camera watches it break up),
 	# then the next nearest enemy is picked.
@@ -65,16 +63,6 @@ func tick(dt: float) -> void:
 			_set_target(t)
 	if t != null and not t.alive:
 		t = null
-	var fwd := -cam.global_basis.z
-	if t:
-		fwd = (t.global_position - ship.global_position).normalized()
-	var right := (cam.global_basis.x - fwd * cam.global_basis.x.dot(fwd)).normalized()
-	var up := right.cross(fwd).normalized()
-
-	var input := fwd * Input.get_axis("thrust_back", "thrust_forward") \
-		+ right * Input.get_axis("thrust_left", "thrust_right") \
-		+ up * Input.get_axis("thrust_down", "thrust_up")
-	ship.thrust_input = input.limit_length(1.0)
 	ship.main_drive = Input.is_action_pressed("main_drive")
 
 	if ship.tracking and t:

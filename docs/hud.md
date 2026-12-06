@@ -12,7 +12,7 @@ screen edges with 8 px gaps. The telescope panel is a separate control (`targeti
 | **Ship overlay ring** | around the locked target (moved there 2026-12-05 so nothing needs a glance away from the target) | See below |
 | **Telescope panel** | bottom-right, 420 px | See `targeting.md` |
 | **Controls drawer** | top-left under the ribbon | F1. Key captions + actions |
-| **Pause / result panel** | centre | Title (Paused / Targets destroyed / Ship lost / Disengaged / Aborted), readouts TIME, INTEGRITY, HOSTILES DOWN, key prompts as equal-width buttons |
+| **Pause / result panel** | centre | Title (Paused / Targets destroyed / Ship lost / Aborted), readouts TIME, INTEGRITY, HOSTILES DOWN, key prompts as equal-width buttons |
 | **Weapon group editor** | under the pause panel, while paused | `GroupEditor` (`weapon_groups.md`), wipes in/out |
 
 ## Ship overlay ring

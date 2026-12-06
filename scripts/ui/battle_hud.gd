@@ -15,10 +15,7 @@ const RIGHT_W := 300.0
 const LINE_H := 17.0
 const CENTER_W := 760.0
 const HELP_ROWS := [
-	["W / S", "Close / open range to target"],
-	["A / D", "Strafe left / right"],
-	["Q / E", "Strafe up / down"],
-	["Shift", "Main drive (pushes along the nose)"],
+	["Shift", "Main drive: the only thruster, pushes along the nose"],
 	["Mouse", "Steer the nose"],
 	["MMB", "Nose tracking on / off"],
 	["Group keys", "Fire a group / toggle its fire at will (set in the group editor)"],
@@ -168,8 +165,8 @@ func _draw_center_panel(c: Control, full: Vector2) -> void:
 	# Opaque under the overlap so world markers don't ghost through.
 	c.draw_rect(Rect2(Vector2.ZERO, full), UiStyle.BACKGROUND, true)
 	UiStyle.draw_panel(c, Rect2(Vector2.ZERO, full))
-	var titles := {"victory": "Targets destroyed", "defeat": "Ship lost", "retreat": "Disengaged", "aborted": "Aborted"}
-	var colours := {"victory": UiStyle.GOOD, "defeat": UiStyle.HOSTILE, "retreat": UiStyle.WARNING}
+	var titles := {"victory": "Targets destroyed", "defeat": "Ship lost", "aborted": "Aborted"}
+	var colours := {"victory": UiStyle.GOOD, "defeat": UiStyle.HOSTILE}
 	var title := "Paused" if battle.result == "" else String(titles.get(battle.result, battle.result))
 	UiStyle.draw_title(c, Vector2(UiStyle.PADDING, 20), title, colours.get(battle.result, UiStyle.TEXT_STRONG))
 	var p := battle.player

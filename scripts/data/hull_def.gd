@@ -26,8 +26,6 @@ extends Resource
 @export_group("Propulsion")
 ## Main drive acceleration (m/s^2), only along the ship's nose, while the drive is lit.
 @export var main_accel := 60.0
-## RCS acceleration in any direction (m/s^2): the translation keys.
-@export var rcs_accel := 18.0
 @export var max_turn_rate := 70.0
 @export var turn_accel := 140.0
 ## Total delta-v budget for one battle (m/s).

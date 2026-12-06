@@ -21,7 +21,7 @@ extends Resource
 ## Min/max seconds between random sideways jink changes.
 @export var jink_interval := Vector2(0.6, 1.6)
 @export var jink_strength := 0.7
-## Chance to dodge (hard sideways RCS burst) when it sees a railgun charging at it or a missile closing.
+## Chance to dodge (turn sideways and burn the main drive) when it sees a railgun charging at it or a missile closing.
 @export var dodge_chance := 0.4
 @export var reaction_time := 0.35
 ## Keep the nose on the target (needed for spinal weapons). Otherwise faces its thrust.

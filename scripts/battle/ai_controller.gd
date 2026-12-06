@@ -1,25 +1,39 @@
 class_name AIController
 extends RefCounted
-## Enemy (and debug autopilot) pilot. Drives the same Ship inputs as the player.
-## Behaviour: hold preferred range with velocity control, jink sideways at random,
-## keep the nose on target (spinal ships) or on the thrust vector, light the main drive
-## when the nose lines up with the needed thrust, hold every trigger, and dodge railgun
-## charges and incoming missiles with a hard sideways RCS burst. See docs/ai.md.
+## Enemy (and debug autopilot) pilot. Drives the same Ship inputs as the player: only the
+## main drive along the nose plus rotation (no RCS since 2026-12-06). See docs/ai.md.
+##
+## Each frame it works out the relative velocity it wants (range keeping plus a random
+## sideways jink) and the change needed to get there. When that change is large it
+## MANOEUVRES: turns the nose toward it and burns once aligned. Otherwise it ATTACKS: nose on
+## the target (railgun lead for spinal ships). Hysteresis stops it flip-flopping. Dodges
+## (railgun charges, incoming missiles) are short turn-and-burns sideways to the threat.
 
-## Seconds a dodge burst lasts, and the minimum gap between dodges.
-const DODGE_TIME := 0.9
-const DODGE_COOLDOWN := 2.0
+## Seconds of burn per dodge, and the minimum gap between dodges.
+const DODGE_TIME := 0.8
+const DODGE_COOLDOWN := 2.5
+## Burn when the nose is within this of the wanted direction (cosine).
+const ALIGN_COS := 0.94
+## A jink now costs a turn away from the target, so jinks come this much less often than
+## the EnemyDef interval (tuned back when RCS jinked without turning).
+const JINK_INTERVAL_SCALE := 3.0
+## After a manoeuvre, keep the nose on the target at least this long so guns get to fire,
+## unless the velocity error grows past URGENT x the deadband.
+const ATTACK_MIN_TIME := 2.5
+const URGENT := 3.0
 
 var battle: Battle
 var ship: Ship
 var def: EnemyDef
-var _jink := Vector3.ZERO
 var _jink_timer := 0.0
 var _think_timer := 0.0
 var _dodged: Dictionary = {}
 var _dodge_dir := Vector3.ZERO
 var _dodge_left := 0.0
 var _dodge_cooldown := 0.0
+var _manoeuvring := false
+var _attack_left := 0.0
+var _dodge_turn_left := 0.0
 
 
 func _init(p_battle: Battle, p_ship: Ship, p_def: EnemyDef) -> void:
@@ -38,7 +52,6 @@ func tick(dt: float) -> void:
 		t = battle.nearest_enemy(ship)
 		ship.target = t
 	if t == null:
-		ship.thrust_input = Vector3.ZERO
 		ship.main_drive = false
 		return
 
@@ -48,38 +61,50 @@ func tick(dt: float) -> void:
 	var rel_v := ship.velocity - t.velocity
 	var closing := rel_v.dot(dir)
 
-	# Range keeping: pick a closing speed proportional to range error, thrust to match it.
+	# Only the closing speed is steered. Matching the target's sideways velocity would mean
+	# turning away every time it jinks, so both sides would spend the fight nose-off.
 	var desired_closing := clampf((dist - def.preferred_range) * 0.12, -def.max_closing, def.max_closing)
-	var radial_cmd := clampf((desired_closing - closing) / 25.0, -1.0, 1.0)
+	var dv := dir * (desired_closing - closing)
 
+	# Hysteresis on how big a closing error is worth turning away from the target for.
+	var deadband := maxf(def.max_closing * 0.3, 150.0)
+	_attack_left -= dt
+	if _manoeuvring and dv.length() < deadband * 0.4:
+		_manoeuvring = false
+		_attack_left = ATTACK_MIN_TIME
+	elif not _manoeuvring and _dodge_left <= 0.0 and dv.length() > deadband * (URGENT if _attack_left > 0.0 else 1.0):
+		_manoeuvring = true
+
+	# Jinks: short sideways burns (same mechanics as a dodge), never inside the attack window.
 	_jink_timer -= dt
 	if _jink_timer <= 0.0:
-		_jink_timer = randf_range(def.jink_interval.x, def.jink_interval.y)
-		_jink = FireControl.random_unit() * def.jink_strength
-	var lateral := _jink - dir * _jink.dot(dir)
-	var lat_v := rel_v - dir * closing
-	if lat_v.length() > def.max_lateral_speed:
-		lateral -= lat_v.normalized() * 0.8
+		_jink_timer = randf_range(def.jink_interval.x, def.jink_interval.y) * JINK_INTERVAL_SCALE
+		if _attack_left <= 0.0 and not _manoeuvring and _dodge_left <= 0.0:
+			var burn := def.max_lateral_speed * def.jink_strength * 0.5 / maxf(ship.hull.main_accel, 1.0)
+			_sidestep(dir, burn)
 
-	var input := dir * radial_cmd + lateral
 	_dodge_cooldown -= dt
-	if _dodge_left > 0.0:
-		_dodge_left -= dt
-		input = _dodge_dir
-	ship.thrust_input = input.limit_length(1.0)
-	# Main drive only when the nose already points where the thrust is needed.
-	ship.main_drive = _dodge_left <= 0.0 and input.length() > 0.5 \
-		and ship.forward().dot(input.normalized()) > 0.85 and absf(desired_closing - closing) > 20.0
-
 	var face := dir
-	if def.face_target:
+	var burn_dir := Vector3.ZERO
+	if _dodge_left > 0.0:
+		# The clock runs only while burning (turning to the dodge heading is free), with a cap.
+		_dodge_turn_left -= dt
+		if ship.forward().dot(_dodge_dir) > ALIGN_COS:
+			_dodge_left -= dt
+		if _dodge_turn_left <= 0.0:
+			_dodge_left = 0.0
+		burn_dir = _dodge_dir if _dodge_left > 0.0 else Vector3.ZERO
+	elif _manoeuvring:
+		burn_dir = dv.normalized()
+	if burn_dir != Vector3.ZERO:
+		face = burn_dir
+	elif def.face_target:
 		for m in ship.mounts:
 			if m.mount_type() == "spinal" and m.engaged_target == t:
 				face = m.aim_dir
 				break
-	elif input.length() > 0.4:
-		face = input.normalized()
 	ship.desired_basis = FireControl.look_basis(face, ship.global_basis.y)
+	ship.main_drive = burn_dir != Vector3.ZERO and ship.forward().dot(burn_dir) > ALIGN_COS
 
 	_think_timer -= dt
 	if _think_timer <= 0.0:
@@ -111,7 +136,20 @@ func _evaluate_threats(dir_to_target: Vector3) -> void:
 				return
 
 
+## Sidestep a threat: a burn perpendicular to it.
 func _dodge(threat_dir: Vector3) -> void:
-	_dodge_dir = FireControl.perpendicular(threat_dir).rotated(threat_dir, randf() * TAU)
-	_dodge_left = DODGE_TIME
+	_sidestep(threat_dir, DODGE_TIME)
 	_dodge_cooldown = DODGE_COOLDOWN
+	_manoeuvring = false
+
+
+## Burn `seconds` perpendicular to `axis`, picking the sideways direction closest to where the
+## nose already points so the turn is as short as possible.
+func _sidestep(axis: Vector3, seconds: float) -> void:
+	var nose := ship.forward()
+	var side := nose - axis * nose.dot(axis)
+	if side.length_squared() < 0.01:
+		side = FireControl.perpendicular(axis)
+	_dodge_dir = side.normalized()
+	_dodge_left = seconds
+	_dodge_turn_left = seconds + 3.0

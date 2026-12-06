@@ -7,7 +7,7 @@ Field Console style (`ui_style.md`).
 ## Layout
 - **Ribbon** (top): `TESTHARDSCIFI | COMBAT TEST BENCH`, right: `HULL`, `HOSTILES`.
 - **Ship panel** (left, 520 px): hull name, tag `CLASS | PLAYER`. Description, PROFILE field
-  grid (integrity, APS | reserve, propellant, main drive, RCS, turn rate, radiators, heat
+  grid (integrity, APS | reserve, propellant, main drive, turn accel, turn rate, radiators, heat
   sink, hardpoints) — each value has a tooltip with the specifics. HARDPOINTS section
   (`FILLED n / 4`) with one card per mount: mount name (tooltip: mount type and arc),
   weapon dropdown (tooltip: description, pros, stats as notes, cons) and a **PD** toggle

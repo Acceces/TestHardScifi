@@ -3,8 +3,8 @@
 | Doc | Covers |
 |---|---|
 | [vision.md](vision.md) | Pillars, reference games, the full design-decision log |
-| [combat.md](combat.md) | Battle loop, frame order, start/end conditions, retreat |
-| [ships.md](ships.md) | Ship physics: RCS vs main drive, rotation, nose tracking, heat, propellant |
+| [combat.md](combat.md) | Battle loop, frame order, start/end conditions |
+| [ships.md](ships.md) | Ship physics: main drive, rotation, destruction/wrecks, nose tracking, heat, propellant |
 | [aps.md](aps.md) | Active Protection System, APS Reserve, Integrity, damage flow |
 | [weapons.md](weapons.md) | Weapon kinds, mounts, ammo, PD mode, current stat table |
 | [weapon_groups.md](weapon_groups.md) | Customizable fire groups, trigger modes, fire at will and hit odds, rebindable keys |

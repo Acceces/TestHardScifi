@@ -13,6 +13,8 @@ Pass after `--` (parsed in `scripts/main.gd`):
 | `--shot-delay=SEC` | See above |
 | `--quit-after=SEC` | Quit after SEC seconds |
 | `--exit-on-end` | Quit as soon as the battle has a result |
+| `--max-time=SEC` | With `--exit-on-end`: quit after SEC battle seconds even without a result (stalled soaks) |
+| `--kill-at=SEC` | Destroy the player's target after SEC seconds (wreck / break-apart screenshots) |
 | `--show-help` | Open the F1 controls drawer at battle start (UI screenshots) |
 | `--pause-at=SEC` | Pause the battle after SEC seconds (UI screenshots of the pause panel and group editor) |
 | `--loadout=dorsal:laser,cells:interceptor_missile` | Override hardpoint weapons for `--autostart` |
@@ -22,8 +24,12 @@ Pass after `--` (parsed in `scripts/main.gd`):
 
 ## Recipes
 ```bash
-# Unattended soak test, prints the result line
-godot --headless --path . -- --autostart --autopilot --log --enemies=mauler:2,harrier:1 --quit-after=120 --exit-on-end
+# Unattended soak test, fast-forwarded: --fixed-fps 30 --disable-vsync runs the simulation as
+# fast as the CPU allows (~240 battle-seconds in ~30 s). Prints the result line.
+godot --headless --fixed-fps 30 --disable-vsync --path . -- --autostart --autopilot --log --exit-on-end --max-time=240
+
+# Wreck check: kill the target at 6 s, screenshot the telescope 0.5 s later
+godot --path . -- --autostart --enemies=mauler:1 --kill-at=6 --screenshot=/tmp/wreck.png --shot-delay=6.5
 
 # Visual check: opens a window for ~8 s and writes a screenshot
 godot --path . -- --autostart --autopilot --screenshot=/tmp/shot.png --shot-delay=8
