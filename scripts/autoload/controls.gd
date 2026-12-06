@@ -9,8 +9,10 @@ const GROUP_COUNT := 6
 
 const KEYS := {
 	"main_drive": [KEY_SHIFT],
-	"cycle_target": [KEY_SPACE],
+	"cycle_target": [KEY_T],
+	"match_velocity": [KEY_SPACE],
 	"marker_mode": [KEY_ALT],
+	"free_look": [KEY_C],
 	"aim_preset_1": [KEY_1],
 	"aim_preset_2": [KEY_2],
 	"aim_preset_3": [KEY_3],
@@ -37,8 +39,8 @@ const SHORT_KEYS := {
 }
 
 const LABELS := {
-	"main_drive": "Main drive", "nose_track": "Nose tracking", "cycle_target": "Next target",
-	"marker_mode": "Aim point drag", "pd_toggle": "Point defense", "pause": "Pause", "confirm": "Confirm",
+	"main_drive": "Main drive", "nose_track": "Nose tracking", "cycle_target": "Next target", "match_velocity": "Match velocity",
+	"marker_mode": "Aim point drag", "free_look": "Free look", "pd_toggle": "Point defense", "pause": "Pause", "confirm": "Confirm",
 	"help": "Controls", "zoom_in": "Zoom in", "zoom_out": "Zoom out",
 }
 

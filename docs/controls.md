@@ -9,8 +9,10 @@ Weapon-group keys are set per group in the group editor and start **unbound**
 |---|---|---|
 | Shift (hold) | Main drive | the only thruster: full thrust wherever the nose points (RCS removed 2026-12-06) |
 | Mouse | Steer the nose | yaw/pitch around camera axes |
+| C (hold) | Free look | mouse orbits the camera instead of steering (the ship keeps its heading); view widens to 30°; release to swing back to the target |
 | Middle mouse | Nose tracking on/off | keeps the nose on the target / railgun lead; mouse steering ignored while on |
-| Space | Next target | resets the aim point |
+| T | Next target | resets the aim point (was Space until 2026-12-06) |
+| Space | Match velocity on / off | station-keeping with the locked target, see below; Shift also cancels |
 | Alt (hold) + mouse | Move the aim point in the telescope window | mouse stops steering while held |
 | 1–5 | Aim presets on the target hull | |
 | (group fire key) | Fire that group | unbound by default; hold, or press to latch in toggle mode |
@@ -23,3 +25,19 @@ Weapon-group keys are set per group in the group editor and start **unbound**
 
 No flight assist, quick boost, roll or Tab (removed 2026-12-05). Ctrl, T, V, Z, C and Tab are unbound.
 Clicking while the mouse is free recaptures it.
+
+## Velocity matching (Space, 2026-12-06)
+`PlayerController._match_velocity`. Toggles a station-keeping autopilot on the **locked target**:
+1. It turns the nose against the velocity difference (overriding mouse steering and nose
+   tracking) and burns once within ~3° (`MATCH_ALIGN`). The last frames of a burn use a partial
+   throttle (`Ship.throttle_cap`) so it stops exactly instead of overshooting by up to 9 m/s.
+2. Below 10 m/s (`MATCH_DONE`) it **lets go**: mouse steering, tracking and Shift work normally.
+3. It corrects again when the difference grows past 40 m/s (`MATCH_REDO`), but not within
+   1.5 s of settling (`MATCH_HOLD_MIN`) unless it passes 150 m/s (`MATCH_URGENT`).
+4. Space again, Shift, or losing the target turns it off. The HUD tag `MATCH` is lit while on.
+
+Matching a coasting target settles and stays settled. AI ships burn a lot (to keep range, jink
+and dodge), so against them it keeps correcting, about once a second against a Mauler closing
+in, leaving windows of hands-off flight in between. You can't hold still relative to a ship that
+keeps accelerating; this is as close as a turn-and-burn ship gets. (Matching a time-averaged
+target velocity was tried and lagged hundreds of m/s behind ships burning steadily.)

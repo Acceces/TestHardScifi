@@ -6,15 +6,37 @@ extends Node
 ## nose, so moving means turning the ship and burning. The mouse steers the ship's desired orientation; with Alt held
 ## it moves the aim marker in the targeting window instead. Middle mouse toggles nose
 ## tracking: the attitude computer keeps the nose on the target (railgun lead), and mouse
-## steering is ignored until it is toggled off.
+## steering is ignored until it is toggled off. Holding C (free look) gives the mouse to the
+## camera instead: the ship keeps its heading while you look around. Space toggles velocity
+## matching (station-keeping): an autopilot turns the nose against the velocity difference to
+## the locked target and burns it off, then lets go of the controls while the difference stays
+## small, correcting again if it grows (targets jink). Space again or Shift cancels.
 
 const MOUSE_SENS := 0.0022
 ## Seconds the camera stays on a target after destroying it.
 const DEATH_HOLD := 0.5
 const MAX_LEAD_ANGLE := 80.0  # how far the desired orientation may run ahead of the ship
 
+## Velocity matching: settle below MATCH_DONE m/s, then hands off until it grows past
+## MATCH_REDO m/s (hysteresis, so jinking targets don't keep the nose locked).
+const MATCH_DONE := 10.0
+const MATCH_REDO := 40.0
+## After settling, stay hands-off at least this long (seconds) unless the difference jumps past
+## MATCH_URGENT: AI ships burn in bursts (36 m/s in 0.1 s for a Mauler), and correcting every
+## burst flipped the nose around several times a second. (Matching an averaged velocity was
+## tried and lagged hundreds of m/s behind targets burning steadily.)
+const MATCH_HOLD_MIN := 1.5
+const MATCH_URGENT := 150.0
+## Burn only when the nose is within this of the needed direction (cosine, ~3°).
+const MATCH_ALIGN := 0.9986
+
 var battle: Battle
 var ship: Ship
+## Velocity-matching autopilot engaged (Space).
+var matching := false
+## Within the deadband: matching is on but not steering or burning.
+var match_holding := false
+var _hold_left := 0.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -25,13 +47,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var rel: Vector2 = event.relative
-		if Input.is_action_pressed("marker_mode"):
+		if battle.camera.free_look:
+			battle.camera.free_look_rotate(rel)
+		elif Input.is_action_pressed("marker_mode"):
 			battle.hud.targeting.move_marker(rel)
-		elif not ship.tracking:
+		elif not ship.tracking and not (matching and not match_holding):
 			_rotate_desired(rel)
 		return
 	if event.is_action_pressed("cycle_target"):
 		_cycle_target()
+	elif event.is_action_pressed("match_velocity"):
+		matching = not matching and ship.target != null and ship.target.alive
+		match_holding = false
+	elif event.is_action_pressed("main_drive") and matching:
+		matching = false
+		match_holding = false
 	elif event.is_action_pressed("nose_track"):
 		ship.tracking = not ship.tracking
 	elif event.is_action_pressed("pd_toggle"):
@@ -52,7 +82,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				battle.hud.targeting.set_preset(i)
 
 
-func tick(_dt: float) -> void:
+func tick(dt: float) -> void:
 	var t := ship.target
 	# A destroyed target stays locked for DEATH_HOLD seconds (the camera watches it break up),
 	# then the next nearest enemy is picked.
@@ -64,8 +94,12 @@ func tick(_dt: float) -> void:
 	if t != null and not t.alive:
 		t = null
 	ship.main_drive = Input.is_action_pressed("main_drive")
+	ship.throttle_cap = 1.0
+	if matching:
+		_match_velocity(t, dt)
+	battle.camera.set_free_look(Input.is_action_pressed("free_look"))
 
-	if ship.tracking and t:
+	if ship.tracking and t and not (matching and not match_holding):
 		var aim := (t.global_position - ship.global_position).normalized()
 		for m in ship.mounts:
 			if m.mount_type() == "spinal" and m.engaged_target == t:
@@ -75,6 +109,31 @@ func tick(_dt: float) -> void:
 
 	for i in mini(Controls.GROUP_COUNT, ship.groups.size()):
 		ship.groups[i].held = Input.is_action_pressed(Controls.fire_action(i))
+
+
+## Turn against the velocity difference and burn it off; the last frames use a partial
+## throttle so it stops exactly (a full-thrust frame is up to ~9 m/s at 540 m/s²).
+func _match_velocity(t: Ship, dt: float) -> void:
+	if t == null or not t.alive:
+		matching = false
+		return
+	var dv := t.velocity - ship.velocity
+	var need := dv.length()
+	if match_holding:
+		_hold_left -= dt
+		if need < MATCH_REDO or (_hold_left > 0.0 and need < MATCH_URGENT):
+			return
+		match_holding = false
+	elif need < MATCH_DONE:
+		match_holding = true
+		_hold_left = MATCH_HOLD_MIN
+		return
+	var dir := dv / need
+	ship.desired_basis = FireControl.look_basis(dir, ship.global_basis.y)
+	var along := ship.forward().dot(dir)
+	ship.main_drive = along > MATCH_ALIGN
+	if ship.main_drive and dt > 0.0:
+		ship.throttle_cap = clampf(need * along / (ship.hull.main_accel * dt), 0.0, 1.0)
 
 
 func _rotate_desired(rel: Vector2) -> void:

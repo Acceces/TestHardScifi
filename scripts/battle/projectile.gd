@@ -166,6 +166,17 @@ func _check_hits(a: Vector3, b: Vector3, dt: float) -> bool:
 		battle.spawn_impact(p, def, velocity, s.velocity)
 		_remove()
 		return true
+	# The asteroid stops everything: a puff of rock dust and fragments at the impact.
+	if battle.asteroid:
+		var ta := battle.asteroid.segment_hit_t(a, b)
+		if ta >= 0.0:
+			var p := a.lerp(b, ta)
+			global_position = p
+			if def.kind == WeaponDef.Kind.FLAK or is_missile:
+				battle.spawn_flash(p, Color(1.0, 0.8, 0.55), maxf(def.blast_radius * 0.05, Fx.pixel_world(p) * 1.8), 0.1, 5.0)
+			battle.spawn_impact(p, def, velocity, Vector3.ZERO)
+			_remove()
+			return true
 	# PD gun round vs. missiles: a direct hit within the missile's size kills it.
 	if pd_shot and def.kind == WeaponDef.Kind.KINETIC:
 		for m in battle.projectiles:

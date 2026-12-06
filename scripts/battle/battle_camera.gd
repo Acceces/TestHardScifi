@@ -29,16 +29,44 @@ const SWITCH_RATE := 5.0
 const SWITCH_TIME := 0.6
 var _last_target: Ship
 var _switch_left := 0.0
+## Free look (hold C): the mouse orbits the camera around the ship instead of steering, and
+## the view widens so you can see around you. Releasing swings back to the target.
+const LOCK_FOV := 6.5
+const FREE_FOV := 30.0
+const FOV_RATE := 6.0
+const FREE_SENS := 0.0035
+var free_look := false
+var _free_fwd := Vector3.FORWARD
 
 
 func _ready() -> void:
-	fov = 6.5
+	fov = LOCK_FOV
 	near = 1.0
 	far = 200000.0
 
 
 func zoom(factor: float) -> void:
 	distance = clampf(distance * factor, min_distance, max_distance)
+
+
+func set_free_look(on: bool) -> void:
+	if on == free_look:
+		return
+	free_look = on
+	if on:
+		_free_fwd = _fwd
+	else:
+		# Swing back to the target with the same smooth pan as a target switch.
+		_switch_left = SWITCH_TIME
+
+
+## Mouse motion while free-looking: yaw around the camera's up, pitch around its right.
+func free_look_rotate(rel: Vector2) -> void:
+	var right := _free_fwd.cross(_up).normalized()
+	var f := Basis(_up, -rel.x * FREE_SENS) * Basis(right, -rel.y * FREE_SENS) * _free_fwd
+	# Keep away from straight up/down so the up vector stays well defined.
+	if absf(f.normalized().dot(_up)) < 0.97:
+		_free_fwd = f.normalized()
 
 
 func add_shake(amount: float) -> void:
@@ -80,13 +108,18 @@ func update_camera(dt: float) -> void:
 	# Aim at where the line of sight will be ~1/rate s from now: exactly cancels the steady
 	# lag of exponential smoothing while the target sweeps across the sky (flybys).
 	var want := _wanted_forward()
-	if _has_view_target():
+	if free_look:
+		want = _free_fwd
+		rate = TRACK_RATE
+	elif _has_view_target():
 		var rel := ship.target.global_position - ship.global_position
 		var rel_v := ship.target.velocity - ship.velocity
 		var ahead := rel + rel_v / rate
 		if ahead.length_squared() > 1.0 and ahead.dot(rel) > 0.0:
 			want = ahead.normalized()
 	_fwd = _fwd.slerp(want, 1.0 - exp(-rate * dt)).normalized() if dt > 0.0 else _fwd
+	if dt > 0.0:
+		fov = lerpf(fov, FREE_FOV if free_look else LOCK_FOV, 1.0 - exp(-FOV_RATE * dt))
 	var up := _up - _fwd * _up.dot(_fwd)
 	if up.length_squared() < 0.01:
 		up = ship.global_basis.y - _fwd * ship.global_basis.y.dot(_fwd)

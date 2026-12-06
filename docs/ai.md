@@ -32,6 +32,9 @@ AI is built around that trade-off.
      `DODGE_TIME` (0.8 s of burn; turning time is extra, capped at 3 s);
    - a missile homing on it gets within range → one dodge roll per missile.
 
+7. **Asteroid avoidance** (overrides everything): if the course would run into the asteroid within
+   `AVOID_TIME` (4 s, with 3 ship radii of margin), turn and burn straight away from it.
+
 ## Enemy archetypes
 | Enemy | Preferred range | Style |
 |---|---|---|

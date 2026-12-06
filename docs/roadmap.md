@@ -72,6 +72,8 @@
 - With autocannon PD on, two Harriers were survived in 2 of 4 autopilot runs after the second
   drive tripling (3 of 3 before) — likely noise, worth rechecking in play.
 - Wreck chunks have no collision and never despawn (fine for skirmish-sized battles).
-- Ships don't collide with each other.
+- Ships don't collide with each other (only with the asteroid).
+- The asteroid blocks fire, but neither the AI nor the targeting computer checks line of sight:
+  ships keep firing into the rock at targets behind it.
 - Turrets have no slew rate (instant traverse within arc).
 - `Ship` hit boxes are single oriented boxes.

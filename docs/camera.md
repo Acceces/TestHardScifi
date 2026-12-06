@@ -36,6 +36,16 @@ background stars sweep quickly when the camera pans.
 - **Dust** (`scripts/battle/dust_field.gd`): 700 world-fixed billboard motes in a 320 m box
   that wraps around the player. They don't move, so your own motion streams them past.
 
+## Free look (hold C, added 2026-12-06)
+`BattleCamera.set_free_look` / `free_look_rotate`, driven by `PlayerController`.
+- While **C** is held, mouse motion orbits the camera around the player ship (yaw around the
+  camera's up, pitch around its right, `FREE_SENS` 0.0035 rad/px; kept off the poles) instead of
+  steering. The ship keeps its last desired heading (or keeps tracking, if nose tracking is on).
+- The field of view eases from the 6.5° telephoto (`LOCK_FOV`) to **30°** (`FREE_FOV`,
+  `FOV_RATE` 6/s) so you can actually see around you, and back on release.
+- Releasing swings back to the target with the normal 0.6 s target-switch pan.
+- HUD: a `LOOK` tag lights next to DRIVE / TRACK. Battle end turns free look off.
+
 ## Lens flares (`scripts/battle/lens_flares.gd`, added 2026-12-05)
 Screen-space flares for the telephoto look, drawn additively in a CanvasLayer above the 3D view
 and below the HUD. `LensFlares.style`:

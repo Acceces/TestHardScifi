@@ -33,11 +33,10 @@ Full screen under the ribbon, 16 px margins, three columns:
   rim light) over a dark stage with a faint drafting grid that fades from the centre.
 - Title block top-left: hull name (26 px) and `CLASS | PLAYER`; top-right `MOUNTS n / 4`;
   bottom hint `Drag to turn | wheel to zoom | click a mount to fit it`.
-- The model is framed from its real bounds (hull parts + weapon modules) so it fills the area
+- The model is framed from its real bounds so it fills the area
   between the callout columns, and turns slowly about its centre after 2 s idle. **Drag** turns
   it (yaw; pitch within ±70°), **mouse wheel** zooms (0.55–1.6x).
-- Fitted weapons are built on the model as modules (`ShipModelBuilder.add_weapon_module`, the
-  same parts the battle ship carries), so a swap is visible at once.
+- Weapons have no models of their own; the callouts show what is fitted.
 - Every hardpoint has a marker (filled square = weapon fitted, hollow = empty; dimmed when
   the mount faces away) and a leader line to a callout: mount name (with an accent `PD` tag
   when PD mode is on) over the weapon name (16 px). The mount name carries its size (`DORSAL  M`). Callouts stack in left and right columns

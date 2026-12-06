@@ -14,6 +14,9 @@ var is_player := false
 # --- simulation state
 var velocity := Vector3.ZERO
 var angular_velocity := Vector3.ZERO
+## Fraction of main-drive thrust while `main_drive` is on (1 = full). Set by controllers for
+## precise burns; reset to 1 every frame by whoever sets it.
+var throttle_cap := 1.0
 var integrity := 0.0
 var aps := 0.0
 var aps_reserve := 0.0
@@ -80,8 +83,6 @@ func setup(p_battle: Battle, p_hull: HullDef, loadout: Dictionary, pd_modes: Dic
 			m.pd_mode = bool(pd_modes.get(hp["id"], w.pd_default))
 		mounts.append(m)
 	_model = ShipModelBuilder.build(hull, team)
-	for m in mounts:
-		ShipModelBuilder.add_weapon_module(_model, m.hp, m.def)
 	add_child(_model)
 	_radiators = _model.get_meta("radiators", [])
 	_build_drive()
@@ -186,8 +187,9 @@ func _update_translation(dt: float) -> void:
 	drive_throttle = 0.0
 	if propellant > 0.0:
 		if main_drive:
-			accel = forward() * hull.main_accel
-			drive_throttle = 1.0
+			# throttle_cap < 1 only for fine burns (velocity matching's last frames).
+			accel = forward() * hull.main_accel * throttle_cap
+			drive_throttle = throttle_cap
 			heat += hull.drive_heat_per_second * dt
 		if not UNLIMITED_PROPELLANT:
 			propellant = maxf(propellant - accel.length() * dt, 0.0)

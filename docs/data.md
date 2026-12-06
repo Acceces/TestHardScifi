@@ -32,9 +32,10 @@ and can be edited in the Godot inspector.
 
 ## Model parts (`ShipModelBuilder`)
 `{"shape": "box"|"cylinder"|"sphere", "size": Vector3, "pos": Vector3, "rot": Vector3 (deg),
-"color": Color, "accent": bool, "emit": float, "tag": "radiator"}`.
+"color": Color, "emit": float, "tag": "radiator"}`.
 Cylinders run along Z: `size.x` = front radius, `size.y` = back radius, `size.z` = length.
-`accent` uses the team colour (blue player, red enemy). `tag: radiator` parts glow with heat.
+Ships have **no team colours** (the `accent` key was removed 2026-12-06; friend and foe are told
+apart by the HUD). `tag: radiator` parts glow with heat.
 
 Added 2026-12-06:
 | Key | Meaning |

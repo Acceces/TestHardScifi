@@ -2,9 +2,8 @@ class_name ShipViewer
 extends Control
 ## Battle-prep centrepiece stage: the player's hull in 3D, slowly turning, with a callout
 ## on every hardpoint (mount name, fitted weapon, PD). Click a callout or its marker to pick
-## a weapon for that mount; drag to turn the ship, mouse wheel to zoom. Fitted weapons are
-## built on the model with ShipModelBuilder.add_weapon_module, the same parts the battle
-## ship uses. See docs/skirmish.md.
+## a weapon for that mount; drag to turn the ship, mouse wheel to zoom. Weapons have no
+## models of their own (removed 2026-12-06); the callouts show what is fitted. See docs/skirmish.md.
 
 signal hardpoint_clicked(hid: String, screen_pos: Vector2)
 signal hardpoint_hovered(hid: String)
@@ -115,10 +114,8 @@ func rebuild() -> void:
 	if _model:
 		_model.queue_free()
 	_model = ShipModelBuilder.build(hull, 0)
-	for hp: Dictionary in hull.hardpoints:
-		ShipModelBuilder.add_weapon_module(_model, hp, GameDB.get_weapon(String(loadout.get(hp["id"], ""))))
 	_pivot.add_child(_model)
-	# Frame the real model (hull parts + modules), turning about its centre.
+	# Frame the real model, turning about its centre.
 	var box := AABB()
 	var first := true
 	for c in _model.get_children():

@@ -21,8 +21,10 @@ const HELP_ROWS := [
 	["Group keys", "Fire a group / toggle its fire at will (set in the group editor)"],
 	["Alt + mouse", "Move the aim point (telescope)"],
 	["1 - 5", "Aim presets"],
-	["Space", "Next target"],
+	["Space", "Match velocity with the target (again or Shift: cancel)"],
+	["T", "Next target"],
 	["B", "Point-defense mode"],
+	["C (hold)", "Free look: mouse moves the camera, wide view"],
 	["Wheel", "Camera zoom"],
 	["Esc", "Pause"],
 ]
@@ -314,6 +316,48 @@ func _project(world: Vector3) -> Variant:
 	return cam.unproject_position(world)
 
 
+## Terrain marker (asteroid), muted so it never competes with ship markers: corner brackets
+## around it with name and range when on screen, an edge arrow with the same label when not.
+func _draw_terrain(c: Control) -> void:
+	var rock := battle.asteroid
+	if rock == null:
+		return
+	var vs := c.size
+	var col := Color(UiStyle.TEXT_MUTED, 0.75)
+	var p := battle.player.global_position
+	var label := "ASTEROID  %.1f km" % (rock.surface_distance(p) / 1000.0)
+	var sp: Variant = _project(rock.global_position)
+	var screen := Rect2(Vector2.ZERO, vs).grow(-30)
+	var r := 40.0
+	if sp != null:
+		var edge: Variant = _project(rock.global_position + battle.camera.global_basis.x * rock.bound_radius() * 0.8)
+		if edge != null:
+			r = maxf((edge as Vector2).distance_to(sp), 18.0)
+	if sp == null or not screen.grow(r * 0.8).has_point(sp):
+		_edge_arrow(c, rock.global_position, vs, col, label)
+		return
+	var v := sp as Vector2
+	if not screen.has_point(v) or r > vs.y * 0.45:
+		# Partly in view (centre off screen, or it fills the frame): pin the label to the
+		# part of it nearest the middle of the screen instead of drawing brackets.
+		var mid := vs * 0.5
+		var toward := (mid - v).normalized()
+		# Just inside the rock's near edge, but clear of the target ring in the middle.
+		var at := v + toward * maxf(r - 90.0, 0.0)
+		if at.distance_to(mid) < 300.0:
+			at = mid - toward * 300.0
+		at = at.clamp(Vector2(40, 60), vs - Vector2(220, 60))
+		UiStyle.draw_label(c, at, label, col)
+		return
+	var arm := minf(r * 0.3, 22.0)
+	for sx: float in [-1.0, 1.0]:
+		for sy: float in [-1.0, 1.0]:
+			var corner := v + Vector2(sx, sy) * r
+			c.draw_line(corner, corner - Vector2(sx * arm, 0), col, 1.0)
+			c.draw_line(corner, corner - Vector2(0, sy * arm), col, 1.0)
+	UiStyle.draw_label(c, v + Vector2(-r, -r - 8.0), label, col)
+
+
 func _draw_markers(c: Control) -> void:
 	var vs := c.size
 	var p := battle.player
@@ -382,6 +426,7 @@ func _draw_markers(c: Control) -> void:
 
 
 func _draw_markers_and_ring(c: Control) -> void:
+	_draw_terrain(c)
 	_draw_markers(c)
 	_draw_ring(c)
 
@@ -393,13 +438,24 @@ func _draw_markers_and_ring(c: Control) -> void:
 func _update_ring_pos(delta: float, vs: Vector2) -> void:
 	var p := battle.player
 	var want := vs * 0.5
-	if p.target and p.target.alive:
-		var sp: Variant = _project(p.target.global_position)
-		if sp != null:
-			want = sp
 	var lo := Vector2(UiStyle.GAP + LEFT_W + RING_GAP + RING_R, UiStyle.HEADER_HEIGHT + 60.0 + RING_R)
 	var hi := Vector2(vs.x - UiStyle.GAP - RIGHT_W - RING_GAP - RING_R, vs.y - 90.0 - RING_R)
-	want = want.clamp(lo, hi.max(lo))
+	hi = hi.max(lo)
+	if p.target and p.target.alive:
+		var sp: Variant = _project(p.target.global_position)
+		if sp != null and Rect2(Vector2.ZERO, vs).has_point(sp):
+			want = sp
+		else:
+			# Target off screen (free look, flybys): the ring rides the edge of its allowed area
+			# in the target's direction, instead of sitting on your own ship in the middle.
+			var local := battle.camera.global_transform.affine_inverse() * p.target.global_position
+			var dir := Vector2(local.x, -local.y)
+			dir = dir.normalized() if dir.length_squared() > 0.0001 else Vector2.DOWN
+			var ctr := (lo + hi) * 0.5
+			var half := (hi - lo) * 0.5
+			var k := minf(half.x / maxf(absf(dir.x), 0.001), half.y / maxf(absf(dir.y), 0.001))
+			want = ctr + dir * k
+	want = want.clamp(lo, hi)
 	if not _ring_placed:
 		_ring_pos = want
 		_ring_placed = true
@@ -446,7 +502,7 @@ func _draw_ring(c: Control) -> void:
 		var d := p.global_position.distance_to(t.global_position)
 		_stext(c, ctr + Vector2(-150, -RING_R - 22), t.display_name, UiStyle.ACCENT_TEXT, 11, true, HORIZONTAL_ALIGNMENT_CENTER, 300)
 		_stext(c, ctr + Vector2(-150, -RING_R - 7), "%.2f km" % (d / 1000.0), UiStyle.TEXT_STRONG, 12, false, HORIZONTAL_ALIGNMENT_CENTER, 300)
-	var tags: Array = [["DRIVE", p.main_drive and p.drive_throttle > 0.0], ["TRACK", p.tracking]]
+	var tags: Array = [["DRIVE", p.main_drive and p.drive_throttle > 0.0], ["TRACK", p.tracking], ["LOOK", battle.camera.free_look], ["MATCH", battle.player_controller != null and battle.player_controller.matching]]
 	var tw := 0.0
 	for tag: Array in tags:
 		tw += UiStyle.label_font().get_string_size(String(tag[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 12.0 + 4.0
@@ -552,4 +608,8 @@ func _edge_arrow(c: Control, world: Vector3, vs: Vector2, col: Color, label: Str
 	var perp := Vector2(-dir.y, dir.x)
 	c.draw_polyline(PackedVector2Array([pos - dir * 5.0 + perp * 7.0, pos + dir * 9.0, pos - dir * 5.0 - perp * 7.0]), col, 1.2)
 	if label != "":
-		UiStyle.draw_label(c, pos - dir * 26.0 + Vector2(-60, 4), label, col, HORIZONTAL_ALIGNMENT_CENTER, 120)
+		# Inside the arrow, kept on screen (labels at the side edges used to clip).
+		var lw := UiStyle.text_width(label, 10, true) + 8.0
+		var lp := pos - dir * 26.0 + Vector2(-lw * 0.5, 4)
+		lp.x = clampf(lp.x, 8.0, vs.x - lw - 8.0)
+		UiStyle.draw_label(c, lp, label, col, HORIZONTAL_ALIGNMENT_CENTER, lw)

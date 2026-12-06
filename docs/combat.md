@@ -20,6 +20,32 @@ the end banner (or aborts from pause).
 - The player's target starts as the nearest enemy.
 - Environment: procedural star sky, one directional "sun" with shadows, low ambient, glow.
 
+## Asteroid (2026-12-06)
+Every skirmish has one large asteroid (`scripts/battle/asteroid.gd`, `Battle.asteroid`; config
+`"asteroid": false` would skip it), about 4.3 x 2.9 x 3.4 km, at (1.2, −0.5, −40) km: **just behind
+and beside the enemy start** (25–32.5 km out). The telephoto camera (6.5° FOV, always looking at
+the target) only shows what lies near the line of sight, so the first placement (off to the side
+at 18 km) was never on screen (user report 2026-12-06); now it is the backdrop when you lock on.
+- **Look:** a subdivided icosphere displaced by layered noise (smooth FBM shape + ridged detail),
+  28 bowl-and-rim craters, squashed into a potato shape; rough grey rock with triplanar noise
+  colour and normal detail. It casts no shadow (the sun's shadow map is too coarse at km scale).
+  It turns very slowly. The rock is dark (albedo 0.2, like a real asteroid; a brighter one washed
+  out the HUD text over it). A dim cool fill light from opposite the sun lights **only the
+  asteroid** (`Asteroid.FILL_LAYER`), so its night side reads as a silhouette instead of black on
+  black.
+- **HUD marker** (`BattleHUD._draw_terrain`, muted grey, drawn under ship markers): corner
+  brackets with `ASTEROID  xx.x km` (range to its surface) when it is on screen; when it fills the
+  frame or its centre is off screen, just the label, pinned inside its near edge and kept clear of
+  the target ring; when off screen, an edge arrow with the same label.
+- **Collision** uses the same surface function as the mesh (`Asteroid.contains`,
+  `segment_hit_t`), so what you see is what blocks:
+  - rounds and missiles hitting it are destroyed with an impact burst (flak and missiles flash);
+  - laser beams end on the rock and do no damage beyond it;
+  - ships can't pass through: pushed back out to the surface, inward velocity removed with a
+    slight bounce, and damage of 0.08 per m/s above a 40 m/s touch (`Battle._asteroid_contact`).
+- **AI** turns and burns straight away from the rock if its course would hit it within 4 s
+  (`AIController.AVOID_TIME`). It does not yet use the rock for cover or seek line of sight.
+
 ## Frame order (`Battle._process`, dt clamped to 1/30 s)
 1. `PlayerController.tick` (skipped once the battle has a result)
 2. `AIController.tick` for each AI ship (enemies, and the player in `--autopilot`)

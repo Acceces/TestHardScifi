@@ -62,9 +62,6 @@ mbox((0.45, 1.6, 6.5), (3.35, -2.5, -17.5), MID, rot=(0, 0, 32))  # lower chamfe
 box((2.6, 0.16, 0.5), (0, 3.73, -22.6), (0.5, 0.9, 1.0), emit=2.0)  # bridge window strip
 mbox((0.12, 0.32, 1.8), (4.26, 1.0, -23.0), (0.5, 0.9, 1.0), emit=1.6)  # side windows
 
-# --- team-colour band between forward hull and midsection
-octo(4.05, 4.05, 1.4, (0, 0.3, -11.0), (1, 1, 1), scale=(1.1, 0.9, 1), accent=True)
-
 # --- midsection: the tallest block, layered side armour, hatches on top
 octo(4.0, 4.0, 14.5, (0, 0.55, -3.6), LIGHT, scale=(1.08, 0.84, 1))
 mbox((0.6, 4.2, 11.5), (4.55, 0.4, -4.0), PLATE)                # outer side slabs
@@ -80,7 +77,7 @@ box((1.6, 0.35, 4.0), (0, -3.9, -12.0), MID)
 
 # --- aft hull: cell deck on top, ventral turret below
 octo(3.8, 3.8, 11.5, (0, 0, 8.2), LIGHT, scale=(1.05, 0.95, 1))
-box((6.4, 0.9, 6.6), (0, 3.55, 6.0), (1, 1, 1), accent=True)    # cell deck (team colour)
+box((6.4, 0.9, 6.6), (0, 3.55, 6.0), PLATE)                     # cell deck
 mbox((0.55, 3.0, 8.0), (3.95, -0.2, 9.0), PLATE)
 mbox((0.06, 0.7, 2.6), (4.25, 0.8, 11.0), ORANGE, hazard=True)
 box((2.2, 0.3, 2.4), (0, 3.55, 11.4), MID)

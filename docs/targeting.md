@@ -1,6 +1,6 @@
 # Targeting computer and telescope window
 
-The player never aims a weapon directly. They choose the **target** (Space), the **aim point**
+The player never aims a weapon directly. They choose the **target** (T), the **aim point**
 on it (telescope window), the **ship orientation** (which weapons bear) and **when** each group
 fires. The targeting computer does the ballistics.
 

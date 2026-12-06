@@ -42,3 +42,15 @@ NO ARC / OUT OF RANGE / NO TARGET / LOW ODDS faint; OVERHEAT / EMPTY red.
 | Small cross (muted) | Where the mouse is **steering** the nose |
 | Diamond (green in arc / amber not) + accent ring while charging | **Railgun lead pip**: put the nose circle on it |
 | Circle with three ticks + m/s (muted) | Velocity **relative to the target** |
+
+## Terrain marker (2026-12-06)
+The skirmish asteroid gets a muted grey marker under the ship markers: corner brackets and
+`ASTEROID  xx.x km` (range to its surface) on screen, the label alone when it fills the frame,
+an edge arrow with the label when off screen (`combat.md` "Asteroid"). Edge-arrow labels (ships
+too) are now kept inside the screen instead of clipping at the side edges.
+
+## Ring when the target is off screen (2026-12-06)
+When the locked target is off screen (free look, fast flybys) the overlay ring no longer falls
+back to the screen centre (where it covered your own ship): it rides the edge of its allowed
+area in the target's direction, like an edge arrow. The ring's tag row has a third tag, `LOOK`,
+lit while free look is held.
