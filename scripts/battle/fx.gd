@@ -89,6 +89,20 @@ static func new_glow_material(color: Color, energy := 3.0) -> StandardMaterial3D
 	return m
 
 
+## Panelled hull plating (shaders/hull_panels.gdshader), cached per colour/cell/hazard.
+static func panel_material(color: Color, cell := 1.8, hazard := false) -> ShaderMaterial:
+	var key := "panel|%s|%.2f|%s" % [color.to_html(), cell, hazard]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/hull_panels.gdshader")
+	m.set_shader_parameter("albedo", Color(color.r, color.g, color.b))
+	m.set_shader_parameter("cell", cell)
+	m.set_shader_parameter("hazard", 1.0 if hazard else 0.0)
+	_mat_cache[key] = m
+	return m
+
+
 static func hull_material(color: Color) -> StandardMaterial3D:
 	var key := "hull|%s" % color.to_html()
 	if _mat_cache.has(key):

@@ -85,6 +85,7 @@ func setup(p_battle: Battle, p_hull: HullDef, loadout: Dictionary, pd_modes: Dic
 	add_child(_model)
 	_radiators = _model.get_meta("radiators", [])
 	_build_drive()
+	_build_rcs()
 
 
 func radius() -> float:
@@ -168,7 +169,11 @@ func _update_rotation(dt: float) -> void:
 	if angle > 0.0005:
 		# Bang-bang attitude control: fastest turn that can still stop on the target.
 		desired_w = q_err.get_axis().normalized() * minf(max_rate, sqrt(2.0 * acc * angle))
+	var w_before := angular_velocity
 	angular_velocity = angular_velocity.move_toward(desired_w, acc * dt)
+	# Angular acceleration in ship space: what the attitude thrusters are doing (RCS visuals).
+	if dt > 0.0:
+		_ang_accel_local = current.inverse() * ((angular_velocity - w_before) / dt)
 	var w_len := angular_velocity.length()
 	if w_len > 0.00001:
 		global_basis = (Basis(angular_velocity / w_len, w_len * dt) * current).orthonormalized()
@@ -337,6 +342,89 @@ func distance_to_hull(p: Vector3) -> float:
 ## Drive look (docs/visual_style.md, "Drive plumes"): a bright core glow in the nozzle and a
 ## long, soft, widening plume (shaders/drive_plume.gdshader) in the hull's drive colours.
 ## Each pivot's +Y points out the back.
+# ------------------------------------------------------------------ RCS visuals
+
+## One nozzle: [MeshInstance3D jet, local position, exhaust direction, torque direction].
+var _rcs_jets: Array = []
+var _ang_accel_local := Vector3.ZERO
+static var _rcs_mesh: CylinderMesh
+static var _rcs_mat: ShaderMaterial
+static var _rcs_core_mat: ShaderMaterial
+
+
+func _build_rcs() -> void:
+	if _rcs_mesh == null:
+		# A short cone that widens away from the nozzle (cold-gas puff).
+		_rcs_mesh = CylinderMesh.new()
+		_rcs_mesh.bottom_radius = 0.08
+		_rcs_mesh.top_radius = 0.55
+		_rcs_mesh.height = 1.0
+		_rcs_mesh.radial_segments = 8
+		_rcs_mesh.rings = 1
+		# Soft outer plume + a short brighter core: cold gas, not flame.
+		var sh := preload("res://shaders/rcs_jet.gdshader")
+		_rcs_mat = ShaderMaterial.new()
+		_rcs_mat.shader = sh
+		_rcs_mat.set_shader_parameter("energy", 0.85)
+		_rcs_mat.set_shader_parameter("opacity", 0.65)
+		_rcs_core_mat = ShaderMaterial.new()
+		_rcs_core_mat.shader = sh
+		_rcs_core_mat.set_shader_parameter("energy", 1.0)
+		_rcs_core_mat.set_shader_parameter("opacity", 0.95)
+	var ports: Array[Vector3] = hull.rcs_ports.duplicate()
+	if ports.is_empty():
+		var e := hull.half_extents
+		for sx: float in [-1.0, 1.0]:
+			for sy: float in [-1.0, 1.0]:
+				for sz: float in [-0.75, 0.75]:
+					ports.append(Vector3(sx * e.x * 0.8, sy * e.y * 0.7, sz * e.z))
+	for p: Vector3 in ports:
+		var outward := Vector3(signf(p.x) if absf(p.x) > 0.01 else 1.0, 0, 0)
+		for d: Vector3 in [Vector3.UP, Vector3.DOWN, outward, Vector3.FORWARD, Vector3.BACK]:
+			# Exhaust leaves along d, so the ship is pushed along -d: torque = r x (-d).
+			var torque := p.cross(-d)
+			if torque.length_squared() < 0.01:
+				continue
+			var mi := MeshInstance3D.new()
+			mi.mesh = _rcs_mesh
+			mi.material_override = _rcs_mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visible = false
+			add_child(mi)
+			var core := MeshInstance3D.new()
+			core.mesh = _rcs_mesh
+			core.material_override = _rcs_core_mat
+			core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			core.transform = Transform3D(Basis.from_scale(Vector3(0.45, 0.4, 0.45)), Vector3(0, -0.3, 0))
+			mi.add_child(core)
+			_rcs_jets.append([mi, p + d * 0.45, d, torque.normalized(), 0.0])
+
+
+## Nozzles whose torque helps the current angular acceleration puff, harder the harder the
+## ship is turning. Constant-rate turns need no thrust, so jets fire as turns start and stop.
+func _update_rcs(dt: float) -> void:
+	var a := _ang_accel_local.length()
+	var acc_max := deg_to_rad(hull.turn_accel)
+	var strength := clampf(a / maxf(acc_max, 0.001), 0.0, 1.0)
+	var adir := _ang_accel_local / a if a > 0.0001 else Vector3.ZERO
+	for j: Array in _rcs_jets:
+		var mi: MeshInstance3D = j[0]
+		var want := 0.0
+		if strength > 0.05:
+			var align: float = (j[3] as Vector3).dot(adir)
+			if align > 0.35:
+				want = strength * align
+		# Fast attack, quick fade: puffs rather than steady flames.
+		var k: float = move_toward(float(j[4]), want, dt * (25.0 if want > float(j[4]) else 8.0))
+		j[4] = k
+		mi.visible = k > 0.03
+		if mi.visible:
+			var d: Vector3 = j[2]
+			var length := hull.rcs_jet_length * k * randf_range(0.85, 1.15)
+			var w := 0.6 + 0.6 * k
+			mi.transform = Transform3D(FireControl.look_basis(d, Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT) * Basis(Vector3.RIGHT, -PI * 0.5) * Basis.from_scale(Vector3(w, length, w)), (j[1] as Vector3) + d * length * 0.5)
+
+
 const PLUME_LENGTH := 70.0
 var _plume_mat: ShaderMaterial
 ## Smoothed plume strength: the drive lights fast and dies away more slowly.
@@ -404,6 +492,7 @@ func _update_visuals(dt: float) -> void:
 		plume.position = Vector3(0, plen * 0.5, 0)
 	if _drive_light:
 		_drive_light.light_energy = 6.0 * _plume_k * flicker
+	_update_rcs(dt)
 	# Radiators always glow a faint deep red, brighter as heat builds.
 	var glow := 0.25 + pow(heat / hull.heat_capacity, 2.0) * 3.0
 	for r: MeshInstance3D in _radiators:

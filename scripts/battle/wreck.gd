@@ -32,6 +32,10 @@ func setup(p_battle: Battle, parts: Array, p_velocity: Vector3, p_spin: Vector3,
 		var m := StandardMaterial3D.new()
 		var src := mi.material_override as StandardMaterial3D
 		var base := src.albedo_color if src else Color(0.7, 0.7, 0.7)
+		if mi.material_override is ShaderMaterial:
+			var a: Variant = (mi.material_override as ShaderMaterial).get_shader_parameter("albedo")
+			if a is Color:
+				base = a
 		# Glowing parts (windows) and radiators go dark; everything is scorched a little.
 		if src and src.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
 			base = Color(0.15, 0.15, 0.15)

@@ -106,3 +106,18 @@ Colours are per hull (`HullDef.drive_color`, `drive_haze_color`):
 | Harrier | orange-red | lavender |
 
 The drive light and lens flares use the core colour.
+
+## Attitude-thruster (RCS) puffs (2026-12-06)
+Ships have no translation RCS, but their attitude thrusters are shown. `Ship._update_rcs` takes the
+ship's **angular acceleration** from the attitude controller (`_update_rotation`) and fires every
+nozzle whose torque helps it: each thruster block (`HullDef.rcs_ports`; empty = eight default
+blocks at the hull corners) has nozzles up, down, outward, forward and aft, and a nozzle fires
+when `torque · angular_accel > 0.35` (torque = `port × −exhaust`). Strength scales with
+angular acceleration / `turn_accel`, so puffs appear as turns **start and stop** and vanish while
+the ship coasts at its max turn rate, like the real thing. Jets snap on fast and fade over ~0.12 s.
+
+Look: a cone (`rcs_jet_length`, Harrow 6.5 m) with `shaders/rcs_jet.gdshader`: an
+**alpha-blended** white wisp, densest at the nozzle, fading along the jet and toward its edges,
+and dimmed when seen end-on, plus a short denser core. Additive jets were tried first and bloomed
+into white blobs over the sunlit hull (bloom starts at 1.2). The Harrow's ports are its eight
+modelled thruster quads (`tools/harrow_model.py`; keep the two in sync).

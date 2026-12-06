@@ -53,3 +53,9 @@ extends Resource
 ## Drive plume colours: the hot core at the nozzle, and the haze it fades into.
 @export var drive_color := Color(0.45, 0.85, 1.0)
 @export var drive_haze_color := Color(0.55, 0.5, 1.0)
+## Attitude thruster blocks (ship-local positions). Each has nozzles up, down, outward,
+## forward and aft that puff when the ship's rotation speeds up or brakes (Ship._update_rcs).
+## Empty = eight default blocks at the hull's corners.
+@export var rcs_ports: Array[Vector3] = []
+## Visual length of a full-strength RCS jet, metres.
+@export var rcs_jet_length := 6.0
