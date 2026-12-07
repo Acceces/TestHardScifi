@@ -40,6 +40,9 @@ RCS thrust, desired orientation, aim point); it has no extra powers.
    - hold fire (except point defense) above `heat_ceiling` of heat capacity;
    - the aim point wanders over the target hull by `aim_error` metres per 10 km of range.
 
+5. **Missiles and abilities** (2026-12-07, `abilities.md`): the missile launcher streams (salvo
+   stacking was removed); flares / coolant / overclock by `_use_abilities`.
+
 ## Pilot profiles
 | Pilot | Range | Character | Used by |
 |---|---|---|---|

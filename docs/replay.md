@@ -9,7 +9,7 @@ plays back exactly as it happened, from any camera, at any speed.
 - `ReplayData` (`scripts/battle/replay_data.gd`): the battle config, the RNG seed, each
   simulation step's dt (64-bit), and the player ship's control state per step (main drive,
   throttle cap, RCS thrust, desired orientation as an exact `Basis`, tracking, target index, aim
-  point, each fire group's held / latched / fire-at-will, and the AI firing gates so an
+  point, the manual-fire trigger, ability requests, the missile hold, and the AI firing gates so an
   autopilot battle replays too). Recording stops 4 s after the result (`RECORD_AFTER_END`).
 - `Battle._sim_step(dt)` is the whole simulation step. Live: the player controller writes the
   controls and the step is recorded. Replay: `_apply_player_frame` writes the recorded controls
@@ -51,7 +51,7 @@ There is no rewinding: Backspace restarts and → fast-forwards.
 replay the ship Tab switched to). The HUD (ribbon, target ring, gauges, weapon list, warnings,
 markers, flight aids, ability bar, enemy status panel), camera shake and tracer orientation all read it, so
 following the opponent shows the duel from its cockpit: your ship becomes the hostile target.
-The pause-menu group editor still edits the player's groups. Visual only: the simulation never
+Visual only: the simulation never
 reads `view_ship`, so replays stay exact.
 
 ## Free camera (2026-12-06)

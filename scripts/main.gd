@@ -8,6 +8,7 @@ extends Node
 ##   --duel=ID            --autostart against exactly one opponent ID (prints a fight summary)
 ##   --replay-test        after the battle, replay it at full speed and report MATCH / MISMATCH
 ##   --autopilot          the player ship is flown by the AI (unattended tests)
+##   --seed=N             fixed battle seed (with --fixed-fps: the same battle every run)
 ##   --flee               with --autopilot: the player burns away from its target (missile pursuit test)
 ##   --log                print a ship-state line every 2 s
 ##   --enemies=a:1,b:2    override the enemy group for --autostart
@@ -16,13 +17,14 @@ extends Node
 ##   --exit-on-end        quit when the battle ends
 ##   --show-help          open the controls drawer at battle start (UI checks)
 ##   --pause-at=SEC       pause the battle after SEC seconds (UI checks)
-##   --groups-faw         all player fire groups start with fire at will on (group tests)
 ##   --sun-ahead          put the sun near the starting view direction (lens flare checks)
 ##   --loadout=hp:w,...   override hardpoint weapons for --autostart (e.g. dorsal:laser)
 ##   --pd=hp,...          switch point-defense mode on for these hardpoints (e.g. dorsal)
 
 var config: Dictionary = {}
 var _current: Node
+## The view actually in the tree (differs from _current while a transition is playing).
+var _shown: Node
 var _args: Dictionary = {}
 var _shot_timer := -1.0
 var _transition: ScreenTransition
@@ -39,6 +41,8 @@ func _ready() -> void:
 	add_child(_transition)
 	# The menu starts blank; --autostart uses a filled test configuration.
 	config = SkirmishMenu.test_config() if (_args.has("autostart") or _args.has("duel")) else SkirmishMenu.default_config()
+	if _args.has("seed"):
+		config["seed"] = int(_args["seed"])
 	if _args.has("duel"):
 		config["enemies"] = {String(_args["duel"]): 1}
 		_args["autostart"] = ""
@@ -112,7 +116,6 @@ func start_battle(cfg: Dictionary) -> void:
 	b.debug_flee = _args.has("flee")
 	b.debug_log = _args.has("log")
 	b.debug_show_help = _args.has("show-help")
-	b.debug_groups_faw = _args.has("groups-faw")
 	b.debug_sun_ahead = _args.has("sun-ahead")
 	b.debug_record_checks = _args.has("replay-test")
 	b.finished.connect(_on_battle_finished)
@@ -147,17 +150,29 @@ func _on_battle_finished(result: String) -> void:
 	show_skirmish()
 
 
-## Swaps the current view behind the full-screen tile transition.
+## Swaps the current view behind the full-screen tile transition. Robust to a new swap while
+## one is still playing (a double click, Enter pressed twice): the transition keeps only the
+## latest midpoint, so the midpoint removes whatever view is actually shown and adds the latest
+## one; views superseded before they were shown are freed. (Before 2026-12-07 an overlapping
+## swap left the main menu in the tree, drawn over the next battle.)
 func _swap(n: Node) -> void:
-	if _current == null:
-		_current = n
-		add_child(n)
-		return
-	var old := _current
+	if _current != null and _current != _shown and not _current.is_inside_tree():
+		_current.free()  # superseded before it was ever shown
 	_current = n
-	_transition.play(func() -> void:
-		old.queue_free()
-		add_child(n))
+	if _shown == null:
+		add_child(n)
+		_shown = n
+		return
+	_transition.play(_apply_swap)
+
+
+func _apply_swap() -> void:
+	if _current == _shown or _current == null:
+		return
+	if is_instance_valid(_shown):
+		_shown.queue_free()
+	add_child(_current)
+	_shown = _current
 
 
 func _parse_args() -> void:

@@ -1,11 +1,6 @@
 extends Node
 ## Registers every input action in code so bindings live in one readable place.
-## Fire groups carry their own key bindings (FireGroup.fire_key / faw_key); `apply_groups`
-## copies them onto the per-slot actions group_fire_N / group_faw_N that input code reads.
 ## docs/controls.md mirrors this table — keep them in sync.
-
-## Action slots for fire groups (FireGroup.MAX groups).
-const GROUP_COUNT := 6
 
 const KEYS := {
 	"main_drive": [KEY_SHIFT],
@@ -16,7 +11,6 @@ const KEYS := {
 	"thrust_up": [KEY_E],
 	"thrust_down": [KEY_Q],
 	"cycle_target": [KEY_T],
-	"match_velocity": [KEY_SPACE],
 	"hold_retro": [KEY_R],
 	"marker_mode": [KEY_ALT],
 	"camera_mode": [KEY_C],
@@ -36,8 +30,8 @@ const KEYS := {
 }
 
 const MOUSE := {
-	"nose_track": [MOUSE_BUTTON_MIDDLE],
-	"missile_hold": [MOUSE_BUTTON_RIGHT],
+	"nose_track": [MOUSE_BUTTON_LEFT],
+	"match_velocity": [MOUSE_BUTTON_RIGHT],
 	"zoom_in": [MOUSE_BUTTON_WHEEL_UP],
 	"zoom_out": [MOUSE_BUTTON_WHEEL_DOWN],
 }
@@ -58,7 +52,7 @@ const LABELS := {
 	"replay_faster": "Replay faster", "replay_slower": "Replay slower", "replay_focus": "Replay: next ship",
 	"replay_restart": "Replay: restart", "replay_freecam": "Replay: free camera", "pause": "Pause", "confirm": "Confirm",
 	"help": "Controls", "zoom_in": "Zoom in", "zoom_out": "Zoom out",
-	"ability_1": "Ability 1", "ability_2": "Ability 2", "ability_3": "Ability 3", "missile_hold": "Hold / release missile salvos",
+	"ability_1": "Ability 1", "ability_2": "Ability 2", "ability_3": "Ability 3",
 }
 
 
@@ -71,39 +65,6 @@ func _ready() -> void:
 		_ensure(action)
 		for button in MOUSE[action]:
 			InputMap.action_add_event(action, _mouse_event(button))
-	for i in GROUP_COUNT:
-		_ensure(fire_action(i))
-		_ensure(faw_action(i))
-
-
-# ------------------------------------------------------------------ group bindings
-
-## Copies each group's keys onto its slot actions; slots without a group are cleared.
-func apply_groups(groups: Array) -> void:
-	for i in GROUP_COUNT:
-		InputMap.action_erase_events(fire_action(i))
-		InputMap.action_erase_events(faw_action(i))
-		if i >= groups.size():
-			continue
-		var g: FireGroup = groups[i]
-		var fe := event_from_dict(g.fire_key)
-		if fe:
-			InputMap.action_add_event(fire_action(i), fe)
-		var we := event_from_dict(g.faw_key)
-		if we:
-			InputMap.action_add_event(faw_action(i), we)
-
-
-## The fixed (non-group) action already using this input, or "".
-func fixed_action_using(ev: InputEvent) -> String:
-	for action in InputMap.get_actions():
-		var a := String(action)
-		if a.begins_with("ui_") or a.begins_with("group_"):
-			continue
-		for e in InputMap.action_get_events(a):
-			if _same(e, ev):
-				return a
-	return ""
 
 
 func label(action: String) -> String:
@@ -163,14 +124,6 @@ static func capturable(ev: InputEvent) -> bool:
 
 static func _same(a: InputEvent, b: InputEvent) -> bool:
 	return not event_to_dict(a).is_empty() and event_to_dict(a) == event_to_dict(b)
-
-
-static func fire_action(group: int) -> String:
-	return "group_fire_%d" % (group + 1)
-
-
-static func faw_action(group: int) -> String:
-	return "group_faw_%d" % (group + 1)
 
 
 static func _key_event(code: int) -> InputEventKey:

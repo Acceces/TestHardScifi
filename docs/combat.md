@@ -16,8 +16,12 @@ the end banner (or aborts from pause).
 
 ## Setup
 - Player spawns at the origin facing -Z, team 0.
-- Each enemy spawns 16–22 km down -Z with random ±4.5 km / ±2 km offsets, facing the player,
-  team 1 (duels, 2026-12-06; was 25–32.5 km for group fights).
+- Each enemy spawns **just outside weapons range** (2026-12-07): `max(reach + 2 km, reach x 1.06)`
+  from the player, where reach is the longer of the two ships' engagement ranges
+  (`WeaponMount.engage_range`: strike missiles 70% of max range, guns their max range; the manual
+  railgun and PD launchers don't count). Default loadouts: 31.5 km reach, spawn 33.5 km; the
+  first missiles launch ~4 s in. Direction: down -Z, up to ~14° off sideways / ~6° vertically.
+  Facing the player, team 1. (Was 16–22 km, 2026-12-06.)
 - The player's target starts as the nearest enemy.
 - Environment: procedural star sky, one directional "sun" with shadows, low ambient, glow.
 

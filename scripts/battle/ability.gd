@@ -39,8 +39,13 @@ const DEFS := {
 }
 const DEFAULT_LOADOUT := ["flares", "coolant", "overclock"]
 
-## Flares: decoys per activation, chance a homing missile takes one.
-const FLARE_COUNT := 6
+## Flares: an initial burst (the decoys missiles get pulled onto), then a spray of
+## FLARE_SPRAY_COUNT more every FLARE_SPRAY_STEP s for FLARE_SPRAY_TIME s (~44 in all); chance a
+## homing missile takes one.
+const FLARE_COUNT := 8
+const FLARE_SPRAY_TIME := 1.4
+const FLARE_SPRAY_STEP := 0.12
+const FLARE_SPRAY_COUNT := 3
 const FLARE_DECOY_CHANCE := 0.7
 ## Coolant: share of heat capacity removed over the duration.
 const COOLANT_DUMP := 0.7

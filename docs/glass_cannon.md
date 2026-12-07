@@ -20,7 +20,7 @@ Outer layers first; the game is about the outer four (user's framing, 2026-12-06
 ## Decisions (user, 2026-12-06)
 | Topic | Decision |
 |---|---|
-| APS | **Folded into point defense.** No APS bar, charge or reserve; hard-kill comes from fitted PD weapons in PD mode (autocannon, flak, interceptor missiles) and a new dedicated short-range **CIWS** gun. Defense = what you fit and how you fly. |
+| APS | (Reversed 2026-12-07: APS is back as a 3-charge shield that replaced the CIWS, `aps.md`.) **Folded into point defense.** No APS bar, charge or reserve; hard-kill comes from fitted PD weapons in PD mode (autocannon, flak, interceptor missiles) and a new dedicated short-range **CIWS** gun. Defense = what you fit and how you fly. |
 | Fragility | **Seconds:** an undefended ship dies in ~5–15 s of focused fire, or to one good missile barrage / 2–3 railgun hits. Duels last as long as both sides keep avoiding and intercepting. |
 | Sensors | (Deferred 2026-12-07: no signature / stealth mechanics for now.) Planned: **Signature + lock**: each ship has a signature (drive, heat, radiators, firing raise it); detection range and target lock depend on it; running cold breaks or prevents locks; lock quality affects hit odds and missile guidance. No fog-of-war map; the HUD shows what your sensors see. |
 | First step | This doc, then the core rebalance (phase 1). |

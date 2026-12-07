@@ -13,8 +13,11 @@ signal replay_requested(data: ReplayData)
 const PLAYER_TEAM := 0
 const ENEMY_TEAM := 1
 ## Duels (docs/duels.md): one opponent starts 16-22 km out (was 25-32.5 km for group fights).
+## Duels start just outside weapons range (2026-12-07): the opponent spawns this far beyond the
+## longer of the two ships' engagement ranges (WeaponMount.engage_range), at least 6% beyond.
+const SPAWN_MARGIN := 2000.0
+## Fallback distance when neither ship carries an auto-firing weapon.
 const ENEMY_SPAWN_DISTANCE := 16000.0
-const ENEMY_SPAWN_SPREAD := 6000.0
 
 var config: Dictionary = {}
 var debug_autopilot := false
@@ -23,7 +26,6 @@ var debug_autopilot := false
 var debug_flee := false
 var debug_log := false
 var debug_show_help := false
-var debug_groups_faw := false
 ## Put the sun just off the initial view direction (lens flare checks).
 var debug_sun_ahead := false
 
@@ -31,6 +33,9 @@ var ships: Array[Ship] = []
 var projectiles: Array[Projectile] = []
 ## Decoy flares in flight (Flares ability).
 var decoys: Array[Decoy] = []
+## `finished` was emitted (leaving for the menu): ignore further Enter presses while the
+## screen transition plays.
+var _left := false
 var player: Ship
 ## Whose point of view the HUD, telescope and camera effects show: the player, or in a replay the
 ## ship the camera follows. Visual only; the simulation never reads it.
@@ -192,6 +197,7 @@ func _sim_step(dt: float) -> void:
 	for p in live:
 		if p.alive:
 			p.move(dt)
+	_run_aps(dt)
 	for p in live:
 		if p.alive:
 			p.collide(dt)
@@ -230,9 +236,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("confirm") and (paused or result != ""):
 		if result == "":
 			result = "aborted"
-			save_groups()
 		get_viewport().set_input_as_handled()
-		finished.emit(result)
+		if not _left:
+			_left = true
+			finished.emit(result)
 	elif event.is_action_pressed("help"):
 		hud.show_help = not hud.show_help
 
@@ -241,13 +248,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _capture_player_frame() -> Array:
 	var p := player
-	var g: Array = []
-	for grp in p.groups:
-		g.append([grp.held, grp.latched, grp.fire_at_will])
 	return [p.main_drive, p.throttle_cap, p.thrust_input, p.desired_basis,
-		p.tracking, ships.find(p.target), p.aim_local, g,
+		p.tracking, ships.find(p.target), p.aim_local,
 		[p.ai_fire_all, p.ai_min_odds, p.ai_railgun_min_odds, p.ai_hold_fire],
-		p.ability_requests.duplicate(), p.missile_hold]
+		p.ability_requests.duplicate()]
 
 
 func _apply_player_frame(f: Array) -> void:
@@ -260,18 +264,12 @@ func _apply_player_frame(f: Array) -> void:
 	var ti: int = f[5]
 	p.target = ships[ti] if ti >= 0 and ti < ships.size() else null
 	p.aim_local = f[6]
-	var g: Array = f[7]
-	for i in mini(g.size(), p.groups.size()):
-		p.groups[i].held = g[i][0]
-		p.groups[i].latched = g[i][1]
-		p.groups[i].fire_at_will = g[i][2]
-	var a: Array = f[8]
+	var a: Array = f[7]
 	p.ai_fire_all = a[0]
 	p.ai_min_odds = a[1]
 	p.ai_railgun_min_odds = a[2]
 	p.ai_hold_fire = a[3]
-	p.ability_requests.assign(f[9])
-	p.missile_hold = f[10]
+	p.ability_requests.assign(f[8])
 
 
 func _step_fingerprint() -> Array:
@@ -338,7 +336,9 @@ func _replay_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("replay_restart"):
 		replay_requested.emit(replay)
 	elif event.is_action_pressed("pause") or event.is_action_pressed("confirm"):
-		finished.emit("replay")
+		if not _left:
+			_left = true
+			finished.emit("replay")
 	elif event.is_action_pressed("help"):
 		hud.show_help = not hud.show_help
 	else:
@@ -393,11 +393,6 @@ func _spawn_player() -> void:
 	add_child(player)
 	player.auto_fire = true
 	player.abilities = Ability.list_from_ids(config.get("abilities", Ability.DEFAULT_LOADOUT))
-	player.groups = FireGroup.list_from_dicts(config.get("groups", []))
-	Controls.apply_groups(player.groups)
-	if debug_groups_faw:
-		for g in player.groups:
-			g.fire_at_will = true
 	player.global_position = Vector3.ZERO
 	player.desired_basis = player.global_basis
 	ships.append(player)
@@ -428,7 +423,10 @@ func _spawn_enemies() -> void:
 			s.setup(self, def.hull, def.pick_loadout(), def.pd_modes, ENEMY_TEAM, "%s-%d" % [def.display_name.to_upper(), n])
 			s.abilities = Ability.list_from_ids(def.abilities)
 			add_child(s)
-			s.global_position = Vector3(randf_range(-4500, 4500), randf_range(-2000, 2000), -ENEMY_SPAWN_DISTANCE - randf_range(0, ENEMY_SPAWN_SPREAD))
+			var reach := maxf(_engage_range(player), _engage_range(s))
+			var dist := maxf(reach + SPAWN_MARGIN, reach * 1.06) if reach > 0.0 else ENEMY_SPAWN_DISTANCE
+			var dir := Vector3(randf_range(-0.25, 0.25), randf_range(-0.1, 0.1), -1.0).normalized()
+			s.global_position = player.global_position + dir * dist
 			s.global_basis = FireControl.look_basis(player.global_position - s.global_position, Vector3.UP)
 			s.desired_basis = s.global_basis
 			ships.append(s)
@@ -437,6 +435,14 @@ func _spawn_enemies() -> void:
 
 
 # ------------------------------------------------------------------ queries
+
+## Longest range at which this ship's weapons open fire on their own.
+func _engage_range(ship: Ship) -> float:
+	var r := 0.0
+	for m in ship.mounts:
+		r = maxf(r, m.engage_range())
+	return r
+
 
 func enemies_of(ship: Ship) -> Array[Ship]:
 	var out: Array[Ship] = []
@@ -480,7 +486,7 @@ func find_pd_target(ship: Ship, mount: WeaponMount) -> Projectile:
 			continue
 		if use_claims and p.pd_claims >= 1:
 			continue
-		if delay >= 0.0 and p.age < delay:
+		if delay >= 0.0 and p.age < delay * p.pd_react:
 			continue
 		var d := p.global_position.distance_to(ship.global_position)
 		if d > reach:
@@ -521,23 +527,13 @@ func _end(r: String) -> void:
 	# Same state changes live and in a replay (the step fingerprint must match).
 	for s in ships:
 		if s.is_player:
-			for g in s.groups:
-				g.held = false
-				g.latched = false
 			s.main_drive = false
 	if replay:
 		print("[Battle] replay reached the result: %s at %.1fs" % [r, elapsed])
 		return
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	save_groups()
 	print("[Battle] ended: %s after %.1fs" % [r, elapsed])
 	print_summary()
-
-
-## Writes the player's (possibly edited mid-battle) groups back into the shared config,
-## so the next battle and the loadout screen keep them.
-func save_groups() -> void:
-	config["groups"] = FireGroup.list_to_dicts(player.groups)
 
 
 # ------------------------------------------------------------------ spawning & events
@@ -553,23 +549,79 @@ func spawn_projectile(def: WeaponDef, source: Ship, pos: Vector3, vel: Vector3, 
 	return p
 
 
+## APS (docs/aps.md): every ship with a whole charge destroys each hostile missile homing on it
+## whose path this step came within aps_range (tested in the ship's frame, like hits), one charge
+## per missile. Runs after projectiles move and before they collide, so it beats the impact.
+func _run_aps(dt: float) -> void:
+	for s in ships:
+		if not s.alive or s.aps < 1.0:
+			continue
+		for p in projectiles:
+			if s.aps < 1.0:
+				break
+			if not p.alive or not p.is_missile or p.missed or p.team == s.team or p.target != s:
+				continue
+			var a := p.prev_position + s.velocity * dt
+			if FireControl.segment_point_distance(a, p.global_position, s.global_position) > s.hull.aps_range:
+				continue
+			s.aps -= 1.0
+			spawn_aps_kill(s, p.global_position, p.velocity)
+			p.destroy_by_pd(s.team)
+
+
+## APS hard kill (visual only, 2026-12-07; like a real active protection system, not a beam): a
+## launcher flash on the hull facing the threat, then a blast at the missile: white-hot core, an
+## orange fireball, a dim lingering cloud, a spray of sparks, and the missile's wreckage tumbling
+## on along its path. Flashes drift at half the missile's speed so the blast doesn't trail it.
+func spawn_aps_kill(ship: Ship, pos: Vector3, vel: Vector3) -> void:
+	var dir := (pos - ship.global_position).normalized()
+	var mz := ship.global_position + dir * ship.radius() * 0.6
+	var mpx := Fx.pixel_world(mz)
+	spawn_flash(mz, Color(1.0, 0.85, 0.6), maxf(1.5, mpx * 2.0), 0.08, 8.0, ship.velocity)
+	spawn_debris(mz, ship.velocity, dir, 6, Vector2(80, 200), 15.0, Vector2(0.1, 0.3), Color(1.0, 0.7, 0.4), 4.0, 0.1, false)
+	var px := Fx.pixel_world(pos)
+	var drift := vel * 0.5
+	var fwd := vel.normalized() if vel.length_squared() > 1.0 else dir
+	add_flare(pos, Color(1.0, 0.8, 0.55), 1.0, 0.4, drift)
+	# Small white-hot core, then a ragged fireball: several offset puffs of different sizes and
+	# lives (visual RNG), then a few dim embers that linger. Not one big sphere.
+	spawn_flash(pos, Color(1.0, 0.97, 0.9), maxf(3.0, px * 3.0), 0.1, 12.0, drift)
+	for i in 6:
+		var off := Fx.vrand_unit() * Fx.vrand_range(1.5, 6.0)
+		spawn_flash(pos + off, Color(1.0, Fx.vrand_range(0.45, 0.7), 0.2), maxf(Fx.vrand_range(2.0, 4.5), px * 2.0), Fx.vrand_range(0.35, 0.9), 4.0, drift + off * 6.0)
+	for i in 3:
+		var off := Fx.vrand_unit() * Fx.vrand_range(3.0, 8.0)
+		spawn_flash(pos + off, Color(0.5, 0.22, 0.1), maxf(Fx.vrand_range(4.0, 7.0), px * 2.5), Fx.vrand_range(1.2, 1.8), 1.2, drift + off * 4.0)
+	spawn_debris(pos, vel, fwd, 30, Vector2(40, 180), 70.0, Vector2(0.8, 2.0), Color(1.0, 0.75, 0.45), 5.0, 0.25, false)
+	spawn_debris(pos, vel, fwd, 10, Vector2(20, 80), 40.0, Vector2(1.5, 3.0), Color(1, 1, 1), 2.5, 0.4, true)
+
 ## Flares ability: throws out decoys and pulls homing missiles onto them (docs/abilities.md).
 ## Gameplay randomness (directions, which missiles bite) uses the global RNG.
 func deploy_flares(ship: Ship) -> void:
-	var made: Array[Decoy] = []
-	for i in Ability.FLARE_COUNT:
-		var d := Decoy.new()
-		var dir := FireControl.random_unit()
-		d.setup(self, ship.global_position + dir * 20.0, ship.velocity + dir * randf_range(150.0, 350.0))
-		_fx_root.add_child(d)
-		d.global_position = ship.global_position + dir * 20.0
-		decoys.append(d)
-		made.append(d)
-	add_flare(ship.global_position, Color(1.0, 0.93, 0.8), 1.2, 0.5, ship.velocity)
+	var made := eject_flares(ship, Ability.FLARE_COUNT)
+	add_flare(ship.global_position, Color(1.0, 0.93, 0.8), 0.8, 0.4, ship.velocity)
 	for p in projectiles:
 		if p.alive and p.is_missile and not p.missed and p.target == ship:
 			if randf() < Ability.FLARE_DECOY_CHANCE:
 				p.target = made[randi() % made.size()]
+
+
+## Throws `n` flares out of the ship's dispensers: fanned mostly backward and to the sides,
+## 120-300 m/s, each with a slight curl so the trails bend apart (gameplay RNG: decoys steer
+## missiles, so they are part of the simulation).
+func eject_flares(ship: Ship, n: int) -> Array[Decoy]:
+	var made: Array[Decoy] = []
+	var back := -ship.forward()
+	for i in n:
+		var dir := (back * randf_range(0.2, 0.9) + FireControl.random_unit()).normalized()
+		var pos := ship.global_position + dir * ship.radius() * 0.5
+		var d := Decoy.new()
+		d.setup(self, pos, ship.velocity + dir * randf_range(120.0, 300.0), ship.velocity, FireControl.random_unit() * randf_range(10.0, 40.0))
+		_fx_root.add_child(d)
+		d.global_position = pos
+		decoys.append(d)
+		made.append(d)
+	return made
 
 
 ## Coolant ejection: a white spray venting from the hull (visual only; the heat dump is in Ship).

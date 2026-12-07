@@ -1,9 +1,10 @@
 class_name BattleHUD
 extends CanvasLayer
-## In-battle HUD in the Field Console style (docs/ui_style.md, docs/hud.md):
-## top ribbon, the ship readout overlay around the locked target (so the eyes never leave
-## it), enemy status panel (bottom-right), ability bar (bottom centre), warning cards (top centre), controls drawer (F1),
-## pause/result panel, and world markers.
+## In-battle HUD in the Field Console style (docs/ui_style.md, docs/hud.md). Since 2026-12-07
+## every in-battle readout lives in the overlay around the locked target (so the eyes never
+## leave it): warnings and the enemy's status above the ring, own status left, weapons right,
+## tags, abilities and the missile stack below. Separate: controls drawer (F1), pause/result
+## panel, world markers, and the ribbon + side cards in the replay spectator view.
 ## Everything is immediate-mode drawn; panels open with sharp wipes (HudPanel).
 
 const SHIP_W := 450.0
@@ -14,18 +15,21 @@ const LEFT_W := 190.0
 const RIGHT_W := 300.0
 const LINE_H := 17.0
 const CENTER_W := 760.0
+## Room the overlay needs above and below the ring (enemy block + warnings; tags + abilities).
+const TOP_H := 170.0
+const BOTTOM_H := 100.0
+const ABILITY_W := 124.0
+const ABILITY_H := 34.0
+const ENEMY_CELL_W := 270.0
 const HELP_ROWS := [
 	["Shift", "Main drive: pushes along the nose"],
 	["W A S D", "RCS forward / left / back / right (camera relative)"],
 	["E / Q", "RCS up / down"],
 	["R (hold)", "Stop: turn and burn your own speed off"],
 	["Mouse", "Steer the nose"],
-	["MMB", "Nose tracking on / off"],
-	["LMB", "Fire the railgun (other weapons fire on their own)"],
-	["RMB (hold)", "Stack missile salvos; release to launch them as one wave"],
+	["LMB", "Face target: hold, or double-click to lock / unlock"],
+	["RMB", "Match target velocity: hold, or double-click to lock (Shift unlocks)"],
 	["1 / 2 / 3", "Abilities (flares, coolant, overclock...)"],
-	["Group keys", "Force-fire a group / toggle its fire at will"],
-	["Space", "Match velocity with the target (again or Shift: cancel)"],
 	["T", "Next target"],
 	["C", "Camera mode: LOCK on target / FREE (mouse-aim)"],
 	["Alt (FREE)", "Look around without steering"],
@@ -39,21 +43,13 @@ var show_help := false
 var _root: Control
 var _markers: Control
 var _replay_bar: Control
+## Top ribbon: replay spectator view only (2026-12-07).
 var _ribbon: Control
-var _warnings: Control
-## Bottom centre: own ability slots and the missile stack. Bottom right: the enemy's status
-## (what it can do right now, and the windows to punish), where the telescope used to be.
-var _ability_bar: Control
-var _enemy_panel: Control
 ## Smoothed screen centre of the overlay ring (follows the locked target).
 var _ring_pos := Vector2.ZERO
 var _ring_placed := false
 var _help_panel: HudPanel
 var _center_panel: HudPanel
-## Group editor shown under the pause panel (built on pause, freed on resume).
-var _groups_box: Control
-var _groups_panel: ConsolePanel
-var _groups_t := 0.0
 ## key -> {text, color, p (0..1 appear progress), alive}
 var _warn_state: Dictionary = {}
 var _last_target: Ship
@@ -70,9 +66,6 @@ func _ready() -> void:
 	_markers = _full_rect_canvas(_draw_markers_and_ring)
 	_replay_bar = _full_rect_canvas(_draw_replay_bar)
 	_ribbon = _full_rect_canvas(_draw_ribbon)
-	_warnings = _full_rect_canvas(_draw_warnings)
-	_ability_bar = _full_rect_canvas(_draw_ability_bar)
-	_enemy_panel = _full_rect_canvas(_draw_enemy_panel)
 
 	_help_panel = HudPanel.new()
 	_help_panel.draw_fn = _draw_help_panel
@@ -99,27 +92,20 @@ func _process(delta: float) -> void:
 	_update_ring_pos(delta, vs)
 	_help_panel.open = show_help
 	_help_panel.full_size = Vector2(SHIP_W, UiStyle.HEADER_HEIGHT + UiStyle.PADDING * 2.0 + HELP_ROWS.size() * 20.0)
-	_help_panel.anchor_point = Vector2(UiStyle.GAP, UiStyle.HEADER_HEIGHT + UiStyle.GAP)
+	_help_panel.anchor_point = Vector2(UiStyle.GAP, (UiStyle.HEADER_HEIGHT if spectator() else 0.0) + UiStyle.GAP)
 	_center_panel.open = (battle.paused or battle.result != "") and battle.replay == null
 	_center_panel.full_size = Vector2(CENTER_W, 150)
 	_center_panel.anchor_point = Vector2(roundf((vs.x - CENTER_W) * 0.5), roundf(vs.y * 0.18))
-	_update_groups_editor(delta, vs)
 	# Target switch: the bracket sweeps in.
 	if p.target != _last_target:
 		_last_target = p.target
 		_target_anim = 0.0
 	_target_anim = minf(_target_anim + delta / UiStyle.DRAWER_TIME, 1.0)
 	_update_warnings(delta)
-	# Spectator (replay free camera): no single cockpit, so hide the POV-only parts.
-	var spec := spectator()
-	_warnings.visible = not spec
-	_ability_bar.visible = not spec
-	_enemy_panel.visible = not spec
-	_ability_bar.queue_redraw()
-	_enemy_panel.queue_redraw()
+	# The ribbon only in the spectator view (replay free camera: no single cockpit).
+	_ribbon.visible = spectator()
 	_markers.queue_redraw()
 	_ribbon.queue_redraw()
-	_warnings.queue_redraw()
 	if _replay_bar:
 		_replay_bar.visible = battle.replay != null
 		_replay_bar.queue_redraw()
@@ -163,16 +149,6 @@ func _draw_ribbon(c: Control) -> void:
 
 
 # ------------------------------------------------------------------ ship panel
-
-## Indices of groups that have at least one member.
-func _used_groups() -> Array[int]:
-	var out: Array[int] = []
-	var p := battle.view()
-	for i in p.groups.size():
-		if not p.groups[i].members.is_empty():
-			out.append(i)
-	return out
-
 
 # ------------------------------------------------------------------ help / centre panels
 
@@ -223,166 +199,6 @@ func _draw_center_panel(c: Control, full: Vector2) -> void:
 		c.draw_string(UiStyle.caps_font(), Vector2(r.position.x, r.position.y + 20), text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 12, UiStyle.TEXT)
 
 
-# ------------------------------------------------------------------ pause: group editor
-
-func _update_groups_editor(delta: float, vs: Vector2) -> void:
-	var want := battle.paused and battle.result == ""
-	if want and _groups_box == null:
-		_groups_box = Control.new()
-		_groups_box.clip_contents = true
-		_groups_box.theme = UiStyle.theme()
-		_root.add_child(_groups_box)
-		_groups_panel = ConsolePanel.new("Weapon groups", "PAUSED")
-		_groups_panel.opaque = true
-		var editor := GroupEditor.new()
-		var mounts: Array = []
-		for hp: Dictionary in battle.player.hull.hardpoints:
-			var m := battle.player.mount_by_id(String(hp["id"]))
-			mounts.append({"id": String(hp["id"]), "weapon": m.def.display_name if m else ""})
-		editor.setup(battle.player.groups, mounts)
-		editor.changed.connect(battle.save_groups)
-		_groups_panel.add_child(editor)
-		_groups_box.add_child(_groups_panel)
-		var edge := ColorRect.new()
-		edge.name = "Edge"
-		edge.color = UiStyle.EDGE_LINE
-		edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_groups_box.add_child(edge)
-		_groups_t = 0.0
-	if _groups_box == null:
-		return
-	_groups_t = move_toward(_groups_t, 1.0 if want else 0.0, delta / UiStyle.DRAWER_TIME)
-	var full := _groups_panel.get_combined_minimum_size()
-	full.x = maxf(full.x, CENTER_W)
-	_groups_panel.size = full
-	var h := roundf(full.y * UiStyle.ease_out(_groups_t))
-	_groups_box.position = Vector2(roundf((vs.x - full.x) * 0.5), _center_panel.anchor_point.y + 150.0 + UiStyle.GAP)
-	_groups_box.size = Vector2(full.x, h)
-	var edge := _groups_box.get_node("Edge") as ColorRect
-	edge.visible = _groups_t > 0.0 and _groups_t < 1.0
-	edge.position = Vector2(0, h - 1.0)
-	edge.size = Vector2(full.x, 1.0)
-	if not want and _groups_t <= 0.0:
-		_groups_box.queue_free()
-		_groups_box = null
-
-
-# ------------------------------------------------------------------ abilities / enemy status
-
-const ABILITY_W := 150.0
-const ABILITY_H := 46.0
-const ENEMY_W := 420.0
-
-
-## Own ability slots (keys 1-3): name, then READY, a draining bar while active, or a filling
-## bar with seconds left while on cooldown. A missile-stack box follows while salvos are held.
-func _draw_ability_bar(c: Control) -> void:
-	var p := battle.view()
-	if not p.alive or p.abilities.is_empty():
-		return
-	var vs := c.size
-	var n := p.abilities.size()
-	var stack := 0
-	for m in p.mounts:
-		stack += m.stacked
-	var boxes := n + (1 if stack > 0 or p.missile_hold else 0)
-	var total := boxes * ABILITY_W + (boxes - 1) * UiStyle.GAP
-	var x := roundf((vs.x - total) * 0.5)
-	var y := vs.y - ABILITY_H - UiStyle.GAP
-	for i in n:
-		var a: Ability = p.abilities[i]
-		var r := Rect2(x, y, ABILITY_W, ABILITY_H)
-		var stripe := UiStyle.ACCENT if a.active() else (UiStyle.GOOD if a.ready() else UiStyle.FRAME)
-		UiStyle.draw_card(c, r, stripe)
-		UiStyle.draw_label(c, Vector2(x + 10, y + 15), "%d" % (i + 1), UiStyle.TEXT_MUTED)
-		UiStyle.draw_label(c, Vector2(x + 24, y + 15), a.short_name(), UiStyle.TEXT_STRONG)
-		var state := "READY"
-		var col := UiStyle.GOOD
-		var ratio := 1.0
-		if a.active():
-			var dur := float(a.def().get("duration", 1.0))
-			state = "ACTIVE %.1fs" % a.active_left
-			col = UiStyle.ACCENT_TEXT
-			ratio = a.active_left / maxf(dur, 0.01)
-		elif not a.ready():
-			var cd := float(a.def().get("cooldown", 1.0))
-			state = "%.0fs" % ceilf(a.cooldown_left)
-			col = UiStyle.TEXT_MUTED
-			ratio = 1.0 - a.cooldown_left / maxf(cd, 0.01)
-		UiStyle.draw_text(c, Vector2(x + 10, y + 34), state, col, 12)
-		UiStyle.draw_bar(c, Rect2(x + 10, y + ABILITY_H - 7, ABILITY_W - 20, 3), ratio, col)
-		x += ABILITY_W + UiStyle.GAP
-	if boxes > n:
-		var r := Rect2(x, y, ABILITY_W, ABILITY_H)
-		UiStyle.draw_card(c, r, UiStyle.ACCENT)
-		UiStyle.draw_label(c, Vector2(x + 10, y + 15), "RMB", UiStyle.TEXT_MUTED)
-		UiStyle.draw_label(c, Vector2(x + 40, y + 15), "MISSILE STACK", UiStyle.TEXT_STRONG)
-		var salvos := "x%d" % stack + ("  HOLDING" if p.missile_hold else "  LAUNCH")
-		UiStyle.draw_text(c, Vector2(x + 10, y + 34), salvos, UiStyle.ACCENT_TEXT, 12)
-
-
-## The locked enemy at a glance (suggestion "readable windows", docs/abilities.md): every mount's
-## live status and magazine, heat, and its abilities. Openings to punish are green (reloading,
-## overheated, flares on cooldown), threats red (charging, stacking, abilities active).
-func _draw_enemy_panel(c: Control) -> void:
-	var p := battle.view()
-	var t := p.target
-	if t == null or not t.alive or not p.alive:
-		return
-	var vs := c.size
-	var rows := t.mounts.size()
-	var h := UiStyle.HEADER_HEIGHT + UiStyle.PADDING * 2.0 + 30.0 + rows * 20.0 + 26.0
-	var o := Vector2(vs.x - ENEMY_W - UiStyle.GAP, vs.y - h - UiStyle.GAP)
-	UiStyle.draw_panel(c, Rect2(o, Vector2(ENEMY_W, h)))
-	UiStyle.draw_title(c, o + Vector2(UiStyle.PADDING, 20), "Enemy status")
-	var right := ENEMY_W - UiStyle.PADDING * 2.0
-	UiStyle.draw_label(c, o + Vector2(UiStyle.PADDING, 19), t.display_name, UiStyle.ACCENT_TEXT, HORIZONTAL_ALIGNMENT_RIGHT, right)
-	var y := o.y + UiStyle.HEADER_HEIGHT + UiStyle.PADDING
-	var x := o.x + UiStyle.PADDING
-	# Integrity and heat.
-	var col_w := (right - 14.0) * 0.5
-	var ir := t.integrity / t.hull.max_integrity
-	var hr := t.heat / t.hull.heat_capacity
-	UiStyle.draw_label(c, Vector2(x, y + 11), "Integrity")
-	UiStyle.draw_text(c, Vector2(x, y + 12), UiStyle.fmt_int(t.integrity), UiStyle.TEXT_STRONG, 12, HORIZONTAL_ALIGNMENT_RIGHT, col_w)
-	UiStyle.draw_bar(c, Rect2(x, y + 17, col_w, 3), ir, UiStyle.health_color(ir))
-	var hx := x + col_w + 14.0
-	UiStyle.draw_label(c, Vector2(hx, y + 11), "Heat")
-	UiStyle.draw_text(c, Vector2(hx, y + 12), "OVERHEAT" if t.overheated else "%d%%" % int(hr * 100.0), UiStyle.GOOD if t.overheated else UiStyle.TEXT_STRONG, 12, HORIZONTAL_ALIGNMENT_RIGHT, col_w)
-	UiStyle.draw_bar(c, Rect2(hx, y + 17, col_w, 3), hr, UiStyle.HOSTILE if hr > 0.75 else UiStyle.WARNING)
-	y += 30.0
-	# Mounts: name, live status, magazine.
-	for m in t.mounts:
-		var st := m.status_text()
-		var sc := UiStyle.TEXT
-		if st.begins_with("RELOAD") or st == "EMPTY" or st == "OVERHEAT" or st == "FLARES":
-			sc = UiStyle.GOOD
-		elif st.begins_with("CHARGING") or st.begins_with("STACKED") or st.begins_with("PD"):
-			sc = UiStyle.HOSTILE
-		UiStyle.draw_label(c, Vector2(x, y + 13), m.def.display_name)
-		UiStyle.draw_text(c, Vector2(x + 190, y + 13), st, sc, 12)
-		if m.def.magazine > 0:
-			UiStyle.draw_text(c, Vector2(x, y + 13), "%d / %d" % [m.mag, m.def.magazine], UiStyle.TEXT_MUTED, 12, HORIZONTAL_ALIGNMENT_RIGHT, right)
-		y += 20.0
-	# Abilities.
-	y += 4.0
-	var ax := x
-	for a: Ability in t.abilities:
-		var txt := a.short_name() + " "
-		var ac := UiStyle.TEXT_MUTED
-		if a.active():
-			txt += "ON"
-			ac = UiStyle.HOSTILE
-		elif a.ready():
-			txt += "READY"
-			ac = UiStyle.WARNING
-		else:
-			txt += "%.0fs" % ceilf(a.cooldown_left)
-			ac = UiStyle.GOOD
-		UiStyle.draw_label(c, Vector2(ax, y + 13), txt, ac)
-		ax += right / 3.0
-
-
 # ------------------------------------------------------------------ warnings
 
 func _current_warnings() -> Array:
@@ -419,28 +235,6 @@ func _update_warnings(delta: float) -> void:
 		st["p"] = move_toward(float(st["p"]), 1.0 if st["alive"] else 0.0, rate)
 		if not st["alive"] and float(st["p"]) <= 0.0:
 			_warn_state.erase(key)
-
-
-func _draw_warnings(c: Control) -> void:
-	var w := 380.0
-	var x := roundf((c.size.x - w) * 0.5)
-	var y := UiStyle.HEADER_HEIGHT + UiStyle.GAP
-	for key: String in _warn_state:
-		var st: Dictionary = _warn_state[key]
-		var p := UiStyle.ease_out(float(st["p"]))
-		var alive: bool = st["alive"]
-		# Appearing: wipe in from the left with a bright leading edge. Leaving: collapse.
-		var cw := roundf(w * p) if alive else w
-		var ch := UiStyle.ROW_HEIGHT if alive else roundf(UiStyle.ROW_HEIGHT * p)
-		if cw < 2.0 or ch < 2.0:
-			continue
-		var r := Rect2(x, y, cw, ch)
-		UiStyle.draw_card(c, r, st["color"])
-		if alive and p >= 0.98:
-			UiStyle.draw_label(c, Vector2(x + 12, y + 17), st["text"], UiStyle.TEXT_STRONG, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
-		elif alive:
-			c.draw_rect(Rect2(x + cw - 1.0, y, 1.0, ch), UiStyle.EDGE_LINE, true)
-		y += ch + 4.0
 
 
 # ------------------------------------------------------------------ world markers
@@ -589,8 +383,8 @@ func _draw_markers_and_ring(c: Control) -> void:
 func _update_ring_pos(delta: float, vs: Vector2) -> void:
 	var p := battle.view()
 	var want := vs * 0.5
-	var lo := Vector2(UiStyle.GAP + LEFT_W + RING_GAP + RING_R, UiStyle.HEADER_HEIGHT + 60.0 + RING_R)
-	var hi := Vector2(vs.x - UiStyle.GAP - RIGHT_W - RING_GAP - RING_R, vs.y - 90.0 - RING_R)
+	var lo := Vector2(UiStyle.GAP + LEFT_W + RING_GAP + RING_R, UiStyle.GAP + TOP_H + RING_R)
+	var hi := Vector2(vs.x - UiStyle.GAP - RIGHT_W - RING_GAP - RING_R, vs.y - UiStyle.GAP - BOTTOM_H - RING_R)
 	hi = hi.max(lo)
 	if p.target and p.target.alive:
 		var sp: Variant = _project(p.target.global_position)
@@ -800,13 +594,12 @@ func _draw_ring(c: Control) -> void:
 	_gauge(c, ctr, RING_R, PI * 0.25, -PI * 0.5, heat_r, heat_col)
 	_gauge(c, ctr, RING_R - 7.0, PI * 0.25, -PI * 0.5, prop_r, UiStyle.FRIENDLY)
 
-	# Top: target name and range. Bottom: drive / tracking tags.
-	if t and t.alive:
-		var d := p.global_position.distance_to(t.global_position)
-		_stext(c, ctr + Vector2(-150, -RING_R - 22), t.display_name, UiStyle.ACCENT_TEXT, 11, true, HORIZONTAL_ALIGNMENT_CENTER, 300)
-		_stext(c, ctr + Vector2(-150, -RING_R - 7), "%.2f km" % (d / 1000.0), UiStyle.TEXT_STRONG, 12, false, HORIZONTAL_ALIGNMENT_CENTER, 300)
+	# Top: warnings and the enemy block. Bottom: tags, abilities, missile stack, key hint.
+	_draw_enemy_block(c, ctr)
 	# DRIVE and FREE tags removed 2026-12-06 (user request): the plume and the camera show both.
-	var tags: Array = [["TRACK", p.tracking], ["MATCH", battle.player_controller != null and battle.player_controller.matching],
+	var pc := battle.player_controller
+	var tags: Array = [["TRACK LOCK" if pc != null and pc.track_locked() else "TRACK", p.tracking],
+		["MATCH LOCK" if pc != null and pc.match_locked() else "MATCH", pc != null and pc.matching],
 		[_hold_tag(), battle.player_controller != null and battle.player_controller.attitude_hold != ""]]
 	var tw := 0.0
 	for tag: Array in tags:
@@ -814,10 +607,16 @@ func _draw_ring(c: Control) -> void:
 	var tx := ctr.x - (tw - 4.0) * 0.5
 	for tag: Array in tags:
 		tx += UiStyle.draw_tag(c, Vector2(tx, ctr.y + RING_R + 6.0), tag[0], tag[1]) + 4.0
+	_draw_abilities(c, Vector2(ctr.x, ctr.y + RING_R + 32.0))
 
 	# Left column: ship status, right-aligned against the ring; colour ticks match the arcs.
 	var lx := ctr.x - RING_R - RING_GAP
+	var aps_full := int(p.aps)
+	var aps_txt := "%d / %d" % [aps_full, h.aps_charges]
+	if p.aps < float(h.aps_charges):
+		aps_txt += "  +%.0fs" % ceilf((1.0 - (p.aps - float(aps_full))) * h.aps_recharge)
 	var rows: Array = [
+		["APS", aps_txt, UiStyle.COVER, UiStyle.TEXT_STRONG if aps_full > 0 else UiStyle.HOSTILE],
 		["PD", _pd_status(p), UiStyle.COVER, UiStyle.TEXT_STRONG if _pd_mounts(p) > 0 else UiStyle.TEXT_FAINT],
 		["Integrity", "%s / %s" % [UiStyle.fmt_int(p.integrity), UiStyle.fmt_int(h.max_integrity)], int_col, UiStyle.TEXT_STRONG],
 		["Heat", "OVERHEAT" if p.overheated else "%d%%" % int(heat_r * 100.0), heat_col, UiStyle.HOSTILE if p.overheated else UiStyle.TEXT_STRONG],
@@ -831,24 +630,149 @@ func _draw_ring(c: Control) -> void:
 		c.draw_rect(Rect2(lx - 6.0, ly - 9.0, 3.0, 9.0), row[2], true)
 		ly += LINE_H
 
-	# Right column: weapons, then groups.
+	# Right column: weapons.
 	var rx := ctr.x + RING_R + RING_GAP
 	var n := p.mounts.size()
-	var ry := ctr.y - (n + 1) * LINE_H * 0.5 + 12.0
+	var ry := ctr.y - n * LINE_H * 0.5 + 12.0
 	for m in p.mounts:
 		_draw_weapon_line(c, Vector2(rx, ry), m)
 		ry += LINE_H
-	var gx := rx
-	for gi in _used_groups():
-		var g: FireGroup = p.groups[gi]
-		var key := Controls.key_text(g.fire_key)
-		var label := "%s %s%s" % [key if key != "" else "--", g.name if g.name != "" else "Group %d" % (gi + 1), " AUTO" if g.fire_at_will else ""]
-		var col := UiStyle.ACCENT_TEXT if g.active() else (UiStyle.TEXT_MUTED if key != "" else UiStyle.TEXT_FAINT)
-		_stext(c, Vector2(gx, ry + 2), label, col, 9, true)
-		gx += UiStyle.label_font().get_string_size(label.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x + 14.0
-		if gx > rx + RIGHT_W:
-			gx = rx
-			ry += 13.0
+
+
+## Text pieces drawn in a row centred on `cx`: [text, colour, caps, size].
+func _centred_row(c: Control, cx: float, y: float, parts: Array, gap := 12.0) -> void:
+	var w := -gap
+	for part: Array in parts:
+		var font := UiStyle.label_font() if part[2] else UiStyle.body_font()
+		var s := String(part[0]).to_upper() if part[2] else String(part[0])
+		w += font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, part[3]).x + gap
+	var x := cx - w * 0.5
+	for part: Array in parts:
+		var font := UiStyle.label_font() if part[2] else UiStyle.body_font()
+		var s := String(part[0]).to_upper() if part[2] else String(part[0])
+		_stext(c, Vector2(x, y), String(part[0]), part[1], part[3], part[2])
+		x += font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, part[3]).x + gap
+
+
+## Colour for a mount's status as an enemy's: openings green, threats red, the rest muted.
+func _enemy_status_color(st: String) -> Color:
+	if st.begins_with("RELOAD") or st == "EMPTY" or st == "OVERHEAT" or st == "FLARES":
+		return UiStyle.GOOD
+	if st.begins_with("CHARGING") or st.begins_with("PD"):
+		return UiStyle.HOSTILE
+	return UiStyle.TEXT_MUTED
+
+
+## Above the ring, bottom-up: the enemy's abilities, its weapons (two per line), its vitals,
+## range / closing / time, its name, and the warnings on top. Openings to punish are green,
+## threats red (docs/abilities.md).
+func _draw_enemy_block(c: Control, ctr: Vector2) -> void:
+	var p := battle.view()
+	var t := p.target
+	var y := ctr.y - RING_R - 12.0
+	var secs := int(battle.elapsed)
+	if t and t.alive:
+		# Abilities.
+		var ab: Array = []
+		for a: Ability in t.abilities:
+			if a.active():
+				ab.append([a.short_name() + " ON", UiStyle.HOSTILE, true, 9])
+			elif a.ready():
+				ab.append([a.short_name() + " READY", UiStyle.WARNING, true, 9])
+			else:
+				ab.append([a.short_name() + " %.0fs" % ceilf(a.cooldown_left), UiStyle.GOOD, true, 9])
+		if not ab.is_empty():
+			_centred_row(c, ctr.x, y, ab, 14.0)
+			y -= 15.0
+		# Weapons, two per line.
+		var cells: Array = []
+		for m in t.mounts:
+			cells.append(m)
+		var lines := int(ceil(cells.size() / 2.0))
+		for li in range(lines - 1, -1, -1):
+			for k in 2:
+				var idx := li * 2 + k
+				if idx >= cells.size():
+					continue
+				var m: WeaponMount = cells[idx]
+				var st := m.status_text()
+				var x := ctr.x - ENEMY_CELL_W + k * ENEMY_CELL_W
+				_stext(c, Vector2(x + 8, y), m.def.display_name, UiStyle.TEXT_MUTED, 9, true, HORIZONTAL_ALIGNMENT_LEFT, 150)
+				_stext(c, Vector2(x + 162, y), st, _enemy_status_color(st), 9, true, HORIZONTAL_ALIGNMENT_LEFT, ENEMY_CELL_W - 166)
+			y -= 14.0
+		y -= 3.0
+		# Vitals: Integrity bar, APS pips, heat.
+		var ir := t.integrity / t.hull.max_integrity
+		var bw := 90.0
+		var vx := ctr.x - 150.0
+		_stext(c, Vector2(vx, y), "INT", UiStyle.TEXT_MUTED, 9, true)
+		c.draw_rect(Rect2(vx + 28, y - 6, bw, 3), Color(1, 1, 1, 0.08), true)
+		c.draw_rect(Rect2(vx + 28, y - 6, bw * clampf(ir, 0.0, 1.0), 3), UiStyle.health_color(ir), true)
+		_stext(c, Vector2(vx + 28 + bw + 6, y), UiStyle.fmt_int(t.integrity), UiStyle.TEXT_STRONG, 11)
+		var ax := ctr.x + 10.0
+		_stext(c, Vector2(ax, y), "APS", UiStyle.TEXT_MUTED, 9, true)
+		for i in t.hull.aps_charges:
+			var full := t.aps >= float(i + 1)
+			var r := Rect2(ax + 30 + i * 10, y - 8, 7, 7)
+			if full:
+				c.draw_rect(r, UiStyle.COVER, true)
+			else:
+				c.draw_rect(r, UiStyle.TEXT_FAINT, false, 1.0)
+		var hr := t.heat / t.hull.heat_capacity
+		_stext(c, Vector2(ctr.x + 80, y), "OVERHEAT" if t.overheated else "HEAT %d%%" % int(hr * 100.0), UiStyle.GOOD if t.overheated else UiStyle.TEXT_MUTED, 9, true)
+		y -= 17.0
+		# Range, closing, time.
+		var d := p.global_position.distance_to(t.global_position)
+		var closing := (p.velocity - t.velocity).dot((t.global_position - p.global_position).normalized())
+		_centred_row(c, ctr.x, y, [["%.2f km" % (d / 1000.0), UiStyle.TEXT_STRONG, false, 12], ["%+.0f m/s" % closing, UiStyle.TEXT, false, 11], ["%d:%02d" % [secs / 60, secs % 60], UiStyle.TEXT_MUTED, false, 11]], 14.0)
+		y -= 15.0
+		_stext(c, Vector2(ctr.x - 150, y), t.display_name, UiStyle.ACCENT_TEXT, 11, true, HORIZONTAL_ALIGNMENT_CENTER, 300)
+		y -= 17.0
+	else:
+		_stext(c, Vector2(ctr.x - 150, y), "NO TARGET  %d:%02d" % [secs / 60, secs % 60], UiStyle.TEXT_FAINT, 10, true, HORIZONTAL_ALIGNMENT_CENTER, 300)
+		y -= 17.0
+	# Warnings on top (newest last), fading in and out.
+	var keys := _warn_state.keys()
+	for i in range(keys.size() - 1, -1, -1):
+		var st: Dictionary = _warn_state[keys[i]]
+		var a := UiStyle.ease_out(float(st["p"]))
+		var col: Color = st["color"]
+		col.a *= a
+		_stext(c, Vector2(ctr.x - 200, y), String(st["text"]), col, 10, true, HORIZONTAL_ALIGNMENT_CENTER, 400)
+		y -= 15.0
+
+
+## Below the ring: one compact card per ability slot (key, name, state with a bar); then the
+## key hint.
+func _draw_abilities(c: Control, top_ctr: Vector2) -> void:
+	var p := battle.view()
+	var n := p.abilities.size()
+	var boxes := n
+	var y := top_ctr.y
+	if boxes > 0:
+		var total := boxes * ABILITY_W + (boxes - 1) * 6.0
+		var x := roundf(top_ctr.x - total * 0.5)
+		for i in n:
+			var a: Ability = p.abilities[i]
+			var stripe := UiStyle.ACCENT if a.active() else (UiStyle.GOOD if a.ready() else UiStyle.FRAME)
+			UiStyle.draw_card(c, Rect2(x, y, ABILITY_W, ABILITY_H), stripe)
+			_stext(c, Vector2(x + 9, y + 13), "%d  %s" % [i + 1, a.short_name()], UiStyle.TEXT_STRONG, 9, true)
+			var state := "READY"
+			var col := UiStyle.GOOD
+			var ratio := 1.0
+			if a.active():
+				state = "ACTIVE %.1fs" % a.active_left
+				col = UiStyle.ACCENT_TEXT
+				ratio = a.active_left / maxf(float(a.def().get("duration", 1.0)), 0.01)
+			elif not a.ready():
+				state = "%.0fs" % ceilf(a.cooldown_left)
+				col = UiStyle.TEXT_MUTED
+				ratio = 1.0 - a.cooldown_left / maxf(float(a.def().get("cooldown", 1.0)), 0.01)
+			_stext(c, Vector2(x + 9, y + 26), state, col, 11)
+			UiStyle.draw_bar(c, Rect2(x + 9, y + ABILITY_H - 5, ABILITY_W - 18, 2), ratio, col)
+			x += ABILITY_W + 6.0
+		y += ABILITY_H + 14.0
+	_stext(c, Vector2(top_ctr.x - 150, y), "F1 Controls    Esc Pause", UiStyle.TEXT_FAINT, 9, true, HORIZONTAL_ALIGNMENT_CENTER, 300)
 
 
 func _draw_weapon_line(c: Control, pos: Vector2, m: WeaponMount) -> void:
@@ -866,10 +790,10 @@ func _draw_weapon_line(c: Control, pos: Vector2, m: WeaponMount) -> void:
 	if m.charging:
 		col = UiStyle.ACCENT_TEXT
 	var active := m.laser_active or m.charging or st == "PD ENGAGING"
-	_stext(c, pos, m.group_keys(), UiStyle.ACCENT_TEXT if m.fire_level >= 2 else UiStyle.TEXT_MUTED, 9, true, HORIZONTAL_ALIGNMENT_LEFT, 40)
+	_stext(c, pos, "PD" if m.pd_mode else "", UiStyle.COVER, 9, true, HORIZONTAL_ALIGNMENT_LEFT, 40)
 	_stext(c, pos + Vector2(44, 0), m.def.display_name, UiStyle.ACCENT_TEXT if active else UiStyle.TEXT_STRONG, 12)
 	_stext(c, pos + Vector2(150, 0), m.ammo_text(), UiStyle.TEXT, 11, false, HORIZONTAL_ALIGNMENT_RIGHT, 48)
-	_stext(c, pos + Vector2(206, 0), st + (" PD" if m.pd_mode else ""), col, 9, true)
+	_stext(c, pos + Vector2(206, 0), st, col, 9, true)
 	# Reload / charge progress as a hairline under the weapon name.
 	var progress := -1.0
 	var pcol := UiStyle.WARNING

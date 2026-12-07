@@ -5,8 +5,9 @@ Pass after `--` (parsed in `scripts/main.gd`):
 
 | Flag | Effect |
 |---|---|
-| `--autostart` | Skip the menu and launch the test config (default loadout and groups in a duel against the Rival) |
+| `--autostart` | Skip the menu and launch the test config (default loadout and abilities in a duel against the Rival) |
 | `--autopilot` | The player ship is flown by the AI (no input needed) |
+| `--seed=N` | Fixed battle seed; with `--fixed-fps 30` a windowed run plays exactly the same battle as a headless one (screenshot a moment found headless) |
 | `--flee` | With `--autopilot`: the player ship burns straight away from its target at full thrust (missile pursuit test; pair with `--pd=cells` and no PD weapons) |
 | `--log` | Print one line of every ship's state every 2 s (I=integrity, H=heat, d=distance to player, then the AI intent and relative speed) |
 | `--enemies=rival:2` | Override the enemy group for `--autostart` (more than one only for testing) |
@@ -20,11 +21,10 @@ Pass after `--` (parsed in `scripts/main.gd`):
 | `--max-time=SEC` | With `--exit-on-end`: quit after SEC battle seconds even without a result (stalled soaks) |
 | `--kill-at=SEC` | Destroy the player's target after SEC seconds (wreck / break-apart screenshots) |
 | `--show-help` | Open the F1 controls drawer at battle start (UI screenshots) |
-| `--pause-at=SEC` | Pause the battle after SEC seconds (UI screenshots of the pause panel and group editor) |
+| `--pause-at=SEC` | Pause the battle after SEC seconds (UI screenshots of the pause panel) |
 | `--loadout=dorsal:laser,cells:interceptor_missile` | Override hardpoint weapons for `--autostart` |
 | `--pd=dorsal,ventral` | Switch PD mode on for these hardpoints (with `--autostart`) |
 | `--sun-ahead` | Aim the sun just up-right of the starting camera view (lens flare checks) |
-| `--groups-faw` | All player fire groups start on fire at will (tests the group/hit-odds logic with no input) |
 
 ## Recipes
 ```bash

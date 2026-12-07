@@ -61,6 +61,12 @@ var _threat_until := -1.0
 var evade_vel := Vector3.ZERO
 ## How many interceptors are already assigned to this missile.
 var pd_claims := 0
+## Multiplier on an interceptor launcher's reaction delay to this missile (pd_launch_delay x it).
+var pd_react := 1.0
+var _accel_mult := 1.0
+## Chance an interceptor reaching its missile kills it; otherwise the interceptor is a dud and the
+## missile is free to be claimed again (2026-12-07: intercepts are no longer certain).
+const INTERCEPT_KILL_CHANCE := 0.8
 var _thrust_dir := Vector3.FORWARD
 var _plume: MeshInstance3D
 var _tracer: MeshInstance3D
@@ -82,6 +88,10 @@ func setup(p_battle: Battle, p_def: WeaponDef, p_source: Ship, vel: Vector3, p_t
 		_evade_style = (randi() % 3) as Evade
 		_evade_phase = randf() * TAU
 		_evade_rate = randf_range(0.8, 1.25)
+		# Variety (2026-12-07): thrust differs per missile, and the defender's interceptors take
+		# a random time to react to its launch (Battle.find_pd_target).
+		_accel_mult = randf_range(0.8, 1.2)
+		pd_react = randf_range(0.6, 3.0)
 	_thrust_dir = vel.normalized()
 	_build_visual()
 
@@ -224,8 +234,13 @@ func _check_hits(a: Vector3, b: Vector3, dt: float) -> bool:
 	if is_missile and is_instance_valid(target) and target is Projectile:
 		var tp := target as Projectile
 		if tp.alive and not tp.missed and _swept_distance_to(tp, a, b) < 12.0:
-			tp.destroy_by_pd(team)
-			_remove()
+			if randf() < INTERCEPT_KILL_CHANCE:
+				tp.destroy_by_pd(team)
+				_remove()
+			else:
+				tp.pd_claims = maxi(tp.pd_claims - 1, 0)
+				battle.spawn_flash(global_position, Color(1.0, 0.8, 0.5), maxf(0.4, Fx.pixel_world(global_position) * 1.2), 0.06, 3.0, velocity)
+				_miss()
 			return true
 	return false
 
@@ -308,7 +323,7 @@ func _guide(dt: float) -> void:
 		# Home on the offset point, and lead its motion: it slides in as the range closes.
 		# Beyond APPROACH_TERMINAL the offset point sits on a fixed bearing off the target (a gentle
 		# spiral in); inside it, plain homing. The bearing differs per missile, so a salvo's
-		# missiles enter the CIWS envelope hundreds of metres apart instead of in one lane.
+		# missiles enter point-defense range hundreds of metres apart instead of in one lane.
 		var rl := r.length()
 		if rl > APPROACH_TERMINAL:
 			var los0 := r / rl
@@ -327,7 +342,8 @@ func _guide(dt: float) -> void:
 	var gain := minf(maxf(2.5, 4.0 * closing / maxf(r.length(), 1.0)), 0.8 / maxf(dt, 0.001))
 	var lat_cmd := (-lateral * gain).limit_length(def.missile_max_lateral)
 	# Full burn always: whatever thrust steering leaves goes down the line of sight.
-	var along := sqrt(maxf(def.missile_accel * def.missile_accel - lat_cmd.length_squared(), 0.0))
+	var accel := def.missile_accel * _accel_mult
+	var along := sqrt(maxf(accel * accel - lat_cmd.length_squared(), 0.0))
 	thrusting = true
 	var acc := lat_cmd + los * along
 	velocity += acc * dt

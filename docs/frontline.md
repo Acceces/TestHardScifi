@@ -66,6 +66,10 @@ shorter and very uniform: **~35 s** in 5 of 5, with the railgun back to 1–3 hi
 fuel limit (the cruise speeds above are gone); a missile that misses greys out and self-destructs
 after 3 s (`weapons.md`). The gap war is faster: duels 17–32 s.
 
+**Missile stream + spawn range (2026-12-07, user).** Strike launchers stream one missile every
+3.5 s instead of dumping magazines, and ships start just outside engagement range (33.5 km):
+duels 47–56 s, a steady flow through the gap (`abilities.md`, `combat.md`).
+
 **Evasion (2026-12-07).** Missiles and interceptors weave, jolt or corkscrew while targeted
 (`weapons.md`); drones (phase 2) should reuse `Projectile._update_evasion`.
 

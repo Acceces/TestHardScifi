@@ -2,8 +2,11 @@
 
 Registered in code in `scripts/autoload/controls.gd` (physical keys, so they work on any
 layout). Keep this table in sync with that file and with `BattleHUD.HELP_ROWS`.
-Weapon-group keys are set per group in the group editor and start **unbound**
-(`weapon_groups.md`); the other controls are fixed for now.
+**Hold-or-lock (2026-12-07):** face target (LMB) and match velocity (RMB) are on while held; a
+double-click (second press within 0.3 s) locks one on, another double-click unlocks it
+(`PlayerController.DOUBLE_CLICK_MS`).
+
+All controls are fixed for now (fire groups and their per-group keys were removed 2026-12-07).
 
 | Input | Action | Notes |
 |---|---|---|
@@ -16,23 +19,19 @@ Weapon-group keys are set per group in the group editor and start **unbound**
 | C | Camera mode: LOCK / FREE | LOCK (default): camera on the target, mouse steers the nose. FREE: mouse moves the camera, the ship turns toward where it points (mouse-aim); see camera.md |
 | Alt (FREE mode) | Look around without steering | the ship holds its heading; on release the view returns to the aim the ship was following |
 | Wheel (FREE mode) | Field of view 15–60° | instead of camera distance |
-| Middle mouse | Nose tracking on/off | keeps the nose on the target / railgun lead; mouse steering ignored while on |
+| LMB | Face target (nose tracking) | **hold**, or **double-click to lock** (double-click again unlocks; HUD `TRACK LOCK`); keeps the nose on the target / railgun lead, mouse steering ignored while on (was a middle-mouse toggle until 2026-12-07) |
 | T | Next target | (was Space until 2026-12-06) |
-| Space | Match velocity on / off | station-keeping with the locked target, see below; Shift also cancels |
+| RMB | Match target velocity | **hold**, or **double-click to lock** (HUD `MATCH LOCK`; Shift or another double-click unlocks); station-keeping, see below (was a Space toggle until 2026-12-07) |
 | 1 / 2 / 3 | Ability slots | flares, coolant, overclock by default (`abilities.md`); the 1-5 aim presets were removed 2026-12-07 |
-| RMB (hold) | Stack missile salvos | release launches the stack as one wave (`abilities.md`) |
-| LMB | Group 1: the railgun | default binding; every other weapon fires on its own |
-| (group fire key) | Fire that group | unbound by default; hold, or press to latch in toggle mode |
-| (group auto key) | Toggle fire at will for that group | unbound by default |
 | Mouse wheel | Camera zoom (distance) | |
-| Esc | Pause / resume | the pause menu includes the weapon group editor; Enter aborts the battle |
+| Esc | Pause / resume | Enter aborts the battle |
 | Enter | Return to skirmish setup after the battle ends | |
 | F1 | Show/hide controls overlay | |
 
 No flight assist, quick boost, roll or Tab (removed 2026-12-05). Ctrl, T, V, Z, C and Tab are unbound.
 Clicking while the mouse is free recaptures it.
 
-## Velocity matching (Space, 2026-12-06)
+## Velocity matching (RMB, 2026-12-06; was Space)
 `PlayerController._match_velocity`. Toggles a station-keeping autopilot on the **locked target**:
 1. It turns the nose against the velocity difference (overriding mouse steering and nose
    tracking) and burns once within ~3° (`MATCH_ALIGN`). The last frames of a burn use a partial
@@ -40,7 +39,7 @@ Clicking while the mouse is free recaptures it.
 2. Below 10 m/s (`MATCH_DONE`) it **lets go**: mouse steering, tracking and Shift work normally.
 3. It corrects again when the difference grows past 40 m/s (`MATCH_REDO`), but not within
    1.5 s of settling (`MATCH_HOLD_MIN`) unless it passes 150 m/s (`MATCH_URGENT`).
-4. Space again, Shift, or losing the target turns it off. The HUD tag `MATCH` is lit while on.
+4. Releasing RMB (unless locked), unlocking (double-click or Shift), or losing the target turns it off. The HUD tag `MATCH` is lit while on (`MATCH LOCK` when locked).
 
 Matching a coasting target settles and stays settled. AI ships burn a lot (to keep range, jink
 and dodge), so against them it keeps correcting, about once a second against a Mauler closing

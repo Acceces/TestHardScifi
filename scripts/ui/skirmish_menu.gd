@@ -3,7 +3,8 @@ extends Control
 ## Temporary combat test bench (until the map layer exists): pick the loadout for each
 ## hardpoint, PD modes, and the enemy group, then launch a battle. Layout (re-designed
 ## 2026-12-06): the ship viewer is the centrepiece stage; specification + hardpoints on the
-## left, opposition + launch on the right, weapon groups in a strip under the stage.
+## left, opposition + launch on the right (the weapon-groups strip under the stage was removed
+## 2026-12-07 with fire groups).
 ## Field Console style (docs/ui_style.md). See docs/skirmish.md.
 
 signal launch_requested(config: Dictionary)
@@ -32,30 +33,26 @@ var _hardpoint_section: ConsoleSection
 var _ship_section: ConsoleSection
 var _ribbon: Control
 var _launch: Button
-var _groups: Array[FireGroup] = []
-var _group_editor: GroupEditor
 var _viewer: ShipViewer
 var _picker: PopupMenu
 var _picker_hid := ""
 var _cards: Dictionary = {}        # hardpoint id -> ConsoleCard
 var _hp_sizes: Dictionary = {}     # hardpoint id -> WeaponDef.Size index
-var _groups_panel: ConsolePanel
 ## Ability slots (docs/abilities.md): slot index -> OptionButton; option index -> ability id.
 var _ability_opts: Array[OptionButton] = []
 var _ability_ids: Array = [""]
 
 
-## Blank slate: nothing fitted, no groups filled, no enemies (the starting menu state).
+## Blank slate: nothing fitted, no enemies (the starting menu state).
 static func default_config() -> Dictionary:
-	return {"hull": "harrow", "loadout": {}, "pd_modes": {}, "groups": FireGroup.list_to_dicts(FireGroup.list_from_dicts([])), "enemies": {},
+	return {"hull": "harrow", "loadout": {}, "pd_modes": {}, "enemies": {},
 		"abilities": Ability.DEFAULT_LOADOUT.duplicate()}
 
 
 ## The hull's default loadout in a duel against the Rival, for --autostart tests.
 static func test_config() -> Dictionary:
 	var hull := GameDB.get_hull("harrow")
-	return {"hull": "harrow", "loadout": hull.default_loadout.duplicate(), "pd_modes": default_pd(hull, hull.default_loadout),
-		"groups": FireGroup.defaults(hull, hull.default_loadout), "enemies": {"rival": 1}, "abilities": Ability.DEFAULT_LOADOUT.duplicate()}
+	return {"hull": "harrow", "loadout": hull.default_loadout.duplicate(), "pd_modes": default_pd(hull, hull.default_loadout), "enemies": {"rival": 1}, "abilities": Ability.DEFAULT_LOADOUT.duplicate()}
 
 
 static func default_pd(hull: HullDef, loadout: Dictionary) -> Dictionary:
@@ -77,7 +74,6 @@ func _ready() -> void:
 		if int(config["enemies"][eid]) > 0 and GameDB.get_enemy(eid) != null:
 			_opponent = eid
 			break
-	_groups = FireGroup.list_from_dicts(config.get("groups", []))
 
 	var bg := ColorRect.new()
 	bg.color = UiStyle.BACKGROUND
@@ -124,13 +120,10 @@ func _ready() -> void:
 	middle.add_theme_constant_override("separation", int(UiStyle.GAP))
 	row.add_child(middle)
 	middle.add_child(_build_stage())
-	_groups_panel = _build_groups_panel()
-	middle.add_child(_groups_panel)
 	var right := _build_opposition_panel()
 	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.add_child(right)
 	_refresh_all()
-	_reserve_group_rows.call_deferred()
 
 
 # ------------------------------------------------------------------ ship panel
@@ -330,49 +323,6 @@ func _build_stage() -> ShipViewer:
 	return _viewer
 
 
-# ------------------------------------------------------------------ groups panel
-
-func _build_groups_panel() -> ConsolePanel:
-	var panel := ConsolePanel.new("Weapon groups", "UP TO %d" % FireGroup.MAX)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
-	panel.add_child(vb)
-	var desc := UiStyle.body_label("Weapons fire on their own; the railgun fires from its group (LMB by default). Groups can also force-fire any mount. Also editable from the pause menu.", 12, UiStyle.TEXT_MUTED)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	vb.add_child(desc)
-	vb.add_child(ConsoleSection.new("Groups"))
-	_group_editor = GroupEditor.new()
-	_group_editor.setup(_groups, _mount_list())
-	vb.add_child(_group_editor)
-	return panel
-
-
-## Fix the groups panel at the height it needs for FireGroup.MAX rows, so adding or removing
-## groups never resizes the ship stage above it (user request 2026-12-06). Measured from a
-## real row once the layout has settled.
-func _reserve_group_rows() -> void:
-	await get_tree().process_frame
-	if _group_editor.get_child_count() < 2:
-		return
-	var row_h := (_group_editor.get_child(1) as Control).size.y + float(_group_editor.get_theme_constant("separation"))
-	var base := _groups_panel.get_combined_minimum_size().y - row_h * _groups.size()
-	_groups_panel.custom_minimum_size.y = ceilf(base + row_h * FireGroup.MAX)
-
-
-## One entry per hardpoint for the group editor's columns.
-func _mount_list() -> Array:
-	var out: Array = []
-	for hp: Dictionary in _hull.hardpoints:
-		var hid := String(hp["id"])
-		var w: WeaponDef = null
-		if _weapon_opts.has(hid):
-			w = GameDB.get_weapon(_selected_weapon(hid))
-		else:
-			w = GameDB.get_weapon(String((config.get("loadout", {}) as Dictionary).get(hid, "")))
-		out.append({"id": hid, "weapon": w.display_name if w else ""})
-	return out
-
-
 # ------------------------------------------------------------------ opposition panel
 
 func _build_opposition_panel() -> ConsolePanel:
@@ -479,23 +429,7 @@ func _selected_weapon(hid: String) -> String:
 func _on_weapon_changed(hid: String) -> void:
 	var w := GameDB.get_weapon(_selected_weapon(hid))
 	(_pd_buttons[hid] as Button).set_pressed_no_signal(w != null and w.pd_capable and w.pd_default)
-	_auto_group(hid, w)
-	if _group_editor:
-		_group_editor.set_mounts(_mount_list())
 	_refresh_all()
-
-
-## A newly fitted manual weapon (the railgun) in no group joins the first group, so binding one
-## key is enough to fire it; every other weapon fires on its own (auto-fire). Removing a weapon
-## leaves the groups alone.
-func _auto_group(hid: String, w: WeaponDef) -> void:
-	if w == null or w.charge_time <= 0.0:
-		return
-	for g in _groups:
-		if g.has_member(hid):
-			return
-	_groups[0].members.append(hid)
-
 
 
 ## Back to the blank slate: every mount empty.
@@ -503,7 +437,6 @@ func _on_reset() -> void:
 	for hid: String in _weapon_opts:
 		(_weapon_opts[hid] as OptionButton).select(0)
 		(_pd_buttons[hid] as Button).set_pressed_no_signal(false)
-	_group_editor.set_mounts(_mount_list())
 	_refresh_all()
 
 
@@ -604,4 +537,4 @@ func _current_config() -> Dictionary:
 	if _opponent != "":
 		enemies[_opponent] = 1
 	return {"hull": config.get("hull", "harrow"), "loadout": loadout, "pd_modes": pd,
-		"groups": FireGroup.list_to_dicts(_groups), "enemies": enemies, "abilities": _current_abilities()}
+		"enemies": enemies, "abilities": _current_abilities()}

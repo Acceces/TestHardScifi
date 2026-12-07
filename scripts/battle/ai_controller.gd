@@ -62,9 +62,6 @@ var _target_burn_time := 0.0
 ## Each AI has its own RNG, seeded from the battle seed: its decisions are reproducible in a
 ## replay, and they don't share a sequence with the rest of the simulation (docs/replay.md).
 var rng := RandomNumberGenerator.new()
-## Salvo stacking (hold-and-release): 0 = undecided, 1 = launch normally, 2+ = salvos to stack.
-var _stack_goal := 0
-var _stack_time := 0.0
 
 
 func _init(p_battle: Battle, p_ship: Ship, p_pilot: PilotProfile) -> void:
@@ -103,7 +100,6 @@ func tick(dt: float) -> void:
 		_choose_intent(t)
 		_evaluate_threats(dir)
 		_use_abilities(t)
-	_update_stacking(dt)
 
 	# --- 2. wanted range for the intent
 	var goal := dist
@@ -250,38 +246,14 @@ func _use_abilities(t: Ship) -> void:
 		if p.alive and p.is_missile and not p.missed and p.target == ship \
 				and p.global_position.distance_to(ship.global_position) < 6000.0:
 			close += 1
+	# Flares when the wave is more than the APS can take (or anything gets close when hurt).
 	var hurt := ship.integrity < ship.hull.max_integrity * 0.5
-	if close >= (1 if hurt else 2) and rng.randf() < pilot.dodge_chance:
+	if close >= (1 if hurt else int(ship.aps) + 1) and rng.randf() < pilot.dodge_chance:
 		_request("flares")
 	if ship.overheated or ship.heat >= ship.hull.heat_capacity * 0.75:
 		_request("coolant")
 	if (intent == "PRESS" or _target_weak(t)) and ship.heat < ship.hull.heat_capacity * 0.35 and rng.randf() < pilot.aggression:
 		_request("overclock")
-
-
-## Hold-and-release: when its strike launcher comes ready, sometimes (aggression x 0.6) stack two
-## salvos into one wave to saturate the target's point defense (gives up after 14 s).
-func _update_stacking(dt: float) -> void:
-	ship.missile_hold = false
-	var launcher: WeaponMount = null
-	for m in ship.mounts:
-		if m.def.kind == WeaponDef.Kind.MISSILE and not m.pd_mode:
-			launcher = m
-			break
-	if launcher == null:
-		return
-	if _stack_goal == 0 and launcher.cooldown <= 0.0 and launcher.reload_left <= 0.0:
-		_stack_goal = 2 if rng.randf() < pilot.aggression * 0.6 else 1
-		_stack_time = 0.0
-	if _stack_goal >= 2:
-		_stack_time += dt
-		var room := (launcher.stacked + 1) * launcher.def.salvo <= launcher.mag
-		if launcher.stacked < _stack_goal and room and _stack_time < 14.0:
-			ship.missile_hold = true
-		elif launcher.stacked == 0:
-			_stack_goal = 0
-	elif _stack_goal == 1 and launcher.cooldown > 0.0:
-		_stack_goal = 0
 
 
 func _request(ability_id: String) -> void:

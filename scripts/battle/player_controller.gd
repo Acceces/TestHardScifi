@@ -2,6 +2,10 @@ class_name PlayerController
 extends Node
 ## Turns keyboard/mouse input into Ship control inputs. See docs/controls.md.
 ##
+## Hold-or-lock controls (2026-12-07): face target (LMB) and match velocity (RMB) are on while
+## the button is held; a double-click locks one on (another double-click unlocks it). Shift also
+## unlocks match velocity.
+##
 ## Shift lights the main drive, which pushes along the nose. W/A/S/D/E/Q fire the RCS
 ## thrusters (re-enabled 2026-12-06): forward/back/left/right/up/down relative to the camera
 ## (in LOCK mode, forward is toward the target), much weaker than the drive. The mouse steers the ship's desired orientation. Middle mouse toggles nose
@@ -46,6 +50,20 @@ var attitude_hold := ""
 const HOLDS := [["hold_retro", "RETRO"]]
 ## FREE mode: aim saved when Alt (look only) was pressed, restored on release.
 var _saved_aim := Vector3.ZERO
+## Hold-or-lock: a second press within this many ms of the first toggles the lock.
+const DOUBLE_CLICK_MS := 300
+var _track_locked := false
+var _match_locked := false
+var _track_press := -100000
+var _match_press := -100000
+
+
+func track_locked() -> bool:
+	return _track_locked
+
+
+func match_locked() -> bool:
+	return _match_locked
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -73,13 +91,21 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("cycle_target"):
 		_cycle_target()
 	elif event.is_action_pressed("match_velocity"):
-		matching = not matching and ship.target != null and ship.target.alive
-		match_holding = false
-	elif event.is_action_pressed("main_drive") and matching:
-		matching = false
-		match_holding = false
+		var now := Time.get_ticks_msec()
+		if now - _match_press < DOUBLE_CLICK_MS:
+			_match_locked = not _match_locked
+			_match_press = -100000
+		else:
+			_match_press = now
+	elif event.is_action_pressed("main_drive") and _match_locked:
+		_match_locked = false
 	elif event.is_action_pressed("nose_track"):
-		ship.tracking = not ship.tracking
+		var now := Time.get_ticks_msec()
+		if now - _track_press < DOUBLE_CLICK_MS:
+			_track_locked = not _track_locked
+			_track_press = -100000
+		else:
+			_track_press = now
 	elif event.is_action_pressed("zoom_in"):
 		if battle.camera.free_mode:
 			battle.camera.zoom_fov(0.88)
@@ -94,12 +120,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		for i in Ability.SLOTS:
 			if event.is_action_pressed("ability_%d" % (i + 1)):
 				ship.ability_requests.append(i)
-		for i in mini(Controls.GROUP_COUNT, ship.groups.size()):
-			var g := ship.groups[i]
-			if event.is_action_pressed(Controls.faw_action(i)):
-				g.fire_at_will = not g.fire_at_will
-			elif event.is_action_pressed(Controls.fire_action(i)) and g.trigger_toggle:
-				g.latched = not g.latched
 
 
 func tick(dt: float) -> void:
@@ -120,6 +140,14 @@ func tick(dt: float) -> void:
 		+ cb.x * Input.get_axis("thrust_left", "thrust_right") \
 		+ cb.y * Input.get_axis("thrust_down", "thrust_up")
 	ship.thrust_input = rcs.limit_length(1.0)
+	# Hold-or-lock: held button or double-click lock.
+	ship.tracking = Input.is_action_pressed("nose_track") or _track_locked
+	var want_match := (Input.is_action_pressed("match_velocity") or _match_locked) and t != null
+	if want_match != matching:
+		matching = want_match
+		match_holding = false
+	if not want_match:
+		_match_locked = _match_locked and t != null
 	if matching:
 		_match_velocity(t, dt)
 	# FREE mode mouse-aim: the nose follows the camera's aim (not while looking with Alt, and
@@ -138,9 +166,6 @@ func tick(dt: float) -> void:
 
 	_attitude_hold(dt)
 
-	for i in mini(Controls.GROUP_COUNT, ship.groups.size()):
-		ship.groups[i].held = Input.is_action_pressed(Controls.fire_action(i))
-	ship.missile_hold = Input.is_action_pressed("missile_hold")
 
 
 ## The attitude hold wins over all other steering while its key is held (below 1 m/s it leaves

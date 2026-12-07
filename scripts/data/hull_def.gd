@@ -28,6 +28,11 @@ extends Resource
 @export_group("Thermal")
 @export var heat_capacity := 100.0
 @export var heat_dissipation := 12.0
+## APS (active protection, back 2026-12-07 as a simple shield, docs/aps.md): charges, seconds to
+## refill one, and the range at which a charge destroys a hostile missile homing on the ship.
+@export var aps_charges := 3
+@export var aps_recharge := 8.0
+@export var aps_range := 1500.0
 ## Heat added per second while the main drive burns.
 @export var drive_heat_per_second := 6.0
 

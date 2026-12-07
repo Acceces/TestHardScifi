@@ -19,12 +19,8 @@ Full screen under the ribbon, 16 px margins, three columns:
   three slot cards (`SLOT n` and an ability dropdown, tooltip: description, pros, duration and
   cooldown, cons), saved as `config["abilities"]` (`abilities.md`).
 - **Stage** (centre, fills all remaining space): the ship viewer (below).
-- **Weapon groups panel** (centre, under the stage, fixed at the height of six rows —
-  `SkirmishMenu._reserve_group_rows` measures a real row — so adding or removing groups never
-  resizes the stage): the `GroupEditor`
-  (`weapon_groups.md`) — one row per group (one to start, ADD GROUP up to six): fire key,
-  fire-at-will key, name, mount membership toggles, trigger, FAW, sequence, remove. Changing a
-  weapon updates the column captions; groups are kept.
+- (The weapon groups panel under the stage was removed 2026-12-07 with fire groups; the stage
+  takes the whole centre column.)
 - **Opponent panel** (right, 380 px, full height, tag `DUEL`; replaced the enemy-count steppers on
   2026-12-06): PICK ONE section (shows the picked opponent's name) with one selectable card per
   opponent: name, `PILOT | HULL CLASS`, its weapons (variants as "A or B"), and the pilot's
@@ -47,12 +43,10 @@ Full screen under the ribbon, 16 px margins, three columns:
   when PD mode is on) over the weapon name (16 px). The mount name carries its size (`DORSAL  M`). Callouts stack in left and right columns
   along the stage edges, ordered by height and spread so they never overlap.
 - **Click** a marker or callout to open a weapon picker (same choices as the card's dropdown,
-  console dropdown style); picking updates the dropdown, PD toggle, auto-grouping and the model.
+  console dropdown style); picking updates the dropdown, PD toggle and the model.
   Hovering a mount brightens its hardpoint card; hovering a card highlights the mount.
 
 **Starts as a blank slate** (`SkirmishMenu.default_config()`): every mount empty, all six
-one empty, unbound fire group, no opponent picked; LAUNCH is greyed out until one is.
-When a weapon is fitted to a mount that is in no group, it joins the first group, so binding
-that group's fire key is enough to fire it; CLEAR GROUPS in the editor undoes that. After a battle, the
-menu reopens with the previous configuration. `--autostart` uses `SkirmishMenu.test_config()`
-instead: the hull's default loadout and groups in a duel against the Rival.
+the default abilities, no opponent picked; LAUNCH is greyed out until one is. After a battle,
+the menu reopens with the previous configuration. `--autostart` uses `SkirmishMenu.test_config()`
+instead: the hull's default loadout in a duel against the Rival.

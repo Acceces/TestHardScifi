@@ -10,9 +10,9 @@
 | [combat.md](combat.md) | Battle loop, frame order, start/end conditions |
 | [ships.md](ships.md) | Ship physics: main drive, rotation, destruction/wrecks, nose tracking, heat, propellant |
 | [glass_cannon.md](glass_cannon.md) | Design: fragile ships, defense by not being hit (survivability onion), APS removed |
-| [aps.md](aps.md) | APS: removed 2026-12-06 (history note) |
+| [aps.md](aps.md) | APS shield: 3 refilling charges, one per missile (back 2026-12-07; replaced the CIWS) |
 | [weapons.md](weapons.md) | Weapon kinds, mounts, ammo, PD mode, current stat table |
-| [weapon_groups.md](weapon_groups.md) | Customizable fire groups, trigger modes, fire at will and hit odds, rebindable keys |
+| [weapon_groups.md](weapon_groups.md) | Fire groups: removed 2026-12-07 (history; the hit-odds rule still drives auto-fire) |
 | [targeting.md](targeting.md) | Targeting computer (lead solve, arcs, hit odds); the telescope was removed |
 | [abilities.md](abilities.md) | Auto-fire, ability slots (flares, coolant, overclock), hold-and-release salvos, enemy status panel |
 | [camera.md](camera.md) | Long-lens Expanse camera, dust, starfield, sun, lens flares |

@@ -21,6 +21,8 @@ var throttle_cap := 1.0
 var thrust_input := Vector3.ZERO
 var integrity := 0.0
 var heat := 0.0
+## APS charges (fractional while refilling; a whole charge kills one missile). docs/aps.md.
+var aps := 0.0
 var overheated := false
 var propellant := 0.0
 ## Temporary (2026-12-06, user request): propellant is never used up. Set false to restore
@@ -36,10 +38,8 @@ var mounts: Array[WeaponMount] = []
 var main_drive := false
 ## The player's nose-tracking toggle is on (HUD only; the controller does the steering).
 var tracking := false
-## Player-configured fire groups (FireGroup). The controller sets held/latched.
-var groups: Array[FireGroup] = []
-## Auto-fire (the player, 2026-12-07): every mount except manual ones (charged weapons: the
-## railgun) fires at will on its own; fire groups only add forced fire. docs/weapon_groups.md.
+## Auto-fire (the player, 2026-12-07): every mount fires at will on its own (the railgun too
+## since 2026-12-07). docs/abilities.md.
 var auto_fire := false
 ## AI ships simply hold every trigger...
 var ai_fire_all := false
@@ -52,9 +52,9 @@ var ai_hold_fire := false
 ## the controller and consumed in tick (recorded for replays).
 var abilities: Array[Ability] = []
 var ability_requests: Array[int] = []
-## Hold-and-release salvos (docs/abilities.md): while held, missile launchers stack ready salvos
-## instead of launching; on release the whole stack goes out as one wave.
-var missile_hold := false
+## Flares spray in progress (seconds left, time to the next handful).
+var _flare_spray_left := 0.0
+var _flare_spray_t := 0.0
 ## Orientation the attitude controller steers toward.
 var desired_basis := Basis.IDENTITY
 var target: Ship
@@ -77,6 +77,7 @@ func setup(p_battle: Battle, p_hull: HullDef, loadout: Dictionary, pd_modes: Dic
 	team = p_team
 	display_name = p_name
 	integrity = hull.max_integrity
+	aps = float(hull.aps_charges)
 	propellant = hull.propellant_dv
 	for hp: Dictionary in hull.hardpoints:
 		var wid: String = String(loadout.get(hp["id"], ""))
@@ -122,7 +123,7 @@ func tick(dt: float) -> void:
 	_update_systems(dt)
 	for m in mounts:
 		m.update_solution(dt)
-	_resolve_groups(dt)
+	_resolve_fire()
 	for m in mounts:
 		m.update_fire(dt)
 	_update_visuals(dt)
@@ -131,6 +132,12 @@ func tick(dt: float) -> void:
 func _update_abilities(dt: float) -> void:
 	for a in abilities:
 		a.tick(dt)
+	if _flare_spray_left > 0.0:
+		_flare_spray_left -= dt
+		_flare_spray_t -= dt
+		if _flare_spray_t <= 0.0:
+			_flare_spray_t += Ability.FLARE_SPRAY_STEP
+			battle.eject_flares(self, Ability.FLARE_SPRAY_COUNT)
 	for i in ability_requests:
 		if i >= 0 and i < abilities.size() and abilities[i].ready():
 			var a := abilities[i]
@@ -140,6 +147,8 @@ func _update_abilities(dt: float) -> void:
 			match a.id:
 				"flares":
 					battle.deploy_flares(self)
+					_flare_spray_left = Ability.FLARE_SPRAY_TIME
+					_flare_spray_t = Ability.FLARE_SPRAY_STEP
 				"coolant":
 					battle.spawn_coolant(self)
 	ability_requests.clear()
@@ -173,43 +182,14 @@ func mount_by_id(mount_id: String) -> WeaponMount:
 	return null
 
 
-## Turns group trigger states into each mount's fire_level / free_fire / ripple_token.
-## A mount takes the strongest level of any group it is in; it fires freely if any
-## engaged salvo group holds it, otherwise ripple groups hand out one token at a time.
-func _resolve_groups(dt: float) -> void:
+## Each mount's fire_level for this step: AI ships hold every trigger (2, odds gates in
+## WeaponMount); the player's weapons all fire at will (1) on auto-fire.
+func _resolve_fire() -> void:
 	for m in mounts:
-		m.fire_level = 2 if ai_fire_all else 0
-		m.free_fire = ai_fire_all
-	if ai_fire_all:
-		return
-	for g in groups:
-		var level := g.level()
-		if level == 0:
-			continue
-		for mid in g.members:
-			var m := mount_by_id(mid)
-			if m == null:
-				continue
-			m.fire_level = maxi(m.fire_level, level)
-			if not g.ripple:
-				m.free_fire = true
-	for g in groups:
-		var level := g.level()
-		if level == 0 or not g.ripple:
-			continue
-		var pick := g.ripple_pick(dt, func(mid: String) -> bool:
-			var m := mount_by_id(mid)
-			return m != null and not m.ripple_token and m.would_fire(level))
-		if pick != "":
-			mount_by_id(pick).ripple_token = true
-	if auto_fire:
-		for m in mounts:
-			if not m.is_manual():
-				m.fire_level = maxi(m.fire_level, 1)
-				m.free_fire = true
-	for m in mounts:
-		if m.fire_level == 0:
-			m.ripple_token = false
+		if ai_fire_all:
+			m.fire_level = 2
+		else:
+			m.fire_level = 1 if auto_fire else 0
 
 
 func _update_rotation(dt: float) -> void:
@@ -257,6 +237,8 @@ func _update_translation(dt: float) -> void:
 
 func _update_systems(dt: float) -> void:
 	heat = maxf(heat - hull.heat_dissipation * dt, 0.0)
+	if hull.aps_recharge > 0.0:
+		aps = minf(aps + dt / hull.aps_recharge, float(hull.aps_charges))
 	var cool := ability("coolant")
 	if cool and cool.active():
 		heat = maxf(heat - hull.heat_capacity * Ability.COOLANT_DUMP / float(cool.def()["duration"]) * dt, 0.0)

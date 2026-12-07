@@ -4,7 +4,8 @@
 
 Every ship — player or AI — is the same class. A controller writes these inputs each frame:
 `main_drive`, `desired_basis`, `target`,
-`aim_local`, and the fire group triggers (`groups`, or `ai_fire_all` for AI).
+`aim_local`, the fire triggers (`manual_fire` + `auto_fire` for the player, `ai_fire_all` for AI),
+ability requests and the missile hold.
 
 ## Translation: main drive and RCS (revised 2026-12-06)
 - **Main drive** — **Shift**. Lights the drive at `main_accel` (Harrow 540 m/s², ≈55 g; 9x the
@@ -55,8 +56,8 @@ See the comments in `scripts/data/hull_def.gd`. Layout fields:
 - `half_extents` — the oriented hit box.
 - `hardpoints` — `{id, size, type, pos, axis, arc, group}`. `size` is `S` / `M` / `L` / `XL`
   and decides what fits (`weapons.md` "Module sizes"). `type` (geometry only) is `spinal` / `turret` /
-  `launcher`. Spinal arcs are measured from the nose, turret arcs from `axis`. `group` (0–5)
-  is the hardpoint's **default** fire group; players regroup freely (`weapon_groups.md`).
+  `launcher`. Spinal arcs are measured from the nose, turret arcs from `axis`. `group` is unused
+  since fire groups were removed (2026-12-07).
 - `aim_points` — up to 5 `{name, pos}` presets for keys 1–5 when this hull is targeted.
 - `model_parts`, `drive_nozzles`, `drive_scale` — placeholder visuals (`ShipModelBuilder`).
 

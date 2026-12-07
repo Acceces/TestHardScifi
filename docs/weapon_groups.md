@@ -1,4 +1,14 @@
-# Weapon groups
+# Weapon groups (REMOVED 2026-12-07)
+
+Fire groups were removed at the user's request once auto-fire made them redundant
+(`abilities.md`): every weapon fires at will on its own (the railgun too, later the same day;
+LMB now toggles nose tracking). `FireGroup`,
+`GroupEditor`, the loadout-screen groups panel, the pause-menu editor, the per-group key slots in
+`Controls` and `--groups-faw` are gone. The hit-odds rule below still drives auto-fire (level 1).
+If several manual weapons ever need separate keys, a simple per-weapon key can come back.
+
+History (the design as it was):
+
 
 Decided 2026-12-05: a customizable fire-group system replaces the fixed one-key-per-mount
 hotkeys. Code: `scripts/battle/fire_group.gd` (`FireGroup`), `Ship._resolve_groups`,

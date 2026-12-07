@@ -119,6 +119,16 @@ func for_hardpoint(hp_size: int) -> WeaponDef:
 	return d
 
 
+## Missiles: seconds between streamed launches (WeaponMount.is_stream): the magazine cycle
+## (salvos every fire_interval, then a reload) spread evenly over its missiles, so streaming
+## keeps the same throughput. Guided Missiles (M): (8 s + 20 s) / 8 = 3.5 s.
+func stream_interval() -> float:
+	if magazine <= 0:
+		return fire_interval / maxf(float(salvo), 1.0)
+	var salvos := maxf(ceilf(float(magazine) / maxf(float(salvo), 1.0)), 1.0)
+	return ((salvos - 1.0) * fire_interval + reload_time) / float(magazine)
+
+
 ## Size index of a hardpoint dictionary ("size": "S" / "M" / "L" / "XL"; default M).
 static func hp_size(hp: Dictionary) -> int:
 	return maxi(SIZE_NAMES.find(String(hp.get("size", "M"))), 0)

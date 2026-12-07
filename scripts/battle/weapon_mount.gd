@@ -13,21 +13,27 @@ const DODGE_ACCEL_FRACTION := 0.15
 ## Temporary (2026-12-06, user request): reserves never run out; magazines still reload.
 ## Set false to restore WeaponDef.total_ammo per battle.
 const UNLIMITED_AMMO := true
+## Strike missiles rate their hit odds good inside this share of their max range.
+const MISSILE_ODDS_RANGE := 0.7
+## Auto-fire railgun (2026-12-07): starts a charge at these hit odds, and not while the target
+## accelerates sideways faster than RAIL_AUTO_MAX_SIDE_ACCEL m/s² (the lead assumes a constant
+## velocity; a jinking target would dodge the slug anyway).
+const RAIL_AUTO_CONFIDENCE := 0.3
+## Share of streamed launches that are a pair of missiles.
+const STREAM_PAIR_CHANCE := 0.2
+const RAIL_AUTO_MAX_SIDE_ACCEL := 12.0
 
 var ship: Ship
 var hp: Dictionary
 var def: WeaponDef
-## Hardpoint id; fire groups list their members by this id.
+## Hardpoint id.
 var id := ""
 ## Point-defense mode: auto-engage incoming missiles first (flak / interceptors only).
 var pd_mode := false
 
-# --- set each frame by Ship._resolve_groups (see FireGroup)
-## 0 = no group wants it, 1 = fire at will (good odds only), 2 = trigger held/latched.
+# --- set each frame by Ship._resolve_fire
+## 0 = hold, 1 = fire at will (good odds only: auto-fire), 2 = trigger held (manual / AI).
 var fire_level := 0
-## True if an engaged group fires in salvo; otherwise it waits for a ripple token.
-var free_fire := false
-var ripple_token := false
 
 var cooldown := 0.0
 ## Point defense: the missile being tracked, and how long until the track is good enough to fire.
@@ -51,8 +57,6 @@ var lead_time := 0.0
 var confidence := 0.0
 var laser_active := false
 
-## Hold-and-release: salvos stacked while the ship holds its missiles (Ship.missile_hold).
-var stacked := 0
 var _salvo_left := 0
 var _salvo_timer := 0.0
 var _beam: MeshInstance3D
@@ -69,9 +73,27 @@ func _init(p_ship: Ship, p_hp: Dictionary, p_def: WeaponDef) -> void:
 	reserve = -1 if UNLIMITED_AMMO else def.total_ammo
 
 
-## Manual weapons never auto-fire: charged weapons (the railgun), the player's skill shot.
-func is_manual() -> bool:
-	return def.charge_time > 0.0
+## Range at which it starts firing at a ship on its own (spawn distance, Battle._engage_range):
+## strike missiles where their hit odds turn good (70% of max range), guns their max range.
+## Charged weapons (the railgun: fires on hit odds, not range) and PD launchers don't count.
+func engage_range() -> float:
+	if def.charge_time > 0.0 or (def.kind == WeaponDef.Kind.MISSILE and pd_mode):
+		return 0.0
+	if def.kind == WeaponDef.Kind.MISSILE:
+		return def.max_range * MISSILE_ODDS_RANGE
+	return def.max_range
+
+
+## Strike missile launchers stream (2026-12-07): one missile at a time at their sustained rate
+## instead of dumping the magazine and reloading. Magazine and reload only set that rate
+## (docs/abilities.md). PD launchers keep magazine and reload.
+func is_stream() -> bool:
+	return def.kind == WeaponDef.Kind.MISSILE and not pd_mode
+
+
+## Seconds between streamed missiles (WeaponDef.stream_interval).
+func stream_interval() -> float:
+	return def.stream_interval()
 
 
 func mount_type() -> String:
@@ -95,7 +117,7 @@ func can_fire() -> bool:
 		and (def.magazine <= 0 or mag > 0) and has_solution
 
 
-## Phase 1 (every frame, before groups resolve): timers, target, solution, hit odds.
+## Phase 1 (every frame, before Ship._resolve_fire): timers, target, solution, hit odds.
 func update_solution(dt: float) -> void:
 	cooldown -= dt
 	if reload_left > 0.0:
@@ -113,22 +135,14 @@ func update_solution(dt: float) -> void:
 	_compute_solution()
 
 
-## Whether it would shoot now at trigger `level` (used for ripple ordering too).
-func would_fire(level: int) -> bool:
-	if not can_fire():
-		return false
-	return level >= 2 or confidence >= FAW_CONFIDENCE
-
-
-## Phase 2 (after Ship._resolve_groups): decide and fire.
+## Phase 2 (after Ship._resolve_fire): decide and fire.
 func update_fire(dt: float) -> void:
-	if _update_stack():
-		_tick_salvo(dt)
-		return
 	var pd_engaging := pd_mode and engaged_target is Projectile and _pd_settle <= 0.0
 	var wants := pd_engaging
-	if not wants and fire_level > 0 and (free_fire or ripple_token):
+	if not wants and fire_level > 0:
 		wants = fire_level >= 2 or confidence >= FAW_CONFIDENCE or (charging and def.charge_time > 0.0)
+		if fire_level == 1 and def.charge_time > 0.0 and not charging:
+			wants = confidence >= RAIL_AUTO_CONFIDENCE and _target_side_accel() <= RAIL_AUTO_MAX_SIDE_ACCEL
 		if ship.ai_fire_all and not charging:
 			var min_odds := ship.ai_railgun_min_odds if def.charge_time > 0.0 else ship.ai_min_odds
 			if confidence < maxf(min_odds, AI_MIN_CONFIDENCE) or ship.ai_hold_fire:
@@ -139,39 +153,18 @@ func update_fire(dt: float) -> void:
 		_tick_charge(dt, wants)
 	elif wants and can_fire():
 		_fire(dt)
-		ripple_token = false
 	_tick_salvo(dt)
 	_update_beam()
 
 
-## Hold-and-release salvos (strike launchers only; PD launchers keep firing). While the ship
-## holds, every salvo that comes ready is stacked instead of launched (up to the magazine); on
-## release the whole stack launches as one wave. Returns true while it handled firing.
-func _update_stack() -> bool:
-	if def.kind != WeaponDef.Kind.MISSILE or pd_mode:
-		return false
-	if ship.missile_hold:
-		if cooldown <= 0.0 and reload_left <= 0.0 and (stacked + 1) * def.salvo <= mag and ship.alive and not ship.overheated:
-			stacked += 1
-			cooldown = def.fire_interval / ship.fire_rate_mult()
-		return true
-	if stacked > 0:
-		if has_solution and engaged_target is Ship:
-			_salvo_left = mini(stacked * def.salvo, mag)
-			_salvo_timer = 0.0
-			stacked = 0
-		return true
-	return false
-
-
-## Fire groups this mount belongs to, as their key texts ("LMB R"); "G2" for an unbound group.
-func group_keys() -> String:
-	var keys: PackedStringArray = []
-	for i in ship.groups.size():
-		if ship.groups[i].has_member(id):
-			var k := Controls.key_text(ship.groups[i].fire_key)
-			keys.append(k if k != "" else "G%d" % (i + 1))
-	return " ".join(keys) if not keys.is_empty() else "--"
+## Sideways (across the line of fire) acceleration of the engaged ship, m/s².
+func _target_side_accel() -> float:
+	if not (engaged_target is Ship):
+		return 0.0
+	var t := engaged_target as Ship
+	var los := (t.global_position - ship.global_position).normalized()
+	var acc := t.last_accel
+	return (acc - los * acc.dot(los)).length()
 
 
 func shutdown() -> void:
@@ -189,8 +182,6 @@ func status_text() -> String:
 		return "RELOAD %.1fs" % reload_left
 	if charging:
 		return "CHARGING %d%%" % int(charge / def.charge_time * 100.0)
-	if stacked > 0:
-		return "STACKED x%d" % stacked
 	if engaged_target == null:
 		return "NO TARGET"
 	if engaged_target is Projectile:
@@ -203,6 +194,8 @@ func status_text() -> String:
 		return "NO ARC"
 	if laser_active:
 		return "FIRING"
+	if is_stream() and cooldown > 0.0:
+		return "NEXT %.1fs" % cooldown
 	if cooldown > 0.0:
 		return "CYCLING"
 	if fire_level == 1 and confidence < FAW_CONFIDENCE:
@@ -211,6 +204,8 @@ func status_text() -> String:
 
 
 func ammo_text() -> String:
+	if is_stream():
+		return "%.1fs" % stream_interval()
 	if def.magazine <= 0:
 		return "--"
 	if reserve < 0:
@@ -289,7 +284,7 @@ func _estimate_confidence(dist: float) -> float:
 		WeaponDef.Kind.LASER:
 			return 1.0 if dist <= def.falloff_start else 0.0
 		WeaponDef.Kind.MISSILE:
-			return 1.0 if dist <= def.max_range * 0.7 else 0.0
+			return 1.0 if dist <= def.max_range * MISSILE_ODDS_RANGE else 0.0
 	var t := engaged_target as Ship
 	var size := t.radius() * 0.6
 	var spread_miss := dist * tan(deg_to_rad(def.spread_deg))
@@ -318,9 +313,17 @@ func _fire(dt: float) -> void:
 		WeaponDef.Kind.LASER:
 			_fire_laser(dt)
 		WeaponDef.Kind.MISSILE:
-			_salvo_left = def.salvo
 			_salvo_timer = 0.0
-			cooldown = def.fire_interval / ship.fire_rate_mult()
+			if is_stream():
+				# Irregular stream (2026-12-07): the gap to the next launch varies 45-155% of the
+				# interval, and 1 in 5 launches is a pair (the gap after it doubles), so the
+				# average rate is unchanged. Gameplay RNG: deterministic in replays.
+				var pair := randf() < STREAM_PAIR_CHANCE
+				_salvo_left = 2 if pair else 1
+				cooldown = stream_interval() * randf_range(0.45, 1.55) * (2.0 if pair else 1.0) / ship.fire_rate_mult()
+			else:
+				_salvo_left = def.salvo
+				cooldown = def.fire_interval / ship.fire_rate_mult()
 		_:
 			_shoot_projectile()
 
@@ -344,7 +347,8 @@ func _tick_salvo(dt: float) -> void:
 	if tgt is Projectile:
 		(tgt as Projectile).pd_claims += 1
 	ship.add_shot_heat(def.heat_per_shot)
-	_consume_round()
+	if not is_stream():
+		_consume_round()
 	ship.battle.on_weapon_fired(self)
 
 
@@ -356,7 +360,6 @@ func _shoot_projectile() -> void:
 		p.fuse_time = lead_time if lead_time > 0.0 else def.lifetime
 	cooldown = def.fire_interval / ship.fire_rate_mult()
 	ship.add_shot_heat(def.heat_per_shot)
-	ripple_token = false
 	_consume_round()
 	ship.battle.on_weapon_fired(self)
 

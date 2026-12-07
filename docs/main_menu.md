@@ -23,3 +23,12 @@ Field Console style (`ui_style.md`).
 `< MAIN MENU (ESC)` button in the ribbon (or Esc) returns here, keeping the current loadout,
 groups and opposition in `Main.config`. When the campaign exists, NEW GAME / LOAD GAME will
 start the map layer from here.
+
+## View switching (`Main._swap`, fixed 2026-12-07)
+Every view change (main menu, skirmish, battle, replay) goes through `Main._swap` behind the tile
+transition. The transition keeps only the latest midpoint callback, so `_swap` tracks the view
+actually in the tree (`_shown`) separately from the latest requested one (`_current`): the
+midpoint frees whatever is shown and adds the latest view, and views superseded before they were
+shown are freed. Bug it fixed: two swaps while a transition played (e.g. SKIRMISH triggered twice)
+left the main menu in the tree, and it was drawn over the next battle. `Battle` also emits
+`finished` only once now (Enter pressed again during the transition).

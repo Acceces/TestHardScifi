@@ -1,5 +1,10 @@
 # Roadmap, open questions, known issues
 
+## APS back, HUD in the overlay (2026-12-07)
+APS returned as a 3-charge refilling shield and replaced the CIWS (`aps.md`); every battle
+readout moved into the overlay around the target (`hud.md`). Duels 62-99 s; missiles now land
+rarely (0-2 per side): open balance question.
+
 ## Player agency (2026-12-07)
 Step 1 built (`abilities.md`): auto-fire with a manual railgun, ability slots (flares, coolant,
 overclock), hold-and-release salvos, enemy status panel; telescope / aim presets removed. Next:
@@ -48,7 +53,7 @@ encounters (drones, escorts, missile platforms) with the map layer.
   tooltips with dotted underlines, console panels/cards, wipe and tile-reveal transitions,
   restyled skirmish menu, HUD and telescope panel (`ui_style.md`)
 
-## Done — weapon groups (2026-12-05)
+## Done — weapon groups (2026-12-05; removed 2026-12-07, `weapon_groups.md`)
 - Customizable fire groups (start with one, add up to six) with multi-membership,
   hold/toggle triggers, fire at will driven by hit odds, salvo/ripple, names, per-group keys
   (unbound by default); editor in the loadout screen and the pause menu (`weapon_groups.md`)

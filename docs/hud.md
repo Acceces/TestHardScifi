@@ -2,21 +2,32 @@
 
 `scripts/ui/battle_hud.gd` (`BattleHUD`, a CanvasLayer) in the Field Console style
 (`ui_style.md`). Everything is immediate-mode drawn each frame. Panels are anchored to the
-screen edges with 8 px gaps. (The telescope panel was removed 2026-12-07.)
+screen edges with 8 px gaps. (The telescope panel was removed 2026-12-07.) **Since 2026-12-07 every
+in-battle readout lives in the overlay around the locked target** (user request): the ribbon,
+warning cards, ability bar and enemy status panel were folded into it.
 
 ## Layout
 | Element | Where | Contents |
 |---|---|---|
-| **Ribbon** | top, full width, 30 px | `TARGET name` (accent, it's the chosen thing), `RANGE`, `CLOSING` (+ = closing) \| `HOSTILES` \| `TIME`; right: `F1 Controls`, `Esc Pause` |
-| **Warning cards** | top centre under the ribbon | Cards with a red/amber stripe: RAIL CHARGE \| ship, MISSILES INBOUND \| nTED, PROPELLANT LOW (off while propellant is unlimited), OVERHEAT. Wipe in 0.25 s, collapse 0.15 s |
-| **Ship overlay ring** | around the locked target (moved there 2026-12-05 so nothing needs a glance away from the target) | See below |
-| **Enemy status panel** | bottom-right, 420 px | The locked enemy's Integrity, heat, each mount's status and magazine, its abilities; openings green, threats red (`abilities.md`) |
-| **Ability bar** | bottom centre | One card per ability slot (key, name, READY / ACTIVE / cooldown) and the MISSILE STACK card while salvos are held (`abilities.md`) |
-| **Controls drawer** | top-left under the ribbon | F1. Key captions + actions |
+| **Ship overlay ring** | around the locked target (so nothing needs a glance away from it) | Everything in battle; see below |
+| **Ribbon** | top, full width, 30 px | Replay spectator view only (`replay.md`) |
+| **Controls drawer** | top-left | F1. Key captions + actions |
 | **Pause / result panel** | centre | Title (Paused / Targets destroyed / Ship lost / Aborted), readouts TIME, INTEGRITY, HOSTILES DOWN, key prompts as equal-width buttons |
-| **Weapon group editor** | under the pause panel, while paused | `GroupEditor` (`weapon_groups.md`), wipes in/out |
 
 ## Ship overlay ring
+Layout (2026-12-07), top to bottom:
+- **Above the ring:** warnings (red / amber caps: RAIL CHARGE | ship, MISSILES INBOUND | n,
+  OVERHEAT, fading in and out); the target's **name**; **range, closing speed, battle time**; its
+  **Integrity** bar, **APS** pips and **heat**; its **weapons** two per line with live status
+  (openings green: reloading, empty, overheated, flares blocking; threats red: charging,
+  PD engaging); its **abilities** (READY amber, ON red, cooldown green).
+- **Left column:** own APS (`n / 3  +Ns`), PD, Integrity, heat, propellant.
+- **Right column:** own weapons (`PD` tag for point-defense mounts, name, ammo or stream interval, status).
+- **Below the ring:** TRACK / MATCH / HOLD tags (`TRACK LOCK` / `MATCH LOCK` when double-click-locked); one compact card per **ability** (key, name,
+  READY / ACTIVE / cooldown with a bar) ; a faint
+  `F1 Controls  Esc Pause` hint.
+The ring is clamped so this whole block stays on screen (`TOP_H`, `BOTTOM_H`).
+
 Drawn without a panel, as shadowed text and arcs centred on the locked target's screen position
 (screen centre without a target). The centre follows the target smoothly (so camera shake does
 not make the text swim) and is clamped so both columns stay on screen.
@@ -26,7 +37,7 @@ not make the text swim) and is clamped so both columns stay on screen.
 | **Arc gauges** (radius 118) | Left: Integrity (health colour; APS removed 2026-12-06). Right: Heat (outer, amber / red when overheated) and Propellant (inner, blue). All fill bottom to top; they sweep in when the target changes |
 | **Above** | Target name (accent) and range |
 | **Left column** | `PD` (point-defense mounts, and how many are engaging), `INTEGRITY`, `HEAT`, `PROPELLANT` (shows "Unlimited" for now) values, right-aligned against the ring, each with a colour tick matching its arc |
-| **Right column** | One line per weapon: group keys (accent while a group forces it), name (accent while firing/charging), ammo, status (+ `PD`), with a hairline progress bar for reload (amber) or railgun charge (accent). Then the groups: key, name, `AUTO`; accent while firing or latched |
+| **Right column** | One line per weapon: `PD` tag for point-defense mounts, name (accent while firing/charging), ammo, status (+ `PD`), with a hairline progress bar for reload (amber) or railgun charge (accent). Then the groups: key, name, `AUTO`; accent while firing or latched |
 | **Below** | `DRIVE` and `TRACK` tags |
 
 Status colours: READY green; FIRING / PD ENGAGING / CHARGING accent; CYCLING / RELOAD amber;
