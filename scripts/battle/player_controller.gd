@@ -26,7 +26,7 @@ const MAX_LEAD_ANGLE := 80.0  # how far the desired orientation may run ahead of
 const MATCH_DONE := 10.0
 const MATCH_REDO := 40.0
 ## After settling, stay hands-off at least this long (seconds) unless the difference jumps past
-## MATCH_URGENT: AI ships burn in bursts (36 m/s in 0.1 s for a Mauler), and correcting every
+## MATCH_URGENT: AI ships burn in bursts (tens of m/s in a fraction of a second), and correcting every
 ## burst flipped the nose around several times a second. (Matching an averaged velocity was
 ## tried and lagged hundreds of m/s behind targets burning steadily.)
 const MATCH_HOLD_MIN := 1.5

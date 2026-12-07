@@ -440,7 +440,8 @@ func nearest_enemy(ship: Ship) -> Ship:
 ## Interceptor launchers skip missiles that already have an interceptor assigned.
 func find_pd_target(ship: Ship, mount: WeaponMount) -> Projectile:
 	var best: Projectile = null
-	var best_d := mount.def.pd_range
+	var delay := mount.def.pd_launch_delay
+	var best_d := INF if delay >= 0.0 else mount.def.pd_range
 	var use_claims := mount.def.kind == WeaponDef.Kind.MISSILE
 	for p in projectiles:
 		if not p.alive or not p.is_missile or p.team == ship.team:
@@ -450,6 +451,8 @@ func find_pd_target(ship: Ship, mount: WeaponMount) -> Projectile:
 		if (p.target as Ship).team != ship.team:
 			continue
 		if use_claims and p.pd_claims >= 1:
+			continue
+		if delay >= 0.0 and p.age < delay:
 			continue
 		var d := p.global_position.distance_to(ship.global_position)
 		if d < best_d:

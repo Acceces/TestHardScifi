@@ -21,9 +21,19 @@ var pd_shot := false
 var prev_position := Vector3.ZERO
 ## How close a PD gun round must pass to a missile's centre to hit it (missile body ~3 m).
 const PD_HIT_RADIUS := 3.0
+## Flak is a part-time point defense: a missile inside the blast survives more often than not.
+const FLAK_PD_KILL_CHANCE := 0.4
 var alive := true
 var is_missile := false
 var fuel := 0.0
+## Proximity fuse: a missile passing this close to an enemy hull's box detonates on it.
+const MISSILE_FUSE_RADIUS := 25.0
+## Each missile homes on a point offset sideways by up to this fraction of its range (~5
+## degrees) until the terminal phase, so a salvo arrives spread out: one PD stream can't cut
+## through the whole salvo.
+const APPROACH_OFFSET := 0.08
+const APPROACH_TERMINAL := 3000.0
+var _approach := Vector3.ZERO
 ## How many interceptors are already assigned to this missile.
 var pd_claims := 0
 var _thrust_dir := Vector3.FORWARD
@@ -42,6 +52,9 @@ func setup(p_battle: Battle, p_def: WeaponDef, p_source: Ship, vel: Vector3, p_t
 	life = def.lifetime
 	is_missile = def.kind == WeaponDef.Kind.MISSILE
 	fuel = def.missile_fuel
+	if is_missile:
+		# Gameplay RNG (replays re-create projectiles in the same order).
+		_approach = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * APPROACH_OFFSET
 	_thrust_dir = vel.normalized()
 	_build_visual()
 
@@ -152,7 +165,7 @@ func _check_hits(a: Vector3, b: Vector3, dt: float) -> bool:
 			continue
 		# Test in the ship's frame: shift the start by how far the ship moved this frame.
 		var a_rel := a + s.velocity * dt
-		var t := s.segment_hit_t(a_rel, b, 3.0 if is_missile else 0.0)
+		var t := s.segment_hit_t(a_rel, b, MISSILE_FUSE_RADIUS if is_missile else 0.0)
 		if t < 0.0:
 			continue
 		var p := a_rel.lerp(b, t)
@@ -219,14 +232,15 @@ func _detonate() -> void:
 			battle.record_damage(team, def.id, def.damage * (1.0 - d / def.blast_radius))
 	for p in battle.projectiles:
 		if p.alive and p.is_missile and p.team != team and p.global_position.distance_to(pos) < def.blast_radius:
-			if randf() < 0.85:
+			if randf() < FLAK_PD_KILL_CHANCE:
 				p.destroy_by_pd(team)
 	_remove()
 
 
 func _guide(dt: float) -> void:
-	if fuel <= 0.0:
-		return
+	# Steering never stops (cold-gas divert thrusters after motor burnout), so a missile does
+	# not miss: the counter is point defense, not dodging (docs/weapons.md).
+	var burning := fuel > 0.0
 	fuel -= dt
 	var tpos := Vector3.ZERO
 	var tvel := Vector3.ZERO
@@ -241,6 +255,8 @@ func _guide(dt: float) -> void:
 			tvel = (target as Projectile).velocity
 			has_target = true
 	if not has_target:
+		if not burning:
+			return
 		var fwd := velocity.normalized() if velocity.length_squared() > 1.0 else _thrust_dir
 		velocity += fwd * def.missile_accel * dt
 		_thrust_dir = fwd
@@ -248,14 +264,33 @@ func _guide(dt: float) -> void:
 	# Line-of-sight guidance: cancel sideways drift relative to the target, burn the rest
 	# of the motor's thrust straight down the line of sight.
 	var r := tpos - global_position
+	if target is Ship:
+		# Home on the offset point, and lead its motion: it slides in as the range closes.
+		# Beyond APPROACH_TERMINAL the offset point sits on a fixed bearing off the target (a gentle
+		# spiral in); inside it, plain homing. The bearing differs per missile, so a salvo's
+		# missiles enter the CIWS envelope hundreds of metres apart instead of in one lane.
+		var rl := r.length()
+		if rl > APPROACH_TERMINAL:
+			var los0 := r / rl
+			var side := _approach - los0 * _approach.dot(los0)
+			r += side * rl
+			tvel += side * (tvel - velocity).dot(los0)
 	var los := r.normalized()
 	var rel_v := velocity - tvel
 	var lateral := rel_v - los * rel_v.dot(los)
-	var lat_cmd := (-lateral * 2.5).limit_length(def.missile_max_lateral)
-	var along := sqrt(maxf(def.missile_accel * def.missile_accel - lat_cmd.length_squared(), 0.0))
+	# Gain rises as the range shrinks (proportional navigation: N * closing speed / range), so
+	# the last sideways error is cancelled before impact.
+	var closing := maxf(-rel_v.dot(los), 0.0)
+	# Capped per step: above ~1/dt the correction overshoots and oscillates.
+	var gain := minf(maxf(2.5, 4.0 * closing / maxf(r.length(), 1.0)), 0.8 / maxf(dt, 0.001))
+	var lat_cmd := (-lateral * gain).limit_length(def.missile_max_lateral)
+	var along := 0.0
+	if burning:
+		along = sqrt(maxf(def.missile_accel * def.missile_accel - lat_cmd.length_squared(), 0.0))
 	var acc := lat_cmd + los * along
 	velocity += acc * dt
-	_thrust_dir = acc.normalized()
+	if burning:
+		_thrust_dir = acc.normalized()
 
 
 ## Shot down by point defense (`by_team` = the defender, for the fight statistics).

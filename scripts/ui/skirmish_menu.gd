@@ -47,11 +47,11 @@ static func default_config() -> Dictionary:
 	return {"hull": "harrow", "loadout": {}, "pd_modes": {}, "groups": FireGroup.list_to_dicts(FireGroup.list_from_dicts([])), "enemies": {}}
 
 
-## The hull's default loadout in a duel against a Mauler, for --autostart tests.
+## The hull's default loadout in a duel against the Rival, for --autostart tests.
 static func test_config() -> Dictionary:
 	var hull := GameDB.get_hull("harrow")
 	return {"hull": "harrow", "loadout": hull.default_loadout.duplicate(), "pd_modes": default_pd(hull, hull.default_loadout),
-		"groups": FireGroup.defaults(hull, hull.default_loadout), "enemies": {"mauler": 1}}
+		"groups": FireGroup.defaults(hull, hull.default_loadout), "enemies": {"rival": 1}}
 
 
 static func default_pd(hull: HullDef, loadout: Dictionary) -> Dictionary:

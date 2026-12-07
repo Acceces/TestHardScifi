@@ -5,10 +5,10 @@ Pass after `--` (parsed in `scripts/main.gd`):
 
 | Flag | Effect |
 |---|---|
-| `--autostart` | Skip the menu and launch the test config (default loadout and 4 bound groups vs 1 Kite + 1 Mauler) |
+| `--autostart` | Skip the menu and launch the test config (default loadout and groups in a duel against the Rival) |
 | `--autopilot` | The player ship is flown by the AI (no input needed) |
 | `--log` | Print one line of every ship's state every 2 s (I=integrity, H=heat, d=distance to player, then the AI intent and relative speed) |
-| `--enemies=kite:2,harrier:1` | Override the enemy group for `--autostart` |
+| `--enemies=rival:2` | Override the enemy group for `--autostart` (more than one only for testing) |
 | `--screenshot=PATH` | Save a PNG of the window after `--shot-delay` seconds (default 5), then quit. Needs a real window, not `--headless` |
 | `--shot-delay=SEC` | See above |
 | `--quit-after=SEC` | Quit after SEC seconds |
@@ -32,10 +32,10 @@ Pass after `--` (parsed in `scripts/main.gd`):
 godot --headless --fixed-fps 30 --disable-vsync --path . -- --autostart --autopilot --log --exit-on-end --max-time=240
 
 # Duel balance: one opponent vs the average-pilot autopilot, ends with [Summary] lines
-godot --headless --fixed-fps 30 --disable-vsync --path . -- --duel=mauler --autopilot --exit-on-end --max-time=240
+godot --headless --fixed-fps 30 --disable-vsync --path . -- --duel=rival --autopilot --exit-on-end --max-time=240
 
 # Wreck check: kill the target at 6 s, screenshot the telescope 0.5 s later
-godot --path . -- --autostart --enemies=mauler:1 --kill-at=6 --screenshot=/tmp/wreck.png --shot-delay=6.5
+godot --path . -- --autostart --enemies=rival:1 --kill-at=6 --screenshot=/tmp/wreck.png --shot-delay=6.5
 
 # Visual check: opens a window for ~8 s and writes a screenshot
 godot --path . -- --autostart --autopilot --screenshot=/tmp/shot.png --shot-delay=8

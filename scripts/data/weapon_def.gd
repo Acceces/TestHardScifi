@@ -76,6 +76,13 @@ enum Size { S, M, L, XL }
 @export var pd_capable := false
 @export var pd_default := false
 @export var pd_range := 2500.0
+## Seconds to slew onto and track a new missile before the first PD round goes out. Missiles
+## arriving together saturate a mount: the second one gets through while it re-acquires.
+@export var pd_acquire_time := 0.25
+## If >= 0: launch reaction. Engages a hostile missile homing on its team this many seconds
+## after that missile was launched, at any range (not only inside pd_range), and
+## with no acquire time. Interceptor missiles: 0.5 s.
+@export var pd_launch_delay := -1.0
 
 
 const SIZE_NAMES := ["S", "M", "L", "XL"]

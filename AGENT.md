@@ -56,9 +56,9 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
 - Git remote: `https://github.com/Acceces/TestHardScifi.git` (branch `main`; SSH push fails host-key verification on this machine).
 
 ## Current state (2026-12-05)
-Combat vertical slice: 1 player hull (Harrow), 3 enemies (Kite, Mauler, Harrier),
-6 weapons (railgun, autocannon, flak, laser, guided missiles, interceptor missiles),
-Integrity (fragile, glass cannon; no APS), point defense, heat, propellant, Shift main drive only (no RCS), break-apart wrecks, nose tracking, telescope
+Combat vertical slice: 1 hull (Harrow), one duel opponent (the Rival: a Harrow with a versatile pilot; Kite / Mauler / Harrier removed 2026-12-07),
+7 weapons (railgun, autocannon, CIWS, flak, laser, guided missiles that never miss, interceptor missiles),
+Integrity (fragile, glass cannon; no APS), point defense (CIWS is the missile counter), heat, propellant, Shift main drive only (no RCS), break-apart wrecks, nose tracking, telescope
 targeting window with draggable aim point, Expanse-style long-lens camera, AI, HUD.
 UI restyled to the Field Console style with structured tooltips and transitions.
 Customizable weapon groups (start with 1, up to 6, unbound keys set per group, fire at will by hit odds, salvo/ripple).

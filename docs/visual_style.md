@@ -108,9 +108,6 @@ Colours are per hull (`HullDef.drive_color`, `drive_haze_color`):
 | Hull | Core | Haze |
 |---|---|---|
 | Harrow | cyan-blue | lavender |
-| Kite | orange | lavender |
-| Mauler | blue | violet |
-| Harrier | orange-red | lavender |
 
 The drive light and lens flares use the core colour.
 

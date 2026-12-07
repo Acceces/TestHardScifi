@@ -1,5 +1,12 @@
 # Roadmap, open questions, known issues
 
+## Single opponent (2026-12-07)
+The three enemy archetypes were replaced by one versatile opponent, the Rival (Harrow hull,
+versatile pilot): a mirror match to balance combat on. First sample: 5–5 against the test pilot,
+13–68 s. Then (same day) missiles were made perfectly accurate with CIWS as their counter
+(`weapons.md`): about half get through one CIWS, duels 13–24 s, decided by missiles. Open: is
+that pace right, should the railgun matter more, and flares / jammers as soft-kill counters.
+
 ## Glass cannon (2026-12-06)
 Phase 1 built (`glass_cannon.md`): APS removed, fragile hulls, stronger weapons, CIWS, slower
 missiles, autocannon PD by default, AI intents without APS. Phase 2 (signature + lock) was built and reverted 2026-12-07: no stealth mechanics for now.

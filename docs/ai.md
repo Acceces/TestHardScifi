@@ -43,17 +43,22 @@ RCS thrust, desired orientation, aim point); it has no extra powers.
 ## Pilot profiles
 | Pilot | Range | Character | Used by |
 |---|---|---|---|
-| Brawler | 2.5–5 km | aggression 0.85, caution 0.3, hard RCS jinks, burn threshold 240 | Kite |
-| Sniper | 9–16 km | holds range on RCS (burn threshold 550), patient railgun, aim error 3 m | Mauler |
-| Missile boat | 15–26 km | cautious (0.7), breaks off early | Harrier |
+| Versatile | 5–11 km | aggression 0.65, caution 0.5, dodge 0.7, reaction 0.3 s, aim error 6 m, burn threshold 380 | the Rival |
 | Average pilot | 4–9 km | middling everything: stands in for a player in tests | `--autopilot` |
 
+(Brawler, sniper and missile-boat pilots were removed with the Kite / Mauler / Harrier on
+2026-12-07.)
+
 ## Opponents
-| Opponent | Hull Integrity (glass cannon) | Loadout | Pilot |
+| Opponent | Hull | Loadout | Pilot |
 |---|---|---|---|
-| Kite | 100 | autocannon **or** pulse laser (variant) | Brawler |
-| Mauler | 200 | railgun, guided missiles, flak (PD) | Sniper |
-| Harrier | 140 | 2× guided missiles (M pods), flak (PD) | Missile boat |
+| Rival | Harrow (160 Integrity, the player's model) | railgun, autocannon, CIWS (PD), guided missiles | Versatile |
+
+One versatile opponent for now so combat can be balanced as a mirror match (2026-12-07). In 10
+duels against the average-pilot autopilot: 5 wins, 5 losses, 13–68 s, decided by the railgun
+(missiles rarely landed). Since missiles never miss and CIWS is the counter (2026-12-07): duels
+13–24 s, about half the missiles get through, missiles decide fights. The missile dodge (above)
+no longer saves a ship; it still breaks the railgun's lead.
 
 ## Debug autopilot
 `--autopilot` flies the player's Harrow with the **average pilot** profile. Balance numbers in

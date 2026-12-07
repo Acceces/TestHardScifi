@@ -10,7 +10,7 @@ the end banner (or aborts from pause).
   "hull": "harrow",
   "loadout": {"spinal": "railgun", "dorsal": "autocannon", ...},   # hardpoint id -> weapon id
   "pd_modes": {"ventral": true},                                    # hardpoint id -> bool
-  "enemies": {"mauler": 1},       # enemy id -> count; duels have exactly one (more only via --enemies)
+  "enemies": {"rival": 1},       # enemy id -> count; duels have exactly one (more only via --enemies)
 }
 ```
 

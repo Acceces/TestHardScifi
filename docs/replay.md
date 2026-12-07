@@ -84,5 +84,5 @@ state. Verified 2026-12-06: Kite (66 s), Mauler (137 s), Harrier (79 s) duels he
 windowed real-time run with the full renderer, all **MATCH**.
 
 ```bash
-godot --headless --fixed-fps 30 --disable-vsync --path . -- --duel=mauler --autopilot --exit-on-end --replay-test --max-time=150
+godot --headless --fixed-fps 30 --disable-vsync --path . -- --duel=rival --autopilot --exit-on-end --replay-test --max-time=150
 ```

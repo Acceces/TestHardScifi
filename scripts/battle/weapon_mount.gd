@@ -30,6 +30,9 @@ var free_fire := false
 var ripple_token := false
 
 var cooldown := 0.0
+## Point defense: the missile being tracked, and how long until the track is good enough to fire.
+var _pd_track: Projectile
+var _pd_settle := 0.0
 var reload_left := 0.0
 var mag := 0
 ## Rounds left outside the magazine. -1 = unlimited.
@@ -94,6 +97,10 @@ func update_solution(dt: float) -> void:
 			_finish_reload()
 	laser_active = false
 	_pick_target()
+	_pd_settle -= dt
+	if engaged_target is Projectile and engaged_target != _pd_track:
+		_pd_track = engaged_target
+		_pd_settle = def.pd_acquire_time if def.pd_launch_delay < 0.0 else 0.0
 	_compute_solution()
 
 
@@ -106,7 +113,7 @@ func would_fire(level: int) -> bool:
 
 ## Phase 2 (after Ship._resolve_groups): decide and fire.
 func update_fire(dt: float) -> void:
-	var pd_engaging := pd_mode and engaged_target is Projectile
+	var pd_engaging := pd_mode and engaged_target is Projectile and _pd_settle <= 0.0
 	var wants := pd_engaging
 	if not wants and fire_level > 0 and (free_fire or ripple_token):
 		wants = fire_level >= 2 or confidence >= FAW_CONFIDENCE or (charging and def.charge_time > 0.0)
@@ -114,6 +121,8 @@ func update_fire(dt: float) -> void:
 			var min_odds := ship.ai_railgun_min_odds if def.charge_time > 0.0 else ship.ai_min_odds
 			if confidence < maxf(min_odds, AI_MIN_CONFIDENCE) or ship.ai_hold_fire:
 				wants = false
+	if engaged_target is Projectile and _pd_settle > 0.0:
+		wants = false  # still acquiring the missile
 	if def.charge_time > 0.0:
 		_tick_charge(dt, wants)
 	elif wants and can_fire():
@@ -151,7 +160,7 @@ func status_text() -> String:
 	if engaged_target == null:
 		return "NO TARGET"
 	if engaged_target is Projectile:
-		return "PD ENGAGING"
+		return "PD ENGAGING" if _pd_settle <= 0.0 else "PD TRACKING"
 	if not in_range:
 		return "OUT OF RANGE"
 	if not in_arc:
@@ -178,6 +187,12 @@ func ammo_text() -> String:
 func _pick_target() -> void:
 	engaged_target = null
 	if pd_mode:
+		# Guns stay on the tracked missile while it is still a threat in range (launchers don't:
+		# each interceptor claims its own missile, see Battle.find_pd_target).
+		if def.kind != WeaponDef.Kind.MISSILE and is_instance_valid(_pd_track) and _pd_track.alive \
+				and _pd_track.global_position.distance_to(ship.global_position) < def.pd_range:
+			engaged_target = _pd_track
+			return
 		var m := ship.battle.find_pd_target(ship, self)
 		if m:
 			engaged_target = m
@@ -204,6 +219,8 @@ func _compute_solution() -> void:
 		tvel = p.velocity
 	var m := muzzle()
 	in_range = m.distance_to(tpos) <= def.max_range
+	if def.pd_launch_delay >= 0.0 and engaged_target is Projectile:
+		in_range = true  # launch reaction: meet the missile wherever it is
 	match def.kind:
 		WeaponDef.Kind.LASER, WeaponDef.Kind.MISSILE:
 			aim_dir = (tpos - m).normalized()

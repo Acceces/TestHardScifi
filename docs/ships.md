@@ -12,7 +12,7 @@ Every ship — player or AI — is the same class. A controller writes these inp
   points**. Adds `drive_heat_per_second` while it burns.
 - **RCS** — **W/A/S/D/E/Q**: translation thrusters in any direction at `rcs_accel`, relative to the
   camera (forward/back, left/right, E up / Q down). Removed earlier on 2026-12-06, re-enabled the
-  same day at about **10% of the main drive** (Harrow 54, Kite 81, Mauler 36, Harrier 50 m/s²):
+  same day at about **10% of the main drive** (Harrow 54 m/s²):
   enough to sidestep and fine-tune, far too weak to replace turning and burning. Combined
   directions are capped at full strength. The two accelerations add. The thruster blocks puff
   gas in the thrust direction (`visual_style.md`). **AI ships don't use RCS** (yet).
@@ -61,13 +61,12 @@ See the comments in `scripts/data/hull_def.gd`. Layout fields:
 - `model_parts`, `drive_nozzles`, `drive_scale` — placeholder visuals (`ShipModelBuilder`).
 
 ## Current hulls
+Only the Harrow (2026-12-07): the Kite, Mauler and Harrier hulls were removed; the duel opponent
+(the Rival) flies a Harrow too.
 Glass cannon (2026-12-06, `glass_cannon.md`): fragile hulls, no APS.
 | Hull | Role | Integrity | Main drive / RCS | Turn | Hardpoints |
 |---|---|---|---|---|---|---|
 | Harrow (player) | corvette | 160 | 540 / 54 m/s² | 70°/s | spinal L, dorsal turret M, ventral turret M, cells M |
-| Kite | interceptor | 100 | 810 / 81 m/s² | 120°/s | dorsal turret S |
-| Mauler | gunship | 200 | 360 / 36 m/s² | 45°/s | spinal XL, dorsal turret M, ventral turret M |
-| Harrier | missile boat | 140 | 495 / 50 m/s² | 60°/s | 2 launchers M, dorsal turret M |
 
 ## Harrow model (2026-12-06)
 Rebuilt from a user reference image (a real show's ship, so only its general style was used: no

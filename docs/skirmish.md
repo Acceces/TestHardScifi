@@ -53,4 +53,4 @@ one empty, unbound fire group, no opponent picked; LAUNCH is greyed out until on
 When a weapon is fitted to a mount that is in no group, it joins the first group, so binding
 that group's fire key is enough to fire it; CLEAR GROUPS in the editor undoes that. After a battle, the
 menu reopens with the previous configuration. `--autostart` uses `SkirmishMenu.test_config()`
-instead: the hull's default loadout and groups in a duel against a Mauler.
+instead: the hull's default loadout and groups in a duel against the Rival.

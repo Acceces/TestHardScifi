@@ -46,7 +46,15 @@ for now.** The design below stays as a possible later step.
   a lock by going cold, by range, or by manoeuvring.
 - AI uses the same rules (it can lose you).
 
+## Missiles never miss (2026-12-07)
+User direction: guided missiles are perfectly accurate; their counter is point defense (CIWS
+first), later flares and jammers, not dodging. Built: whole-flight guidance and a 25 m proximity
+fuse, per-missile approach bearings, CIWS as the default PD mount, a PD acquire time so salvos
+saturate a mount, autocannon / flak demoted to part-time PD (`weapons.md`).
+
 ## Later
+- Flares (decoys that pull a missile's seeker) and jammers (degrade guidance), as soft-kill
+  counters next to CIWS.
 - Mass missile barrage modules (many small missiles; PD saturation becomes the core contest).
 - Decoys / flares, jamming, sensor drones.
 - Heat as a real stealth cost: radiators extended = cooler but bigger signature.
