@@ -55,6 +55,19 @@ var _jink_left := 0.0
 var _jink_timer := 0.0
 var _dodge_dir := Vector3.ZERO
 var _dodge_left := 0.0
+## This dodge is a main-drive burn (own Jammer on: the missiles can't follow acceleration, so
+## the ship swings its nose sideways and burns instead of only using RCS).
+var _dodge_burn := false
+const JAM_DODGE_TIME := 2.8
+## Tactics: this dodge burns the main drive along the CURRENT nose (it already points well off
+## the threat's line), no turn.
+var _dodge_burn_nose := false
+## Tactics: a railgun dodge armed to start at this battle time (the predicted shot), -1 = none.
+var _rail_dodge_at := -1.0
+var _rail_dodge_len := 0.0
+var _rail_threat_dir := Vector3.ZERO
+## Tactics: the side the nose is cranked to while the own railgun reloads (ZERO = not cranking).
+var _crank_side := Vector3.ZERO
 var _dodge_cooldown := 0.0
 var _dodged: Dictionary = {}
 var _aim_timer := 0.0
@@ -62,6 +75,10 @@ var _target_burn_time := 0.0
 ## Each AI has its own RNG, seeded from the battle seed: its decisions are reproducible in a
 ## replay, and they don't share a sequence with the rest of the simulation (docs/replay.md).
 var rng := RandomNumberGenerator.new()
+## Missile Swarm timing (rolled per battle from the AI's own seeded rng).
+var _swarm_not_before := 0.0
+var _swarm_last_chance := 0.0
+var _swarm_patience := 30.0
 
 
 func _init(p_battle: Battle, p_ship: Ship, p_pilot: PilotProfile) -> void:
@@ -70,8 +87,15 @@ func _init(p_battle: Battle, p_ship: Ship, p_pilot: PilotProfile) -> void:
 	pilot = p_pilot
 	# Keyed by ship name, not by controller order: a replay has no AI for the player ship.
 	rng.seed = hash([battle.seed_value, ship.display_name])
+	# This battle's style (PilotProfile.variance): rolled first, from the seeded RNG.
+	pilot = p_pilot.rolled(rng)
+	if p_pilot.variance > 0:
+		print("[AI] %s (%s, variance %d): %s" % [ship.display_name, p_pilot.display_name, p_pilot.variance, pilot.style_line()])
 	_think_timer = rng.randf() * pilot.reaction_time
 	_jink_timer = rng.randf_range(pilot.jink_interval.x, pilot.jink_interval.y)
+	_swarm_not_before = rng.randf_range(6.0, 20.0)
+	_swarm_last_chance = _swarm_not_before
+	_swarm_patience = rng.randf_range(25.0, 45.0)
 
 
 func tick(dt: float) -> void:
@@ -127,11 +151,16 @@ func tick(dt: float) -> void:
 	var thrust := Vector3.ZERO
 	var burn_dir := Vector3.ZERO
 	_dodge_cooldown -= dt
+	if _rail_dodge_at >= 0.0 and battle.elapsed >= _rail_dodge_at:
+		_rail_dodge_at = -1.0
+		_start_rail_dodge()
 	if _dodge_left > 0.0:
 		_dodge_left -= dt
 		thrust = _dodge_dir
+		if _dodge_burn_nose:
+			burn_dir = ship.forward()
 		# Already pointing roughly sideways? Add the main drive for a bigger sidestep.
-		if ship.forward().dot(_dodge_dir) > 0.75:
+		elif _dodge_burn or ship.forward().dot(_dodge_dir) > 0.75:
 			burn_dir = _dodge_dir
 	elif _manoeuvring:
 		burn_dir = err.normalized()
@@ -150,15 +179,28 @@ func tick(dt: float) -> void:
 	ship.thrust_input = thrust.limit_length(1.0)
 
 	var face := dir
-	if burn_dir != Vector3.ZERO and _dodge_left <= 0.0:
+	if burn_dir != Vector3.ZERO and (_dodge_left <= 0.0 or _dodge_burn):
 		face = burn_dir
 	elif pilot.face_target:
 		for m in ship.mounts:
 			if m.mount_type() == "spinal" and m.engaged_target == t:
 				face = m.aim_dir
+				# Tactics: crank while the own railgun reloads (and there's time to swing back):
+				# nose ~55 deg off the line of fire, so a main-drive dodge is ready when the
+				# target's railgun fires.
+				if pilot.tactics and m.reload_left > 1.8 and _target_has_railgun(t):
+					if _crank_side == Vector3.ZERO or absf(_crank_side.dot(dir)) > 0.3:
+						_crank_side = FireControl.perpendicular(dir).rotated(dir, rng.randf() * TAU)
+					face = (dir * 0.57 + (_crank_side - dir * _crank_side.dot(dir)).normalized() * 0.82).normalized()
+				else:
+					_crank_side = Vector3.ZERO
 				break
 	ship.desired_basis = FireControl.look_basis(face, ship.global_basis.y)
 	ship.main_drive = burn_dir != Vector3.ZERO and ship.forward().dot(burn_dir) > ALIGN_COS
+	if _dodge_left > 0.0 and _dodge_burn_nose:
+		face = ship.forward()
+		ship.desired_basis = ship.global_basis
+		ship.main_drive = true
 
 	# --- 4. weapon discipline
 	ship.ai_min_odds = pilot.min_odds
@@ -171,6 +213,9 @@ func tick(dt: float) -> void:
 	else:
 		ship.ai_railgun_min_odds = pilot.railgun_min_odds * (0.6 if _target_burn_time > 1.5 else 1.0)
 	ship.ai_hold_fire = ship.heat > ship.hull.heat_capacity * pilot.heat_ceiling
+	# Tactics: a jamming target can dodge missiles with a sideways burn; keep the magazine for
+	# when its Jammer is down.
+	ship.ai_hold_missiles = pilot.tactics and t.ability_active("jammer")
 	_aim_timer -= dt
 	if _aim_timer <= 0.0:
 		_aim_timer = rng.randf_range(0.8, 1.6)
@@ -212,6 +257,9 @@ func _target_weak(t: Ship) -> bool:
 
 
 func _evaluate_threats(dir_to_target: Vector3) -> void:
+	if pilot.tactics:
+		_evaluate_threats_tactical(dir_to_target)
+		return
 	if _dodge_cooldown > 0.0:
 		return
 	for s in battle.enemies_of(ship):
@@ -232,37 +280,172 @@ func _evaluate_threats(dir_to_target: Vector3) -> void:
 			_dodged[id] = true
 			if rng.randf() < pilot.dodge_chance:
 				_dodge(to_p.normalized())
+				if ship.ability_active("jammer"):
+					_dodge_burn = true
+					_dodge_left = JAM_DODGE_TIME
 				return
 
 
+
+## Tactics (pilot.tactics): dodges that can actually work.
+## - Railgun: a slug's lead assumes the ship keeps its velocity, so only acceleration AFTER the
+##   shot leaves the barrel moves the ship off the aim point. The dodge is armed to start just
+##   before the shooter's charge completes and lasts the slug's flight time. When the nose
+##   points well off the line of fire, it burns the main drive along the nose (540 m/s^2, tens
+##   of metres in a slug's flight); otherwise full RCS across the line.
+## - Missiles: they never miss an unjammed ship, so it doesn't waste moves on them; with its
+##   own Jammer on (missiles turn sluggishly) it swings the nose across the nearest missile's
+##   line and burns as the missile closes (time to impact, not range).
+func _evaluate_threats_tactical(dir_to_target: Vector3) -> void:
+	if _dodge_left > 0.0 or _rail_dodge_at >= 0.0:
+		return
+	for s in battle.enemies_of(ship):
+		for m in s.mounts:
+			if not (m.charging and m.engaged_target == ship and m.def.charge_time > 0.0):
+				continue
+			if rng.randf() >= pilot.dodge_chance:
+				continue
+			var to_fire := (m.def.charge_time - m.charge) / maxf(s.fire_rate_mult(), 0.01)
+			var dist := s.global_position.distance_to(ship.global_position)
+			_rail_dodge_len = dist / maxf(m.def.muzzle_speed, 1.0) + 0.35
+			_rail_threat_dir = (s.global_position - ship.global_position).normalized()
+			# Start a hair before the shot (the next think may come after it).
+			_rail_dodge_at = battle.elapsed + maxf(to_fire - 0.08, 0.0)
+			return
+	if not ship.ability_active("jammer"):
+		return
+	var best: Projectile = null
+	var best_tti := INF
+	for p in battle.projectiles:
+		if not p.alive or not p.is_missile or p.missed or p.target != ship:
+			continue
+		var to_p := p.global_position - ship.global_position
+		var closing := (p.velocity - ship.velocity).dot(-to_p.normalized())
+		if closing <= 1.0:
+			continue
+		var tti := to_p.length() / closing
+		if tti < best_tti:
+			best_tti = tti
+			best = p
+	if best == null:
+		return
+	var los := (best.global_position - ship.global_position).normalized()
+	# Time to swing the nose across its line (~70 deg/s) plus a margin, then burn through impact.
+	var turn := rad_to_deg(acos(clampf(absf(ship.forward().dot(los)), 0.0, 1.0)))
+	var need := (90.0 - turn) / maxf(ship.hull.max_turn_rate, 1.0) + 1.6
+	if best_tti < need:
+		_dodge(los)
+		_dodge_burn = true
+		_dodge_left = best_tti + 0.6
+		# Swing toward whichever perpendicular is closest to the current nose.
+		var nose_perp := ship.forward() - los * ship.forward().dot(los)
+		if nose_perp.length() > 0.2:
+			_dodge_dir = nose_perp.normalized()
+
+
+## Live missiles homing on this ship that will arrive within `tti` seconds.
+func _imminent_missiles(tti: float) -> int:
+	var n := 0
+	for p in battle.projectiles:
+		if not p.alive or not p.is_missile or p.missed or p.target != ship:
+			continue
+		var to_p := p.global_position - ship.global_position
+		var closing := (p.velocity - ship.velocity).dot(-to_p.normalized())
+		if closing > 1.0 and to_p.length() / closing < tti:
+			n += 1
+	return n
+
+
+func _target_has_railgun(t: Ship) -> bool:
+	for m in t.mounts:
+		if m.def.charge_time > 0.0:
+			return true
+	return false
+
+
+func _start_rail_dodge() -> void:
+	var los := _rail_threat_dir
+	var nose_perp := ship.forward() - los * ship.forward().dot(los)
+	_dodge(los)
+	_dodge_left = _rail_dodge_len
+	# Nose well off the line of fire: the main drive along the nose is mostly sideways.
+	if nose_perp.length() > 0.5:
+		_dodge_burn_nose = true
+		_dodge_dir = nose_perp.normalized()
+	else:
+		# Random side across the line: the shooter can't pre-lean the lead.
+		_dodge_dir = FireControl.perpendicular(los).rotated(los, rng.randf() * TAU)
+
+
 ## Abilities (docs/abilities.md), checked every reaction_time:
-## - Flares when a wave is close: 2+ missiles homing on it inside 6 km (1 when below half
-##   Integrity), with dodge_chance;
+## - Flares when a wave is close: more missiles homing on it inside 6 km than it has whole APS
+##   charges (1 when below half Integrity), with dodge_chance;
 ## - Coolant at 75% heat or when overheated;
 ## - Overclock while pressing a weak target with heat below 35%, with aggression;
-## - Interceptors at the nearest unclaimed inbound missile inside 30 km;
-## - Missile Swarm when the target is inside 30 km (aggression x 0.5 per check).
+## - Interceptors only when the inbound wave inside 12 km is more than its APS can take (or a
+##   15% gamble otherwise), so it doesn't burn all five on the first missiles (2026-12-07);
+## - Jammer (if fitted) when a wave is close, then each missile dodge is a sideways main-drive
+##   burn (_dodge_burn) the jammed seekers can't follow;
+## - Missile Swarm on an opening (_swarm_opening), never before a random first moment
+##   (_swarm_not_before, 6-20 s) and not into active flares (they'd decoy most of it); after a random patience window
+##   (25-45 s since the last chance) it goes anyway. Before 2026-12-07 it swarmed within seconds
+##   of coming into range in almost every battle.
 func _use_abilities(t: Ship) -> void:
 	var close := 0
+	var near_unclaimed := 0
 	for p in battle.projectiles:
-		if p.alive and p.is_missile and not p.missed and p.target == ship \
-				and p.global_position.distance_to(ship.global_position) < 6000.0:
+		if not p.alive or not p.is_missile or p.missed or p.target != ship:
+			continue
+		var d := p.global_position.distance_to(ship.global_position)
+		if d < 6000.0:
 			close += 1
-	# Flares when the wave is more than the APS can take (or anything gets close when hurt).
+		if d < 12000.0 and p.pd_claims < 1:
+			near_unclaimed += 1
+	var aps_whole := int(ship.aps)
 	var hurt := ship.integrity < ship.hull.max_integrity * 0.5
-	if close >= (1 if hurt else int(ship.aps) + 1) and rng.randf() < pilot.dodge_chance:
+	if pilot.tactics:
+		# Flares decoy only what is in flight when they go up: wait until the wave is about to
+		# arrive (time to impact under 3 s) and is more than APS can stop, so a swarm gets the
+		# whole spread.
+		if _imminent_missiles(3.0) > (0 if hurt else aps_whole) and rng.randf() < pilot.dodge_chance:
+			_request("flares")
+	elif close >= (1 if hurt else aps_whole + 1) and rng.randf() < pilot.dodge_chance:
 		_request("flares")
 	if ship.overheated or ship.heat >= ship.hull.heat_capacity * 0.75:
 		_request("coolant")
-	# Interceptors: one at the nearest unclaimed inbound missile once it's inside 15 km.
-	var inbound := battle.interceptor_target(ship)
-	if inbound and inbound.global_position.distance_to(ship.global_position) < 30000.0:
+	# Jammer: when a wave is on the way (it lasts 20 s, so it can go up early).
+	if close >= (1 if hurt else aps_whole) and rng.randf() < pilot.dodge_chance:
+		_request("jammer")
+	if near_unclaimed > 0 and (near_unclaimed > aps_whole or hurt or rng.randf() < 0.15):
 		_request("interceptors")
-	# Swarm: when the target is inside 30 km, with aggression.
-	if t.alive and t.global_position.distance_to(ship.global_position) < 30000.0 and rng.randf() < pilot.aggression * 0.5:
-		_request("swarm")
+	# Flares only decoy missiles already in flight when they go up: older pilots wait them out,
+	# tactical ones swarm straight into spent flares but not into an active Jammer.
+	var swarm_ok := not t.ability_active("jammer") if pilot.tactics else not t.ability_active("flares")
+	if t.alive and battle.elapsed >= _swarm_not_before and swarm_ok \
+			and t.global_position.distance_to(ship.global_position) < 30000.0:
+		var opening := _swarm_opening(t)
+		var bored := battle.elapsed - _swarm_last_chance > _swarm_patience
+		if (opening and rng.randf() < pilot.aggression * 0.5) or bored:
+			_request("swarm")
+			_swarm_last_chance = battle.elapsed
+			_swarm_patience = rng.randf_range(25.0, 45.0)
 	if (intent == "PRESS" or _target_weak(t)) and ship.heat < ship.hull.heat_capacity * 0.35 and rng.randf() < pilot.aggression:
 		_request("overclock")
+
+
+## The target can't stop a swarm well right now: APS at 1 charge or less, interceptors nearly
+## out, flares on cooldown, or overheated.
+func _swarm_opening(t: Ship) -> bool:
+	if t.aps < 2.0 or t.overheated:
+		return true
+	for a: Ability in t.abilities:
+		if a.id == "interceptors" and a.charges < 2.0:
+			return true
+		if a.id == "flares" and not a.ready() and (pilot.tactics or not a.active()):
+			return true
+		if pilot.tactics and a.id == "jammer" and not a.ready() and not a.active():
+			return true
+	return false
 
 
 func _request(ability_id: String) -> void:
@@ -280,6 +463,8 @@ func _dodge(threat_dir: Vector3) -> void:
 		side = FireControl.perpendicular(threat_dir).rotated(threat_dir, rng.randf() * TAU)
 	_dodge_dir = side.normalized()
 	_dodge_left = DODGE_TIME
+	_dodge_burn = false
+	_dodge_burn_nose = false
 	_dodge_cooldown = DODGE_COOLDOWN
 	_manoeuvring = false
 

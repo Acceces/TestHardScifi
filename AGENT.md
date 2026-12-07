@@ -57,7 +57,7 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
 ## Current state (2026-12-05)
 Combat vertical slice: 1 hull (Harrow), one duel opponent (the Rival: a Harrow with a versatile pilot; Kite / Mauler / Harrier removed 2026-12-07),
 4 modules (railgun, autocannon, flak, Missiles) and an APS shield; abilities include Interceptors (5 charges) and Missile Swarm (3 charges, `docs/aps.md`); duels are a frontline battle in the gap between the ships (`docs/frontline.md`),
-Integrity (fragile, glass cannon), point defense, APS, heat, propellant, Shift main drive only (no RCS), break-apart wrecks, nose tracking, telescope
+Integrity (fragile, glass cannon), point defense, APS, heat, unlimited propellant in battle, Shift main drive only (no RCS), break-apart wrecks, nose tracking, telescope
 auto-fire (railgun included), ability slots (flares / coolant / overclock), all battle readouts in the overlay around the target (`docs/hud.md`; telescope removed), Expanse-style long-lens camera, AI, HUD.
 UI restyled to the Field Console style with structured tooltips and transitions.
 Weapons auto-fire by hit odds; the railgun charges while LMB is held (LMB also faces the target; double-click locks facing); RMB = match velocity (hold or double-click to lock) (fire groups removed 2026-12-07).

@@ -2,14 +2,14 @@
 
 [ext_resource type="Script" path="res://scripts/data/enemy_def.gd" id="1_ed"]
 [ext_resource type="Resource" path="res://data/hulls/harrow.tres" id="2_hull"]
-[ext_resource type="Resource" path="res://data/pilots/versatile.tres" id="3_pilot"]
+[ext_resource type="Resource" path="res://data/pilots/ace.tres" id="3_pilot"]
 
 [resource]
 script = ExtResource("1_ed")
 hull = ExtResource("2_hull")
 id = "rival"
 display_name = "Rival"
-description = "A Harrow like yours, flown by a capable all-round pilot."
+description = "A Harrow like yours, flown by an ace."
 loadout = {"spinal": "railgun", "dorsal": "autocannon", "ventral": "flak", "cells": "guided_missile"}
 pd_modes = {"dorsal": true, "ventral": true}
 pilot = ExtResource("3_pilot")

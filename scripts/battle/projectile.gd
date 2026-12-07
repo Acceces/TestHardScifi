@@ -78,6 +78,9 @@ var _hunts_missiles := false
 const INTERCEPT_KILL_CHANCE := 0.65
 ## Interceptor proximity warhead: passing this close to its missile fires it (was 12 m).
 const INTERCEPT_FUSE_RADIUS := 60.0
+## Jammed (its target's Jammer is on): steering with only Ability.JAM_LATERAL_MULT of its
+## sideways acceleration.
+var jammed := false
 var _thrust_dir := Vector3.FORWARD
 var _plume: MeshInstance3D
 var _tracer: MeshInstance3D
@@ -335,6 +338,7 @@ func _guide(dt: float) -> void:
 	if _min_range < MISS_ARM_RANGE and true_range > _min_range + 30.0 and (velocity - tvel).dot(tpos - global_position) < 0.0:
 		_miss()
 		return
+	jammed = target is Ship and (target as Ship).ability_active("jammer")
 	# Line-of-sight guidance: cancel sideways drift relative to the target, burn the rest
 	# of the motor's thrust straight down the line of sight.
 	var r := tpos - global_position
@@ -359,7 +363,9 @@ func _guide(dt: float) -> void:
 	var closing := maxf(rel_v.dot(los), 0.0)
 	# Capped per step: above ~1/dt the correction overshoots and oscillates.
 	var gain := minf(maxf(2.5, 4.0 * closing / maxf(r.length(), 1.0)), 0.8 / maxf(dt, 0.001))
-	var lat_cmd := (-lateral * gain).limit_length(def.missile_max_lateral)
+	# Jammer: sluggish steering (docs/abilities.md).
+	var lat_max := def.missile_max_lateral * (Ability.JAM_LATERAL_MULT if jammed else 1.0)
+	var lat_cmd := (-lateral * gain).limit_length(lat_max)
 	# Full burn always: whatever thrust steering leaves goes down the line of sight.
 	var acc_mag := def.missile_accel * _accel_mult
 	var along := sqrt(maxf(acc_mag * acc_mag - lat_cmd.length_squared(), 0.0))
@@ -391,6 +397,7 @@ func _miss() -> void:
 	if missed:
 		return
 	missed = true
+	jammed = false
 	thrusting = false
 	accel = Vector3.ZERO
 	var mst: Dictionary = battle._team_stats(team)["missed"]

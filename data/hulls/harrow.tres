@@ -14,7 +14,6 @@ main_accel = 540.0
 rcs_accel = 54.0
 max_turn_rate = 70.0
 turn_accel = 140.0
-propellant_dv = 4000.0
 heat_capacity = 100.0
 heat_dissipation = 12.0
 aps_charges = 3

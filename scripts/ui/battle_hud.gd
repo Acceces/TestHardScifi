@@ -213,9 +213,11 @@ func _current_warnings() -> Array:
 				out.append(["rail_%d" % s.get_instance_id(), "Rail charge  |  %s" % s.display_name, UiStyle.HOSTILE])
 	var inbound := battle.missiles_targeting(p)
 	if inbound > 0:
-		out.append(["missiles", "Missiles inbound  |  %d" % inbound, UiStyle.HOSTILE])
-	if not Ship.UNLIMITED_PROPELLANT and p.propellant < p.hull.propellant_dv * 0.15:
-		out.append(["prop", "Propellant low", UiStyle.WARNING])
+		# Own Jammer on: they're guessing; the cue is to burn sideways (docs/abilities.md).
+		var txt := "Missiles inbound  |  %d" % inbound
+		if p.ability_active("jammer"):
+			txt += "  JAMMED: burn sideways"
+		out.append(["missiles", txt, UiStyle.HOSTILE])
 	if p.overheated:
 		out.append(["heat", "Overheat  |  weapons offline", UiStyle.HOSTILE])
 	return out
@@ -787,7 +789,7 @@ func _flash_change(key: String, value: Variant) -> float:
 
 ## The event lines of one half, [text, colour, key] (the key names the event, not its countdown). Yours: weapons charging, reloading or empty,
 ## and overheat. The target's: threats (railgun charging, ability active) in red, openings
-## (reloading, empty, overheated, launches blocked by your flares) in green.
+## (reloading, empty, overheated) in green.
 func _half_events(s: Ship, mine: bool) -> Array:
 	var out: Array = []
 	if s.overheated:
@@ -799,8 +801,6 @@ func _half_events(s: Ship, mine: bool) -> Array:
 			out.append(["%s  %s" % [nm, st], UiStyle.ACCENT_TEXT if mine else UiStyle.HOSTILE, m.id + "|charge"])
 		elif st.begins_with("RELOAD") or st == "EMPTY":
 			out.append(["%s  %s" % [nm, st], UiStyle.WARNING if mine else UiStyle.GOOD, m.id + ("|empty" if st == "EMPTY" else "|reload")])
-		elif not mine and st == "FLARES":
-			out.append(["%s  blocked by flares" % nm, UiStyle.GOOD, m.id + "|flares"])
 	if not mine:
 		for a: Ability in s.abilities:
 			if a.active():
@@ -816,10 +816,14 @@ func _ability_chip(c: Control, r: Rect2, a: Ability, key: String, mine: bool) ->
 	var col := UiStyle.GOOD if mine else UiStyle.WARNING
 	var ratio := 1.0
 	if a.charges >= 0.0:
+		# Charges are pips beside the chip (2026-12-07, user mock-up); the chip says RDY when
+		# full, else the seconds to the next charge, and its bar fills with that charge.
 		var whole := int(a.charges)
-		state = "%d/%d" % [whole, a.max_charges()]
+		var full := whole >= a.max_charges()
+		var next := (1.0 - (a.charges - float(whole))) * float(a.def().get("recharge", 10.0))
+		state = "RDY" if full else "%.0fs" % ceilf(next)
 		col = (UiStyle.GOOD if whole > 0 else UiStyle.TEXT_MUTED) if mine else (UiStyle.WARNING if whole > 0 else UiStyle.GOOD)
-		ratio = a.charges / float(maxi(a.max_charges(), 1))
+		ratio = 1.0 if full else a.charges - float(whole)
 	elif a.active():
 		state = "ON"
 		col = UiStyle.ACCENT_TEXT if mine else UiStyle.HOSTILE
@@ -841,6 +845,32 @@ func _ability_chip(c: Control, r: Rect2, a: Ability, key: String, mine: bool) ->
 	_stext(c, r.position + Vector2(5, 14), key + a.abbr(), UiStyle.TEXT if a.ready() or a.active() else UiStyle.TEXT_MUTED, 8, true, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 30.0)
 	_stext(c, r.position + Vector2(5, 14), state, col, 10, false, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 9.0)
 	c.draw_rect(Rect2(r.position.x + 1, r.end.y - 2, (r.size.x - 2) * clampf(ratio, 0.0, 1.0), 1), col, true)
+	if a.charges >= 0.0:
+		_charge_pips(c, r, a, mine, col)
+
+
+## Charge pips on the chip's outer side (left of yours, right of the target's, mirrored): slim
+## bars filled per charge held, the one refilling filled from the bottom, the rest outlined.
+## They drain from the outer end toward the chip: left to right on yours, right to left on the
+## target's (user, 2026-12-07).
+func _charge_pips(c: Control, r: Rect2, a: Ability, mine: bool, col: Color) -> void:
+	var n := a.max_charges()
+	var pw := 4.0
+	var gap := 3.0
+	var ph := r.size.y - 8.0
+	var y := r.position.y + 4.0
+	for i in n:
+		var k := i  # slot from the chip outward: the first charge sits next to the chip
+		var off := 6.0 + k * (pw + gap)
+		var x := (r.position.x - off - pw) if mine else (r.end.x + off)
+		var pr := Rect2(x, y, pw, ph)
+		var fill := clampf(a.charges - float(i), 0.0, 1.0)
+		if fill >= 1.0:
+			c.draw_rect(pr, col, true)
+		else:
+			c.draw_rect(pr.grow(-0.5), Color(UiStyle.TEXT_FAINT, 0.9), false, 1.0)
+			if fill > 0.0:
+				c.draw_rect(Rect2(x, y + ph * (1.0 - fill), pw, ph * fill), Color(col, 0.45), true)
 
 
 ## Text pieces drawn in a row centred on `cx`: [text, colour, caps, size].
@@ -860,7 +890,7 @@ func _centred_row(c: Control, cx: float, y: float, parts: Array, gap := 12.0) ->
 
 ## Colour for a mount's status as an enemy's: openings green, threats red, the rest muted.
 func _enemy_status_color(st: String) -> Color:
-	if st.begins_with("RELOAD") or st == "EMPTY" or st == "OVERHEAT" or st == "FLARES":
+	if st.begins_with("RELOAD") or st == "EMPTY" or st == "OVERHEAT":
 		return UiStyle.GOOD
 	if st.begins_with("CHARGING") or st.begins_with("PD"):
 		return UiStyle.HOSTILE

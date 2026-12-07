@@ -22,8 +22,6 @@ extends Resource
 @export var rcs_accel := 6.0
 @export var max_turn_rate := 70.0
 @export var turn_accel := 140.0
-## Total delta-v budget for one battle (m/s).
-@export var propellant_dv := 4000.0
 
 @export_group("Thermal")
 @export var heat_capacity := 100.0

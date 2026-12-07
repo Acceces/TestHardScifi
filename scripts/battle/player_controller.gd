@@ -118,7 +118,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			battle.camera.zoom(1.0 / 0.88)
 	else:
 		for i in Ability.SLOTS:
-			if event.is_action_pressed("ability_%d" % (i + 1)):
+			if event.is_action_pressed("ability_%d" % (i + 1)) and not ship.ability_requests.has(i):
 				ship.ability_requests.append(i)
 
 
@@ -144,6 +144,11 @@ func tick(dt: float) -> void:
 	ship.tracking = Input.is_action_pressed("nose_track") or _track_locked
 	# LMB held also charges the railgun (the nose is on its lead meanwhile).
 	ship.manual_fire = Input.is_action_pressed("nose_track")
+	# Held ability keys keep asking every step (2026-12-07): a cooldown ability fires the moment
+	# it is ready, and a charge ability (interceptors) spends a charge every time it can.
+	for i in Ability.SLOTS:
+		if Input.is_action_pressed("ability_%d" % (i + 1)) and not ship.ability_requests.has(i):
+			ship.ability_requests.append(i)
 	var want_match := (Input.is_action_pressed("match_velocity") or _match_locked) and t != null
 	if want_match != matching:
 		matching = want_match

@@ -42,7 +42,7 @@ static func enemy(e: EnemyDef) -> String:
 	var notes: Array = [
 		"Pilot: %s, fights at %.0f-%.0f km" % [e.pilot.display_name, e.pilot.range_min / 1000.0, e.pilot.range_max / 1000.0],
 		"Integrity %s" % _num(h.max_integrity),
-		"Armed with %s" % ", ".join(names),
+		"Random weapons and abilities every battle" if e.randomized else "Armed with %s" % ", ".join(names),
 	]
 	var pros: Array = []
 	var cons: Array = []

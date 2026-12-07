@@ -10,7 +10,7 @@ Lunar War, Savages, Nebulous: Fleet Command. Reference for **pace and feel**: Ar
 2. **You fly, the computer shoots.** The player does not aim weapons. They control the ship's
    position, orientation, *when* each weapon group fires, abilities, and *where on the target*
    the targeting computer aims. The job is to build the perfect firing situation.
-3. **Real physics, compressed scale.** Inertia, a nose-only main drive, finite propellant,
+3. **Real physics, compressed scale.** Inertia, a nose-only main drive (unlimited propellant in battle since 2026-12-07),
    heat, projectile travel time and missile fuel are all real. Distances and engagement
    times are compressed so fights stay fast.
 4. **Glass cannon** (2026-12-06, replaced "two health layers"). Ships are fragile and weapons
@@ -49,7 +49,7 @@ Answers from the design discussion of 2026-12-05. Add new rows when decisions ar
 | 9 | Penetration | Expressed through intercept chance per round type (railgun ~5%) |
 | 11 | System damage | Planned, not in the first build |
 | 12 | Retreat | ~~Burning out of the fight retreats~~ Removed 2026-12-06 (user request): there is no disengage; a battle ends in victory, defeat or abort |
-| 13 | Resources | Heat, propellant, magazines with reload, finite missiles per battle |
+| 13 | Resources | Heat (propellant unlimited in battle since 2026-12-07), magazines with reload, finite missiles per battle |
 | 14 | Map fuel | No run-level propellant for now |
 | 15 | Slots | Hardpoints by size S / M / L / XL (2026-12-06): weapons fit their size or larger, missiles fit any and scale with it. Mount type (spinal / turret / launcher) is geometry only. Modules + one utility slot not built |
 | 16 | Refit | Only at stations |
@@ -68,7 +68,7 @@ Answers from the design discussion of 2026-12-05. Add new rows when decisions ar
 | 37/O | First milestone | Combat layer only: 1 player hull, 3 enemy types |
 | WG | Weapon groups | Customizable groups, mounts in several groups, hold/toggle, fire at will (hit odds), salvo/ripple, names; edited in loadout and pause; utilities will join groups later. Revised: start with ONE group, add up to 6; keys belong to groups and are unbound by default (`weapon_groups.md`) |
 | SK | Skirmish menu | Starts as a blank slate: no weapons, one empty unbound group, no enemies. A newly fitted weapon in no group joins the first group |
-| PR | Propellant, ammo & thrust | 2026-12-06: propellant unlimited for now (`Ship.UNLIMITED_PROPELLANT`); ammo reserves unlimited for now (`WeaponMount.UNLIMITED_AMMO`, magazines still reload); main drives 9x the original (Harrow 540 m/s²) |
+| PR | Propellant, ammo & thrust | propellant unlimited in battle permanently (2026-12-07; the budget and switch were removed); ammo reserves unlimited for now (`WeaponMount.UNLIMITED_AMMO`, magazines still reload); main drives 9x the original (Harrow 540 m/s²) |
 | SP | Projectile speed | 2026-12-06: guns 3x muzzle speed, missiles 9x acceleration (shorter burns), AI speeds 3x, APS envelopes 3x, to match the 9x drives |
 | RG | Combat range | Stretched 5x (2026-12-06): fights at ~3–20 km, spawn 25–32 km, railgun 35 km, missiles 45 km; muzzle speeds unchanged so long shots take seconds; AI skips hopeless shots |
 | VS | 3D look | Match *The Lunar War* teaser (YouTube LEpm1_j1dYM, weapon effects 1:02–1:25): near-monochrome hard-lit grade, hair-thin tracers, dim red lasers, fragment glint clouds, short engine glows (`visual_style.md`) |

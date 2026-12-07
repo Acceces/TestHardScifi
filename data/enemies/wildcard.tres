@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="EnemyDef" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_def.gd" id="1_ed"]
+[ext_resource type="Resource" path="res://data/hulls/harrow.tres" id="2_hull"]
+[ext_resource type="Resource" path="res://data/pilots/ace.tres" id="3_pilot"]
+
+[resource]
+script = ExtResource("1_ed")
+hull = ExtResource("2_hull")
+id = "wildcard"
+display_name = "Wildcard"
+description = "A Harrow with a random loadout: every hardpoint, its abilities and its pilot's style are rolled fresh each battle."
+randomized = true
+pilot = ExtResource("3_pilot")

@@ -24,10 +24,6 @@ var heat := 0.0
 ## APS charges (fractional while refilling; a whole charge kills one missile). docs/aps.md.
 var aps := 0.0
 var overheated := false
-var propellant := 0.0
-## Temporary (2026-12-06, user request): propellant is never used up. Set false to restore
-## the per-battle delta-v budget (HullDef.propellant_dv).
-const UNLIMITED_PROPELLANT := true
 var alive := true
 ## Battle time of destruction (-1 while alive). The camera lingers on a fresh wreck.
 var death_time := -1.0
@@ -48,6 +44,9 @@ var ai_fire_all := false
 var ai_min_odds := 0.1
 var ai_railgun_min_odds := 0.1
 var ai_hold_fire := false
+## AI: hold the missile launcher (not point defense), e.g. while the target jams. Set by
+## AIController.
+var ai_hold_missiles := false
 ## Manual fire (the player's LMB held): charges the railgun. Recorded for replays.
 var manual_fire := false
 ## Ability slots (docs/abilities.md) and this step's activation requests (slot indices), written by
@@ -83,7 +82,6 @@ func setup(p_battle: Battle, p_hull: HullDef, loadout: Dictionary, pd_modes: Dic
 	display_name = p_name
 	integrity = hull.max_integrity
 	aps = float(hull.aps_charges)
-	propellant = hull.propellant_dv
 	for hp: Dictionary in hull.hardpoints:
 		var wid: String = String(loadout.get(hp["id"], ""))
 		if wid.is_empty():
@@ -161,6 +159,9 @@ func _update_abilities(dt: float) -> void:
 				threat = battle.interceptor_target(self)
 				if threat == null:
 					continue
+			# Swarm: needs a live target (the cooldown isn't spent otherwise).
+			if a.id == "swarm" and (target == null or not target.alive):
+				continue
 			a.start()
 			var used: Dictionary = battle._team_stats(team)["abilities"]
 			used[a.id] = int(used.get(a.id, 0)) + 1
@@ -174,9 +175,8 @@ func _update_abilities(dt: float) -> void:
 				"interceptors":
 					battle.launch_interceptor(self, threat)
 				"swarm":
-					if target and target.alive:
-						_swarm_left = Ability.SWARM_COUNT
-						_swarm_t = 0.0
+					_swarm_left = Ability.SWARM_COUNT
+					_swarm_t = 0.0
 	ability_requests.clear()
 
 
@@ -251,15 +251,13 @@ func _update_translation(dt: float) -> void:
 	# (thrust_input, re-enabled 2026-12-06); their accelerations add.
 	var accel := Vector3.ZERO
 	drive_throttle = 0.0
-	if propellant > 0.0:
-		accel = thrust_input.limit_length(1.0) * hull.rcs_accel
-		if main_drive:
-			# throttle_cap < 1 only for fine burns (velocity matching's last frames).
-			accel += forward() * hull.main_accel * throttle_cap
-			drive_throttle = throttle_cap
-			heat += hull.drive_heat_per_second * dt
-		if not UNLIMITED_PROPELLANT:
-			propellant = maxf(propellant - accel.length() * dt, 0.0)
+	# Propellant is unlimited in battle (permanent since 2026-12-07, docs/ships.md).
+	accel = thrust_input.limit_length(1.0) * hull.rcs_accel
+	if main_drive:
+		# throttle_cap < 1 only for fine burns (velocity matching's last frames).
+		accel += forward() * hull.main_accel * throttle_cap
+		drive_throttle = throttle_cap
+		heat += hull.drive_heat_per_second * dt
 	last_accel = accel
 	velocity += accel * dt
 	global_position += velocity * dt
@@ -560,3 +558,4 @@ func _update_visuals(dt: float) -> void:
 	var glow := 0.25 + pow(heat / hull.heat_capacity, 2.0) * 3.0
 	for r: MeshInstance3D in _radiators:
 		(r.material_override as StandardMaterial3D).emission_energy_multiplier = glow
+

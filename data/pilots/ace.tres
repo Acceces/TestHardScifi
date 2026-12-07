@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="PilotProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/pilot_profile.gd" id="1_pp"]
+
+[resource]
+script = ExtResource("1_pp")
+id = "ace"
+display_name = "Ace"
+description = "As sharp as the AI gets: times its dodges to your shots, saves missiles for openings, never wastes a move."
+range_min = 5000.0
+range_max = 11000.0
+max_closing = 600.0
+burn_threshold = 380.0
+aggression = 0.7
+caution = 0.5
+tactics = true
+dodge_chance = 1.0
+reaction_time = 0.12
+jink_interval = Vector2(1.4, 2.8)
+jink_strength = 0.6
+face_target = true
+min_odds = 0.08
+railgun_min_odds = 0.14
+heat_ceiling = 0.8
+aim_error = 0.0
+variance = 50

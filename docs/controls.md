@@ -22,7 +22,7 @@ All controls are fixed for now (fire groups and their per-group keys were remove
 | LMB | Face target + charge the railgun | **hold**: the nose tracks the target / railgun lead and the railgun charges (it fires when the charge completes; releasing bleeds the charge off). **Double-click** locks facing on without charging (double-click again unlocks; HUD `TRACK LOCK`). Mouse steering is ignored while facing. (Was a middle-mouse toggle; the railgun auto-fired for part of 2026-12-07.) |
 | T | Next target | (was Space until 2026-12-06) |
 | RMB | Match target velocity | **hold**, or **double-click to lock** (HUD `MATCH LOCK`; Shift or another double-click unlocks); station-keeping, see below (was a Space toggle until 2026-12-07) |
-| 1 / 2 / 3 | Ability slots | flares, coolant, overclock by default (`abilities.md`); the 1-5 aim presets were removed 2026-12-07 |
+| 1 / 2 / 3 | Ability slots | interceptors, flares, swarm by default (`abilities.md`); **hold** to use it again as soon as it's ready (spams interceptor charges); the 1-5 aim presets were removed 2026-12-07 |
 | Mouse wheel | Camera zoom (distance) | |
 | Esc | Pause / resume | Enter aborts the battle |
 | Enter | Return to skirmish setup after the battle ends | |

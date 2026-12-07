@@ -25,11 +25,17 @@ text only for what needs a decision.
   three pips; an **event list** that appears only when something happens (`_half_events`);
   a **vertical column** of compact **ability chips** just outside the name / Integrity block
   (key 1 on top; event lines start below the column), 68 px each (key and a three-letter code from
-  `Ability.abbr()`: INT, FLR, SWM, CLT, OVC; then RDY / seconds / charges; a hairline bar; your
+  `Ability.abbr()`: INT, FLR, SWM, JAM, CLT, OVC; then RDY / seconds; a hairline bar; your
   chips carry the 1-3 keys). Narrowed from a 114 px row on user feedback, then stacked vertically.
+  **Charge pips** (2026-12-07, user mock-up; replaced the `n/5` text): charge abilities
+  (interceptors, flares) draw one slim bar per charge on the chip's outer side (left of yours,
+  right of the target's), filled per charge held, the refilling one filled from the bottom,
+  missing ones outlined; they drain from the outer end toward the chip (left to right on
+  yours, mirrored on the target's) (`_charge_pips`). The chip then reads RDY when full, else seconds to
+  the next charge, and its hairline bar shows that charge's progress.
 - **Events, yours:** a weapon charging (accent), reloading or empty (amber), overheat (red).
   **The target's:** threats in red (railgun charging, an ability active), openings in green
-  (reloading, empty, overheated, launches blocked by your flares). On the target's chips a
+  (reloading, empty, overheated). On the target's chips a
   ready ability is amber (threat) and a cooldown or empty charges green (opening).
   A new event line flashes the accent colour once, like a new warning (`_flash_for`, keyed by
   the event, not its countdown, so a ticking reload doesn't re-flash).

@@ -8,8 +8,8 @@ Answer: the ship handles routine fire; the player handles **timing and resources
 | Topic | Decision |
 |---|---|
 | Hardpoints | **Fire automatically by default**; the railgun stayed manual at first, then auto-fired too (user, same day) |
-| Abilities | A new **Abilities** section in the loadout (3 slots, keys 1-3): flares, coolant ejection, hardpoint overclock now; jamming and a missile swarm module next |
-| Flares | The **soft** version: missiles in flight may chase a flare; no new launches for 5 s |
+| Abilities | A new **Abilities** section in the loadout (3 slots, keys 1-3): flares, coolant ejection, hardpoint overclock now; jamming and a missile swarm module next (both built 2026-12-07) |
+| Flares | The **soft** version: missiles in flight may chase a flare (the 5 s launch block was removed 2026-12-07) |
 | Telescope | **Removed** with the aim point and its presets: at this speed nobody aims at a part of a hull, and ships die long before system damage could matter. No subsystem damage planned |
 | Also built | Suggestions 2 and 3 from the discussion: **readable windows** (enemy status) and hold-and-release salvos (removed the same day) |
 
@@ -22,17 +22,26 @@ spinal gun is on the lead while it charges. (For a while it auto-fired at hit od
 AI ships are unchanged (`ai_fire_all`).
 
 ## Abilities (`scripts/battle/ability.gd`, `Ship.abilities`, `Ship.ability_requests`)
-Three slots (`Ability.SLOTS`), chosen in the loadout menu (`config["abilities"]`, default
+Three slots (`Ability.SLOTS`), chosen in the loadout menu (`config["abilities"]`; **no ability twice**
+since 2026-12-07: a pick already in another slot is greyed out in the dropdown, and
+`Ability.list_from_ids` drops repeats; default
 **interceptors / flares / swarm** since 2026-12-07; coolant and overclock remain options), activated with **1 / 2 / 3**. Charge abilities (`charges`, `recharge` in `Ability.DEFS`) spend one
 charge per use and refill one at a time; the HUD card shows `n / 5  +Ns`. A controller appends the slot index
 to `ability_requests`; `Ship._update_abilities` starts it if it's off cooldown (cooldown runs from
 activation and includes the duration). Requests are part of the replay frame.
 
+**Holding a key (2026-12-07):** while 1 / 2 / 3 is held, `PlayerController.tick` requests the
+slot every tick, so the ability fires the moment it's ready: holding a cooldown ability uses it
+as its cooldown ends, holding Interceptors spends a charge every 0.3 s while missiles are
+inbound. A request that can't start (cooldown, no charge, no inbound missile, no live target for
+the swarm) spends nothing.
+
 | Ability | Duration | Cooldown | Effect |
 |---|---|---|---|
 | **Interceptors** (2026-12-07) | — | 5 charges, one back every 9 s (0.3 s between uses) | Launches **one interceptor per charge** at the nearest unclaimed missile homing on the ship (no charge spent with nothing inbound). Moved here from the Missiles module's PD mode (user). The interceptor re-targets if its missile is destroyed first, fires its proximity warhead within 60 m, and kills 65% of the time |
+| **Jammer** (2026-12-07) | 20 s | 50 s | Missiles homing on the ship turn at 15% of their normal rate (see below): a sideways main-drive burn dodges them; holding course or RCS jinks don't |
 | **Missile Swarm** (2026-12-07) | 0.8 s | 35 s | Ripples out **14 small, fast missiles** (12 damage each, `data/weapons/swarm_missile.tres`, hidden) at the target in pairs 0.1 s apart: a burst that saturates APS, interceptors and flak |
-| **Flares** | 5 s | 20 s | Sprays ~44 decoys (`Decoy`): a burst of 8 on activation (the ones missiles get pulled onto), then 3 every 0.12 s for 1.4 s, fanned mostly backward and sideways at 120-300 m/s with a slight curl. Look (2026-12-07, like real flares): a hot point ~2 px across at any range (no bloom ball; they were far too bright in replays) with a thin fading trail drawn in the launching ship's frame, so the fan of arcs reads. Each missile homing on the ship has a 70% chance to re-target a decoy; it passes it and misses (greys out, self-destructs). While active, no missile launcher can fire at the ship (status `FLARES`); interceptors and guns ignore decoyed missiles |
+| **Flares** | 5 s | 3 charges, one back every 20 s (1 s between uses; 2026-12-07, was a 20 s cooldown) | Sprays ~44 decoys (`Decoy`): a burst of 8 on activation (the ones missiles get pulled onto), then 3 every 0.12 s for 1.4 s, fanned mostly backward and sideways at 120-300 m/s with a slight curl. Look (2026-12-07, like real flares): a hot point ~2 px across at any range (no bloom ball; they were far too bright in replays) with a thin fading trail drawn in the launching ship's frame, so the fan of arcs reads. Each missile homing on the ship has a 70% chance to re-target a decoy; it passes it and misses (greys out, self-destructs). Flares no longer block launches at the ship (removed 2026-12-07, user; for a while they stopped every missile launcher and the swarm for 5 s). Interceptors and guns ignore decoyed missiles |
 | **Coolant Ejection** | 1.5 s | 25 s | Removes 70% of heat capacity over 1.5 s (white coolant spray); brings an overheated ship back fast |
 | **Hardpoint Overclock** | 8 s | 30 s | Fire rate and railgun charge speed x1.6 (lasers: damage x1.6); heat per shot x1.5 plus 6% of heat capacity per second |
 
@@ -40,6 +49,26 @@ AI (`AIController._use_abilities`, every reaction time): flares when 2+ missiles
 inside 6 km (1 when below half Integrity), with `dodge_chance`; coolant at 75% heat or
 overheated; overclock while pressing a weak target with heat below 35%, with `aggression`.
 Opponents list their abilities in `EnemyDef.abilities` (default all three).
+
+## Jammer (2026-12-07, user: "a missile counter that lets you dodge with good evasive manoeuvres")
+Flares break a missile's lock by chance; the Jammer instead makes the **pilot's flying** decide
+the outcome. While it is on, every missile whose target is the ship (`Projectile.jammed`) steers
+with only **15% of its sideways acceleration** (`Ability.JAM_LATERAL_MULT`): a guided missile
+3000 -> 450 m/s^2, a swarm missile 3600 -> 540. It still burns full thrust down the line of
+sight and keeps its 25 m proximity fuse.
+
+That is plenty to follow a ship holding course or jinking on RCS (54 m/s^2), but not a
+**sideways main-drive burn** (540 m/s^2): swing the nose across the incoming missile's line and
+burn in the last second or two, and it can't turn in time; it passes, greys out and
+self-destructs as usual. Burning straight toward or away from it does nothing. The HUD warning
+reads `Missiles inbound | n  JAMMED: burn sideways` while it is on.
+
+(The first version, the same day, fed jammed missiles a late, noisy position fix every
+0.8-1.6 s and had them dead-reckon in between; replaced by the simpler turn-rate cut at the
+user's suggestion.)
+
+The AI uses it when a wave is close (like flares), and while jammed every missile dodge becomes
+a main-drive burn sideways (`AIController._dodge_burn`, 2.8 s).
 
 ## Missile stream and hold-and-release (`WeaponMount.is_stream`, `Ship.missile_hold`)
 **Stream by default (2026-12-07, user):** strike missile launchers no longer dump the magazine,
@@ -66,7 +95,7 @@ missile hits per side, kills mostly in the middle of the gap; replays MATCH.
 In the overlay above the ring (was a bottom-right panel until it was folded into the overlay the
 same day, `hud.md`): the locked enemy's Integrity and heat, every mount's live
 status and magazine, and its abilities. **Openings are green** (reloading, empty, overheated,
-flares blocking its launches, abilities on cooldown), **threats red** (railgun charging, PD engaging,
+abilities on cooldown), **threats red** (railgun charging, PD engaging,
 abilities active), ready abilities amber. Example use: close in or overclock while its
 interceptors reload or its flares are on cooldown.
 

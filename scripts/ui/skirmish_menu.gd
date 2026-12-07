@@ -147,10 +147,6 @@ func _build_ship_panel() -> ConsolePanel:
 	vb.add_child(grid)
 	var h := _hull
 	_field(grid, "Integrity", UiStyle.fmt_int(h.max_integrity), Tooltips.compose("Hull strength. Thin: avoid hits, don't absorb them.", [], ["Carries over between battles", "No APS: fit point defense (PD toggle) to stop missiles"]))
-	if Ship.UNLIMITED_PROPELLANT:
-		_field(grid, "Propellant", "Unlimited", Tooltips.compose("Delta-v budget is switched off for now.", [], ["Normal budget: %s m/s per battle" % UiStyle.fmt_int(h.propellant_dv)]))
-	else:
-		_field(grid, "Propellant", "%s m/s" % UiStyle.fmt_int(h.propellant_dv), Tooltips.compose("Delta-v budget for one battle.", [], ["The main drive spends it"]))
 	_field(grid, "Main drive", "%s m/s²" % UiStyle.fmt_int(h.main_accel), Tooltips.compose("Thrust along the nose only, while lit.", [], ["Heat %s per second of burn" % UiStyle.fmt_int(h.drive_heat_per_second)]))
 	_field(grid, "RCS", "%s m/s²" % UiStyle.fmt_int(h.rcs_accel), Tooltips.compose("Translation thrusters in any direction.", [], ["W A S D, E up, Q down", "Adds to the main drive"]))
 	_field(grid, "Turn accel", "%s°/s²" % UiStyle.fmt_int(h.turn_accel), Tooltips.compose("How fast the hull starts and stops a turn.", [], ["To change course, turn the nose and burn"]))
@@ -169,8 +165,15 @@ func _build_ship_panel() -> ConsolePanel:
 	ab_section.set_count("KEYS 1-%d" % Ability.SLOTS)
 	vb.add_child(ab_section)
 	var fitted: Array = config.get("abilities", Ability.DEFAULT_LOADOUT)
+	var seen: Array = []
 	for i in Ability.SLOTS:
-		vb.add_child(_ability_row(i, String(fitted[i]) if i < fitted.size() else ""))
+		var aid := String(fitted[i]) if i < fitted.size() else ""
+		# No duplicates (2026-12-07): a repeat from an older config starts empty.
+		if seen.has(aid):
+			aid = ""
+		seen.append(aid)
+		vb.add_child(_ability_row(i, aid))
+	_sync_ability_opts()
 	return panel
 
 
@@ -196,10 +199,23 @@ func _ability_row(slot: int, ability_id: String) -> ConsoleCard:
 	for i in range(1, _ability_ids.size()):
 		opt.add_item(String(Ability.DEFS[_ability_ids[i]]["name"]))
 	opt.select(maxi(_ability_ids.find(ability_id), 0))
-	opt.item_selected.connect(func(_i: int) -> void: _refresh_all())
+	opt.item_selected.connect(func(_i: int) -> void:
+		_sync_ability_opts()
+		_refresh_all())
 	row.add_child(opt)
 	_ability_opts.append(opt)
 	return card
+
+
+## Each ability fits one slot only: grey it out in the other slots' pickers.
+func _sync_ability_opts() -> void:
+	for opt in _ability_opts:
+		for i in range(1, opt.item_count):
+			var taken := false
+			for other in _ability_opts:
+				if other != opt and other.selected == i:
+					taken = true
+			opt.set_item_disabled(i, taken)
 
 
 func _current_abilities() -> Array:
@@ -403,6 +419,8 @@ func _enemy_row(def: EnemyDef) -> ConsoleCard:
 
 ## "Railgun, Guided Missiles, Flak Cannon" (+ " | or: ..." for loadout variants).
 func _weapon_summary(def: EnemyDef) -> String:
+	if def.randomized:
+		return "Random weapons and abilities every battle"
 	var lines: Array[String] = []
 	for lo: Dictionary in [def.loadout] + def.loadout_variants:
 		var names: Array[String] = []

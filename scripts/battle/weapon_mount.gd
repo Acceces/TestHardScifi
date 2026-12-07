@@ -142,6 +142,8 @@ func update_fire(dt: float) -> void:
 			var min_odds := ship.ai_railgun_min_odds if def.charge_time > 0.0 else ship.ai_min_odds
 			if confidence < maxf(min_odds, AI_MIN_CONFIDENCE) or ship.ai_hold_fire:
 				wants = false
+			if def.kind == WeaponDef.Kind.MISSILE and ship.ai_hold_missiles:
+				wants = false
 	if engaged_target is Projectile and _pd_settle > 0.0:
 		wants = false  # still acquiring the missile
 	if def.charge_time > 0.0:
@@ -178,8 +180,6 @@ func status_text() -> String:
 		return "NO TARGET"
 	if engaged_target is Projectile:
 		return "PD ENGAGING" if _pd_settle <= 0.0 else "PD TRACKING"
-	if def.kind == WeaponDef.Kind.MISSILE and engaged_target is Ship and (engaged_target as Ship).ability_active("flares"):
-		return "FLARES"
 	if not in_range:
 		return "OUT OF RANGE"
 	if not in_arc:
@@ -263,9 +263,6 @@ func _compute_solution() -> void:
 		var ref := ship.forward() if mount_type() == "spinal" else axis()
 		in_arc = rad_to_deg(ref.angle_to(aim_dir)) <= float(hp.get("arc", 180.0))
 	has_solution = in_arc and in_range
-	# Flares: no missile launches at a ship while its flares burn (docs/abilities.md).
-	if def.kind == WeaponDef.Kind.MISSILE and engaged_target is Ship and (engaged_target as Ship).ability_active("flares"):
-		has_solution = false
 	confidence = _estimate_confidence(m.distance_to(tpos))
 
 

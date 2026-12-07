@@ -5,8 +5,11 @@ extends Node3D
 ## - a range-ring grid on the horizontal plane through the fight centre, its ring spacing picked
 ##   from the fight's size, with spokes every 30 degrees;
 ## - flight paths of the last TRAIL_TIME s for every ship and every missile, sampled every
-##   SAMPLE_STEP s of battle time, drawn RELATIVE TO THE FIGHT CENTRE (the pair travels at km/s
-##   together; relative paths show the manoeuvring);
+##   SAMPLE_STEP s of battle time, drawn in a frame that drifts with the fight's AVERAGE velocity
+##   (smoothed over FRAME_SMOOTH s): the pair travels at km/s together, so world paths would show
+##   only that drift. Not relative to the fight centre itself: with two ships, offsets from their
+##   midpoint are always exact negatives of each other, so every manoeuvre looked mirrored
+##   (fixed 2026-12-07);
 ## - drop lines from each ship to the grid plane with a foot tick;
 ## - a range line from the point-of-view ship to its target.
 ## Labels and the range / aspect readout are drawn by BattleHUD (_draw_tech_labels).
@@ -24,6 +27,11 @@ var battle: Battle
 var enabled := true
 var _mesh: ImmediateMesh
 var _last_sample := -1.0
+## Reference frame for the paths: a point moving with the fight's smoothed average velocity.
+const FRAME_SMOOTH := 20.0
+var _ref := Vector3.ZERO
+var _ref_vel := Vector3.ZERO
+var _ref_init := false
 ## Ship -> Array of relative positions (oldest first).
 var _ship_trails: Dictionary = {}
 ## Projectile instance id -> {"team": int, "points": Array, "missed": bool, "alive": bool}
@@ -51,14 +59,29 @@ func centre() -> Vector3:
 	return battle.camera._fight_centre()
 
 
+## The frame's origin now (extrapolated from the last sample).
+func _ref_now() -> Vector3:
+	return _ref + _ref_vel * (battle.elapsed - _last_sample)
+
+
+func _avg_velocity() -> Vector3:
+	var v := Vector3.ZERO
+	var n := 0
+	for s in battle.ships:
+		if s.alive:
+			v += s.velocity
+			n += 1
+	return v / maxf(float(n), 1.0)
+
+
 func _process(_delta: float) -> void:
 	_sample()
 	_mesh.clear_surfaces()
-	if not enabled:
+	if not enabled or not _ref_init:
 		return
 	_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
-	var c := centre()
-	_draw_grid(c)
+	_draw_grid(centre())
+	var c := _ref_now()
 	for s: Ship in _ship_trails:
 		if not is_instance_valid(s):
 			continue
@@ -83,8 +106,16 @@ func _sample() -> void:
 	var now := battle.elapsed
 	if _last_sample >= 0.0 and now - _last_sample < SAMPLE_STEP:
 		return
+	if not _ref_init:
+		_ref = centre()
+		_ref_vel = _avg_velocity()
+		_ref_init = true
+	elif now > _last_sample:
+		var dt := now - _last_sample
+		_ref += _ref_vel * dt
+		_ref_vel = _ref_vel.lerp(_avg_velocity(), 1.0 - exp(-dt / FRAME_SMOOTH))
 	_last_sample = now
-	var c := centre()
+	var c := _ref
 	var keep := int(TRAIL_TIME / SAMPLE_STEP)
 	for s in battle.ships:
 		if not _ship_trails.has(s):

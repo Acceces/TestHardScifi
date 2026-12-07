@@ -10,7 +10,7 @@ Full screen under the ribbon, 16 px margins, three columns:
 - **Ribbon** (top): `TESTHARDSCIFI | COMBAT TEST BENCH | < MAIN MENU (ESC)` (button; Esc does the
   same and keeps the configuration, `main_menu.md`), right: `HULL`, `HOSTILES`.
 - **Specification panel** (left, 400 px, full height), tag `PLAYER`: description, PROFILE
-  field grid in two columns (integrity, propellant, main drive, turn accel, turn
+  field grid in two columns (integrity, main drive, turn accel, turn
   rate, radiators, heat sink), each value with a tooltip. HARDPOINTS section (`FILLED n / 4`)
   with one card per mount: mount name and size, e.g. `DORSAL M` (tooltip: mount type, what sizes
   it takes, arc), weapon dropdown listing only what fits (tooltip: description, pros, stats as

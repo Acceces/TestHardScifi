@@ -73,8 +73,12 @@ with the ships' separation was tried the same day and rolled back.)
 - **Grid:** six range rings on the horizontal plane through the fight centre, spacing a round
   number (0.5-50 km) giving about four rings across the fight, spokes every 30°.
 - **Flight paths:** the last 40 s of every ship (team colours: blue / red) and every missile
-  (lighter; grey once missed), sampled every 0.1 s of battle time and drawn **relative to the
-  fight centre**, so they show the manoeuvring rather than the pair's shared km/s drift. Paths of
+  (lighter; grey once missed), sampled every 0.1 s of battle time and drawn in a frame that
+  **drifts with the fight's average velocity** (smoothed over 20 s), so they show the
+  manoeuvring rather than the pair's shared km/s drift. (They were first drawn relative to the
+  fight centre, the midpoint of the two ships: offsets from a midpoint are exact negatives of
+  each other, so each ship's path looked like a mirror of the other's, as if the AI copied the
+  player. Fixed 2026-12-07.) Paths of
   dead ships and gone missiles drain away.
 - **Drop lines** from each ship to the grid plane, with a cross at the foot (height above /
   below the fight plane at a glance).

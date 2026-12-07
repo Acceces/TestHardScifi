@@ -1,7 +1,7 @@
 # Duels: the shift to one-on-one fights (plan, 2026-12-06)
 
 Note (2026-12-07): the Kite / Mauler / Harrier opponents and their pilots were replaced by a
-single versatile opponent, the **Rival** (a Harrow with the Versatile pilot), to balance combat
+single versatile opponent, the **Rival** (a Harrow with the Versatile pilot; the Ace pilot since later that day), to balance combat
 as a mirror match (`ai.md`). The balance numbers below predate the glass-cannon shift (`glass_cannon.md`); APS mentions are historical.
 
 Status (2026-12-06): **phases 1–4 built** (opponent data, duel AI, `--duel` harness + first balance

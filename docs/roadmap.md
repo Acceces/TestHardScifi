@@ -17,7 +17,7 @@ rarely (0-2 per side): open balance question.
 ## Player agency (2026-12-07)
 Step 1 built (`abilities.md`): auto-fire with a manual railgun, ability slots (flares, coolant,
 overclock), hold-and-release salvos, enemy status panel; telescope / aim presets removed. Next:
-jamming and a missile swarm module.
+jamming and a missile swarm module (both built 2026-12-07: Jammer and Missile Swarm abilities).
 
 ## Frontline (2026-12-07)
 The duel becomes a battle in the gap between the ships (`frontline.md`): phase 1 built (cruising
@@ -83,7 +83,7 @@ encounters (drones, escorts, missile platforms) with the map layer.
 - Utility slot + first abilities (decoy flares, ECM burst) — as
   mounts, so they slot into fire groups
 - Rebinding for the non-group controls
-- Modules (radiators, reactors, extra propellant, PD modules, missile barrage modules)
+- Modules (radiators, reactors, PD modules, missile barrage modules)
 - Railgun charge telegraph visible on the enemy model, not only in the HUD
 - More enemy variety; rival duel ships; a capital-ship boss
 - Audio (decision 34: silent for now)
@@ -106,9 +106,9 @@ encounters (drones, escorts, missile platforms) with the map layer.
   ~104 s, three Kites in ~68 s; two Harriers still beat the (dumb) autopilot in ~41 s with
   missile salvos from 25 km — unless the dorsal autocannon is on PD, which held them off for 3
   minutes in every run.
-- Propellant is unlimited for now (2026-12-06). Before that, long fights (~3 min) burned every
-  ship's tank to zero and they drifted apart; with 9x drives it would drain in well under a
-  minute. Needs a propellant/AI economy pass before the budget is switched back on.
+- Propellant is unlimited in battle, permanently (2026-12-07, user decision; unlimited for now
+  since 2026-12-06). Before that, long fights (~3 min) burned every ship's tank to zero and they
+  drifted apart; with 9x drives it would drain in well under a minute.
 - RCS removed (2026-12-06): dodging a railgun now means turning sideways and burning, so
   heavy ships (Mauler 45°/s) barely dodge. Autopilot soaks vs Kite + Mauler: 4/4 victories in
   66–221 s (was ~30 s with RCS). Watch whether fights now drag; shorter `ATTACK_MIN_TIME` or

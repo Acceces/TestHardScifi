@@ -430,8 +430,15 @@ func _spawn_enemies() -> void:
 			n += 1
 			var s := Ship.new()
 			s.name = "Enemy%d" % n
-			s.setup(self, def.hull, def.pick_loadout(), def.pd_modes, ENEMY_TEAM, "%s-%d" % [def.display_name.to_upper(), n])
-			s.abilities = Ability.list_from_ids(def.abilities)
+			# Own RNG for the kit roll (EnemyDef.roll_kit): same seed, same kit in a replay.
+			var kit_rng := RandomNumberGenerator.new()
+			kit_rng.seed = hash([seed_value, "kit", n])
+			var kit := def.roll_kit(kit_rng)
+			var label := "%s-%d" % [def.display_name.to_upper(), n]
+			s.setup(self, def.hull, kit["loadout"], kit["pd_modes"], ENEMY_TEAM, label)
+			s.abilities = Ability.list_from_ids(kit["abilities"])
+			if def.randomized:
+				print("[Battle] %s kit: %s | PD %s | abilities %s" % [label, str(kit["loadout"]), str(kit["pd_modes"]), str(kit["abilities"])])
 			add_child(s)
 			var reach := maxf(_engage_range(player), _engage_range(s))
 			var dist := maxf(reach + SPAWN_MARGIN, reach * 1.06) if reach > 0.0 else ENEMY_SPAWN_DISTANCE

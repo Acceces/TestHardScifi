@@ -38,10 +38,22 @@ const DEFS := {
 		"short": "FLARES",
 		"abbr": "FLR",
 		"duration": 5.0,
-		"cooldown": 20.0,
+		"cooldown": 1.0,
+		"charges": 3,
+		"recharge": 20.0,
 		"desc": "Fires a spread of decoy flares.",
-		"pros": ["Each missile homing on you has a 70% chance to chase a flare and miss", "No missile can be launched at you for 5 s"],
-		"cons": ["20 s cooldown: wasted if fired before a wave is close"],
+		"pros": ["3 charges", "Each missile homing on you has a 70% chance to chase a flare and miss"],
+		"cons": ["One charge back every 20 s", "Only decoys missiles already in flight: wasted if fired before a wave is close"],
+	},
+	"jammer": {
+		"name": "Jammer",
+		"short": "JAMMER",
+		"abbr": "JAM",
+		"duration": 20.0,
+		"cooldown": 50.0,
+		"desc": "Jams the seekers of every missile homing on you: they can only turn sluggishly.",
+		"pros": ["20 s: missiles turn at 15% of their normal rate", "A hard sideways main-drive burn near impact makes them miss"],
+		"cons": ["Does nothing if you hold your course or only use thrusters", "50 s cooldown"],
 	},
 	"coolant": {
 		"name": "Coolant Ejection",
@@ -77,6 +89,10 @@ const FLARE_SPRAY_TIME := 1.4
 const FLARE_SPRAY_STEP := 0.12
 const FLARE_SPRAY_COUNT := 3
 const FLARE_DECOY_CHANCE := 0.7
+## Jammer: a missile homing on a jamming ship steers with only this share of its sideways
+## acceleration (guided 3000 -> 450 m/s^2, swarm 3600 -> 540). Enough to follow RCS jinks
+## (54 m/s^2), not a sideways main-drive burn (540 m/s^2).
+const JAM_LATERAL_MULT := 0.15
 ## Coolant: share of heat capacity removed over the duration.
 const COOLANT_DUMP := 0.7
 ## Overclock: fire-rate / charge-speed multiplier, heat-per-shot multiplier, extra heat per
@@ -143,8 +159,11 @@ func tick(dt: float) -> void:
 
 static func list_from_ids(ids: Array) -> Array[Ability]:
 	var out: Array[Ability] = []
+	var seen: Array[String] = []
 	for i in ids:
 		var s := String(i)
-		if DEFS.has(s) and out.size() < SLOTS:
+		# No ability twice (2026-12-07): a repeat is dropped.
+		if DEFS.has(s) and out.size() < SLOTS and not seen.has(s):
+			seen.append(s)
 			out.append(Ability.new(s))
 	return out

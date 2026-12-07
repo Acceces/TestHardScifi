@@ -39,11 +39,12 @@ target — on the railgun's lead if a spinal weapon is engaged — and mouse ste
 until it is toggled off. HUD tag `TRACK`.
 
 ## Propellant
-**Currently unlimited** (`Ship.UNLIMITED_PROPELLANT = true`, 2026-12-06, user request): nothing is
-used up and the HUD/loadout show "Unlimited". With the switch off, `propellant_dv` is the
-battle's delta-v budget (Harrow 4000 m/s); every m/s of main-drive acceleration is
-subtracted, and at zero the ship can only rotate.
-Refills after each battle (decision #14).
+**Unlimited in battle, permanently** (2026-12-07, user decision; it had been switched off
+temporarily since 2026-12-06). There is no delta-v budget: the main drive and RCS can always
+fire, and heat (`drive_heat_per_second`) is the only cost of burning. The old budget
+(`HullDef.propellant_dv`, Harrow 4000 m/s, subtracted per m/s of acceleration), the
+`UNLIMITED_PROPELLANT` switch, the "Propellant low" warning and the loadout's Propellant row
+were removed.
 
 ## Heat
 `heat_capacity` and `heat_dissipation` (radiators). Weapons add `heat_per_shot` /
