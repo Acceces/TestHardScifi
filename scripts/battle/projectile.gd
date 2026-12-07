@@ -19,14 +19,22 @@ var fuse_time := -1.0
 var pd_shot := false
 ## Where this round was at the start of the frame (set by move()).
 var prev_position := Vector3.ZERO
-## How close a PD gun round must pass to a missile's centre to hit it (missile body ~3 m).
-const PD_HIT_RADIUS := 3.0
-## Flak is a part-time point defense: a missile inside the blast survives more often than not.
-const FLAK_PD_KILL_CHANCE := 0.35
-## Flak's fragment cloud against missiles (2026-12-07): kills out to this far from the burst, the
-## chance falling from FLAK_PD_KILL_CHANCE at the centre to 40% of it at the edge. (The 55 m
-## blast_radius still applies to ships.)
-const FLAK_FRAG_RADIUS := 150.0
+## How close a PD gun round must pass to a missile's centre to hit it (missile body ~3 m, plus
+## the rounds' own fragmentation: 2026-12-07, autocannon is the reliable single-missile PD).
+const PD_HIT_RADIUS := 5.0
+## A PD gun round's hit radius against the missile its mount is tracking: grows with the walk-in
+## (WeaponMount.PD_WALK_TIME) up to PD_HIT_RADIUS + PD_WALK_RADIUS, the stream covering the
+## missile's weave envelope. Other missiles still need PD_HIT_RADIUS.
+const PD_WALK_RADIUS := 20.0
+var pd_radius := PD_HIT_RADIUS
+## Flak against missiles (2026-12-07 rework, docs/weapons.md): a barrage weapon. Each shell is
+## aimed at the predicted centre of the densest missile cluster and bursts on a TIME fuse (no
+## proximity fuse against missiles); every missile inside the fragment cloud has a modest chance
+## to die, so one burst thins a swarm but rarely stops a lone missile.
+const FLAK_PD_KILL_CHANCE := 0.3
+## Fragment cloud radius against missiles: the chance falls from FLAK_PD_KILL_CHANCE at the
+## centre to 40% of it at the edge. (blast_radius applies to ships.)
+const FLAK_FRAG_RADIUS := 220.0
 var alive := true
 var is_missile := false
 ## Motor thrusting this frame (plume on). Missiles always burn (no fuel limit, 2026-12-07)
@@ -202,7 +210,8 @@ func collide(dt: float) -> void:
 	if _check_hits(prev_position, global_position, dt):
 		return
 	if def.kind == WeaponDef.Kind.FLAK:
-		if _check_fuse(dt) or (fuse_time > 0.0 and age >= fuse_time):
+		# Point-defense shells burst on their time fuse only (barrage fire, fixed fuze).
+		if (not pd_shot and _check_fuse(dt)) or (fuse_time > 0.0 and age >= fuse_time):
 			_detonate()
 			return
 	if age >= life:
@@ -241,8 +250,8 @@ func _check_hits(a: Vector3, b: Vector3, dt: float) -> bool:
 	# PD gun round vs. missiles: a direct hit within the missile's size kills it.
 	if pd_shot and def.kind == WeaponDef.Kind.KINETIC:
 		for m in battle.projectiles:
-			if m.alive and m.is_missile and not m.missed and m.team != team and _swept_distance_to(m, a, b) < PD_HIT_RADIUS:
-				m.destroy_by_pd(team)
+			if m.alive and m.is_missile and not m.missed and m.team != team and _swept_distance_to(m, a, b) < (pd_radius if m == target else PD_HIT_RADIUS):
+				m.destroy_by_pd(team, def.id)
 				_remove()
 				return true
 	# Interceptor vs. missile: proximity kill.
@@ -250,7 +259,7 @@ func _check_hits(a: Vector3, b: Vector3, dt: float) -> bool:
 		var tp := target as Projectile
 		if tp.alive and not tp.missed and _swept_distance_to(tp, a, b) < INTERCEPT_FUSE_RADIUS:
 			if randf() < INTERCEPT_KILL_CHANCE:
-				tp.destroy_by_pd(team)
+				tp.destroy_by_pd(team, def.id)
 				_remove()
 			else:
 				tp.pd_claims = maxi(tp.pd_claims - 1, 0)
@@ -303,7 +312,7 @@ func _detonate() -> void:
 			continue
 		var md := _swept_distance_to(p, prev_position, global_position)
 		if md < FLAK_FRAG_RADIUS and randf() < FLAK_PD_KILL_CHANCE * (1.0 - 0.6 * md / FLAK_FRAG_RADIUS):
-			p.destroy_by_pd(team)
+			p.destroy_by_pd(team, def.id)
 	_remove()
 
 
@@ -450,11 +459,11 @@ func _update_evasion(dt: float, los: Vector3, range_to_target: float) -> void:
 
 
 ## Shot down by point defense (`by_team` = the defender, for the fight statistics).
-func destroy_by_pd(by_team := -1) -> void:
+func destroy_by_pd(by_team := -1, by := "") -> void:
 	if not alive:
 		return
 	if by_team >= 0:
-		battle.record_pd_kill(by_team, global_position)
+		battle.record_pd_kill(by_team, global_position, by)
 	battle.add_kill_flare(global_position, velocity, true, Color(1.0, 0.85, 0.6))
 	battle.spawn_flash(global_position, Color(1.0, 0.8, 0.55), maxf(0.5, Fx.pixel_world(global_position) * 1.5), 0.06, 5.0)
 	battle.spawn_debris(global_position, velocity, velocity, 14, Vector2(10, 40), 30.0, Vector2(1.0, 2.2), Color(1, 1, 1), 2.5, 0.1, true)

@@ -484,9 +484,20 @@ func nearest_enemy(ship: Ship) -> Ship:
 ## Interceptor launchers skip missiles that already have an interceptor assigned.
 func find_pd_target(ship: Ship, mount: WeaponMount) -> Projectile:
 	var best: Projectile = null
+	var best_score := INF
+	for c: Array in pd_candidates(ship, mount):
+		if float(c[1]) < best_score:
+			best_score = float(c[1])
+			best = c[0]
+	return best
+
+
+## Every missile `mount` may engage as [projectile, score] (lower score = more urgent: distance,
+## doubled for the other side's gap units). Used by find_pd_target and by flak's barrage aim.
+func pd_candidates(ship: Ship, mount: WeaponMount, skip_taken := true) -> Array:
+	var out: Array = []
 	var delay := mount.def.pd_launch_delay
 	var reach := INF if delay >= 0.0 else mount.def.pd_range
-	var best_score := INF
 	var use_claims := mount.def.kind == WeaponDef.Kind.MISSILE
 	for p in projectiles:
 		if not p.alive or not p.is_missile or p.missed or p.team == ship.team:
@@ -503,6 +514,9 @@ func find_pd_target(ship: Ship, mount: WeaponMount) -> Projectile:
 			continue
 		if use_claims and p.pd_claims >= 1:
 			continue
+		# Unique targets (2026-12-07): skip missiles another PD system of this ship has.
+		if skip_taken and not use_claims and pd_taken(ship, p, mount):
+			continue
 		if delay >= 0.0 and p.age < delay * p.pd_react:
 			continue
 		var d := p.global_position.distance_to(ship.global_position)
@@ -511,11 +525,21 @@ func find_pd_target(ship: Ship, mount: WeaponMount) -> Projectile:
 		if mount.def.pd_gap_fraction > 0.0 and is_instance_valid(p.source) \
 				and d > mount.def.pd_gap_fraction * p.source.global_position.distance_to(ship.global_position):
 			continue
-		var score := d if strike else d * 2.0
-		if score < best_score:
-			best_score = score
-			best = p
-	return best
+		out.append([p, d if strike else d * 2.0])
+	return out
+
+
+## Point-defense target distribution (2026-12-07, user: "distribute unique targets to each PD
+## system"): a missile is taken for `ship` if an interceptor already claims it (pd_claims) or
+## another of its PD guns (autocannon, flak's cluster anchor) is engaging it. Every PD choice
+## (gun picks, flak clusters, the Interceptors ability) skips taken missiles. APS is exempt.
+func pd_taken(ship: Ship, p: Projectile, except: WeaponMount = null) -> bool:
+	if p.pd_claims >= 1:
+		return true
+	for m in ship.mounts:
+		if m != except and m.pd_mode and m.engaged_target == p and m.def.kind != WeaponDef.Kind.MISSILE:
+			return true
+	return false
 
 
 func missiles_targeting(ship: Ship) -> int:
@@ -587,7 +611,7 @@ func _run_aps(dt: float) -> void:
 				continue
 			s.aps -= 1.0
 			spawn_aps_kill(s, p.global_position, p.velocity)
-			p.destroy_by_pd(s.team)
+			p.destroy_by_pd(s.team, "aps")
 
 
 ## APS hard kill (visual only, 2026-12-07; like a real active protection system, not a beam): a
@@ -622,7 +646,7 @@ func interceptor_target(ship: Ship) -> Projectile:
 	var best: Projectile = null
 	var best_d := INF
 	for p in projectiles:
-		if not p.alive or not p.is_missile or p.missed or p.team == ship.team or p.target != ship or p.pd_claims >= 1:
+		if not p.alive or not p.is_missile or p.missed or p.team == ship.team or p.target != ship or pd_taken(ship, p):
 			continue
 		var d := p.global_position.distance_to(ship.global_position)
 		if d < best_d:
@@ -698,7 +722,7 @@ func spawn_coolant(ship: Ship) -> void:
 ## Muzzle fire: a pinpoint flash and a few short warm sparks thrown out along the shot.
 func _team_stats(team: int) -> Dictionary:
 	if not stats.has(team):
-		stats[team] = {"shots": {}, "hits": {}, "damage": {}, "pd_kills": 0, "front": [0, 0, 0, 0, 0], "missed": {}, "abilities": {}}
+		stats[team] = {"shots": {}, "hits": {}, "damage": {}, "pd_kills": 0, "pd_by": {}, "front": [0, 0, 0, 0, 0], "missed": {}, "abilities": {}}
 	return stats[team]
 
 
@@ -713,9 +737,11 @@ func record_damage(team: int, wid: String, amount: float, count := true) -> void
 
 ## A missile shot down by `team`: counted, and binned by where in the gap it died (fifths of the
 ## distance from `team`'s ship to the opponent: where the front is, docs/frontline.md).
-func record_pd_kill(team: int, pos: Vector3) -> void:
+func record_pd_kill(team: int, pos: Vector3, by := "") -> void:
 	var st := _team_stats(team)
 	st["pd_kills"] += 1
+	if by != "":
+		st["pd_by"][by] = int(st["pd_by"].get(by, 0)) + 1
 	var own: Ship = null
 	var other: Ship = null
 	for s in ships:
@@ -743,7 +769,7 @@ func print_summary() -> void:
 		for wid: String in st["damage"]:
 			if not st["shots"].has(wid):
 				parts.append("%s %.0fdmg" % [wid, float(st["damage"][wid])])
-		print("[Summary] %s %s I%.0f/%.0f | %s | pd kills %d, front %s, missed %s, abilities %s" % [side, "alive" if s.alive else "dead", s.integrity, s.hull.max_integrity, ", ".join(parts), int(st["pd_kills"]), str(st["front"]), str(st["missed"]), str(st["abilities"])])
+		print("[Summary] %s %s I%.0f/%.0f | %s | pd kills %d %s, front %s, missed %s, abilities %s" % [side, "alive" if s.alive else "dead", s.integrity, s.hull.max_integrity, ", ".join(parts), int(st["pd_kills"]), str(st["pd_by"]), str(st["front"]), str(st["missed"]), str(st["abilities"])])
 		if s.team == PLAYER_TEAM:
 			continue
 		break

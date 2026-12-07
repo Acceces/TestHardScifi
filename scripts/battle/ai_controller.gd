@@ -399,7 +399,7 @@ func _use_abilities(t: Ship) -> void:
 		var d := p.global_position.distance_to(ship.global_position)
 		if d < 6000.0:
 			close += 1
-		if d < 12000.0 and p.pd_claims < 1:
+		if d < 12000.0 and not battle.pd_taken(ship, p):
 			near_unclaimed += 1
 	var aps_whole := int(ship.aps)
 	var hurt := ship.integrity < ship.hull.max_integrity * 0.5

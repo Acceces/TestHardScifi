@@ -39,6 +39,22 @@ var cooldown := 0.0
 ## Point defense: the missile being tracked, and how long until the track is good enough to fire.
 var _pd_track: Projectile
 var _pd_settle := 0.0
+## Seconds this mount has stayed on its current PD missile (autocannon walk-in, below).
+var _pd_track_time := 0.0
+## Autocannon PD walk-in: the spread shrinks to this share once a missile has been tracked for
+## PD_WALK_TIME s (sustained fire walked onto one missile: reliable one at a time).
+const PD_WALK_MIN := 0.15
+const PD_WALK_TIME := 0.4
+## Flak barrage: missiles whose predicted positions at the burst lie within this of the chosen
+## burst point count toward its cluster; flak only fires at missiles for a cluster weighing at
+## least BARRAGE_MIN (lone missiles are the autocannon's job; it shells the ship instead).
+const BARRAGE_RADIUS := 200.0
+const BARRAGE_MIN := 2.0
+## This frame's barrage plan (_barrage_plan): cluster weight, anchor missile, burst point, time.
+var _bar_w := 0.0
+var _bar_anchor: Projectile
+var _bar_c := Vector3.ZERO
+var _bar_t := 0.0
 var reload_left := 0.0
 var mag := 0
 ## Rounds left outside the magazine. -1 = unlimited.
@@ -125,8 +141,14 @@ func update_solution(dt: float) -> void:
 	if engaged_target is Projectile:
 		(engaged_target as Projectile).mark_targeted()
 	if engaged_target is Projectile and engaged_target != _pd_track:
+		# Flak aims at the cluster, not the anchor missile: swapping anchors needs no re-settle.
+		var fresh := not (is_instance_valid(_pd_track) and _pd_track.alive)
 		_pd_track = engaged_target
-		_pd_settle = def.pd_acquire_time if def.pd_launch_delay < 0.0 else 0.0
+		_pd_track_time = 0.0
+		if def.kind != WeaponDef.Kind.FLAK or fresh:
+			_pd_settle = def.pd_acquire_time if def.pd_launch_delay < 0.0 else 0.0
+	elif engaged_target is Projectile:
+		_pd_track_time += dt
 	_compute_solution()
 
 
@@ -207,7 +229,13 @@ func ammo_text() -> String:
 
 func _pick_target() -> void:
 	engaged_target = null
-	if pd_mode:
+	if pd_mode and def.kind == WeaponDef.Kind.FLAK:
+		# Barrage point defense: only at clusters; otherwise it shells the ship.
+		_barrage_plan(muzzle())
+		if _bar_w >= BARRAGE_MIN and _bar_anchor != null:
+			engaged_target = _bar_anchor
+			return
+	elif pd_mode:
 		# Guns stay on the tracked missile while it is still a threat in range (launchers don't:
 		# each interceptor claims its own missile, see Battle.find_pd_target).
 		if def.kind != WeaponDef.Kind.MISSILE and is_instance_valid(_pd_track) and _pd_track.alive \
@@ -257,6 +285,13 @@ func _compute_solution() -> void:
 				return
 			aim_dir = sol["dir"]
 			lead_time = sol["time"]
+			if def.kind == WeaponDef.Kind.FLAK and pd_mode and engaged_target is Projectile:
+				# Aim at the cluster's burst point: solve |C - m - v_ship t| = speed t.
+				var t2 := _bar_t
+				for i in 4:
+					t2 = (_bar_c - m - ship.velocity * t2).length() / def.muzzle_speed
+				aim_dir = (_bar_c - m - ship.velocity * t2).normalized()
+				lead_time = t2
 	if def.kind == WeaponDef.Kind.MISSILE:
 		in_arc = true
 	else:
@@ -264,6 +299,51 @@ func _compute_solution() -> void:
 		in_arc = rad_to_deg(ref.angle_to(aim_dir)) <= float(hp.get("arc", 180.0))
 	has_solution = in_arc and in_range
 	confidence = _estimate_confidence(m.distance_to(tpos))
+
+
+## Flak barrage (2026-12-07, docs/weapons.md): find the densest cluster of engageable missiles.
+## For each candidate its intercept time t is solved; every candidate's position at t is
+## predicted (constant acceleration); the candidate with the most others within BARRAGE_RADIUS
+## (gap units count half) wins, ties to the soonest. Sets _bar_w / _bar_anchor / _bar_c (the
+## cluster's centroid at t) / _bar_t.
+func _barrage_plan(m: Vector3) -> void:
+	_bar_w = 0.0
+	_bar_anchor = null
+	# Every engageable missile counts toward a cluster (a burst hits them all), but the anchor
+	# must be one no other PD system of this ship has taken (unique targets).
+	var cands: Array = ship.battle.pd_candidates(ship, self, false)
+	if cands.size() < 2:
+		return
+	var best_t := INF
+	for c: Array in cands:
+		var a := c[0] as Projectile
+		if ship.battle.pd_taken(ship, a, self):
+			continue
+		var sol := FireControl.lead_accel(m, ship.velocity, a.global_position, a.velocity, a.accel, def.muzzle_speed)
+		if sol.is_empty():
+			continue
+		var t: float = sol["time"]
+		var pa := _predict(a, t)
+		var w := 0.0
+		var sum := Vector3.ZERO
+		var n := 0
+		for o: Array in cands:
+			var q := o[0] as Projectile
+			var pq := _predict(q, t)
+			if pq.distance_to(pa) < BARRAGE_RADIUS:
+				w += 1.0 if q.target is Ship else 0.5
+				sum += pq
+				n += 1
+		if w > _bar_w + 0.01 or (absf(w - _bar_w) <= 0.01 and t < best_t):
+			_bar_w = w
+			_bar_anchor = a
+			best_t = t
+			_bar_t = t
+			_bar_c = sum / float(maxi(n, 1))
+
+
+static func _predict(p: Projectile, t: float) -> Vector3:
+	return p.global_position + p.velocity * t + p.accel * (0.5 * t * t)
 
 
 ## Hit odds: target size against the miss expected from dispersion at this range plus how
@@ -341,9 +421,16 @@ func _tick_salvo(dt: float) -> void:
 
 
 func _shoot_projectile() -> void:
-	var dir := FireControl.spread(aim_dir, def.spread_deg)
+	var spread := def.spread_deg
+	var walk := 0.0
+	# Autocannon PD walk-in: sustained fire on one missile tightens the group and covers its weave.
+	if def.kind == WeaponDef.Kind.KINETIC and pd_mode and engaged_target is Projectile:
+		walk = clampf(_pd_track_time / PD_WALK_TIME, 0.0, 1.0)
+		spread *= lerpf(1.0, PD_WALK_MIN, walk)
+	var dir := FireControl.spread(aim_dir, spread)
 	var p := ship.battle.spawn_projectile(def, ship, muzzle(), ship.velocity + dir * def.muzzle_speed, engaged_target)
 	p.pd_shot = engaged_target is Projectile
+	p.pd_radius = Projectile.PD_HIT_RADIUS + Projectile.PD_WALK_RADIUS * walk
 	if def.kind == WeaponDef.Kind.FLAK:
 		p.fuse_time = lead_time if lead_time > 0.0 else def.lifetime
 	cooldown = def.fire_interval / ship.fire_rate_mult()

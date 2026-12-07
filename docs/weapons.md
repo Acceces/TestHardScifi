@@ -58,6 +58,50 @@ never run out, so nothing goes EMPTY; magazines and reloads still apply and the 
 magazine count. With the switch off: `magazine` rounds, then a `reload_time` reload drawing from
 `total_ammo` (−1 = unlimited). `magazine = 0` means no ammo at all (laser). Ammo resets each battle.
 
+## Point-defense roles (2026-12-07 rework, user)
+User: flak becomes "a consistent damage dealer" (long range, hard to dodge, very low damage
+against ships and low damage against missiles); the autocannon becomes the **reliable
+single-missile defence** that is weak against massed missiles; flak aims at **missile barrages
+as a whole** with a **fixed (time) fuze**, a second counter to mass-missile tactics.
+- **Flak against ships:** 2 damage per burst (was 25), 55 m blast falloff, 40 m proximity fuse
+  on ships, range 24 km (was 18), spread 0.25 deg (was 0.4). Nearly every shell does something
+  (~1 damage on average): steady chip damage nobody can dodge, ~30 per ship per fight.
+- **Flak point defense = barrage fire** (`WeaponMount._barrage_plan`): for every engageable
+  missile it solves the intercept time, predicts every candidate's position at that time
+  (constant acceleration), and picks the point with the most missiles within 200 m
+  (`BARRAGE_RADIUS`; the other side's interceptors count half). It only fires at missiles when
+  that cluster weighs **2 or more** (`BARRAGE_MIN`): lone missiles are left to the autocannon and
+  the flak keeps shelling the ship. The shell is aimed at the cluster's predicted centroid and
+  bursts on its **time fuse only** (no proximity fuse against missiles); every missile within
+  220 m (`FLAK_FRAG_RADIUS`) dies with 30% at the centre falling to 12% at the edge
+  (`FLAK_PD_KILL_CHANCE`). Bursts aimed at clusters caught 2-4 missiles each (9 kills in 15
+  cluster bursts over 4 duels). Shells fired at the ship still kill missiles they happen to burst
+  near (missiles cross the gap), so flak also gets incidental kills.
+- **Autocannon = reliable single-missile defence**: reach 9 km (was 5), and a **walk-in**: the
+  longer it stays on one missile, the tighter its spread (down to 15% after 0.4 s,
+  `PD_WALK_MIN` / `PD_WALK_TIME`) and the wider each round's effective hit radius against that
+  missile (5 m up to 25 m, `Projectile.PD_WALK_RADIUS`: the stream covering the missile's weave).
+  Once walked in it kills that missile almost every time; it still handles one missile at a
+  time with a 0.25 s acquire each, so a swarm overwhelms it. (A second autocannon added nothing
+  until unique targets, below: both locked the nearest missile.)
+- **Measured** (12 seeds, Rival vs autopilot, both sides summed). Point-defense kills before ->
+  after: flak 177 -> 105, APS 129 -> 143, interceptors 79 -> 125, autocannon 11 -> 176. Flak
+  damage to ships 1265 -> 770 (on 780 of 1006 shells). Guided missiles landing: 5/347 -> 4/418.
+  Swarm counter (player's ventral mount, Rival's swarms): with flak 46/322 swarm missiles hit
+  (14%), with a second autocannon instead 54/252 (21%).
+- **Unique targets** (2026-12-07, user): each ship distributes its missiles across its point
+  defense (`Battle.pd_taken`). A missile is taken if an interceptor claims it or another PD gun
+  of the same ship (autocannon, flak's cluster anchor) is engaging it; gun picks
+  (`pd_candidates`), flak's cluster anchors and the Interceptors ability
+  (`interceptor_target`, and the AI's count of unclaimed missiles) all skip taken missiles.
+  Flak still counts every missile toward a cluster's size (a burst hits them all); only its
+  anchor must be free. APS is exempt (last-ditch, anything inside 1.5 km). Effect: two
+  autocannons now cover two missiles at once (before, both locked the nearest). Measured, the
+  Rival's swarm vs the player's ventral mount: flak 43/322 hit (13%), a second autocannon
+  10-22% across two 12-seed runs (noisy: the Rival's own flak changes each fight).
+- PD kills are counted per weapon in the battle summary (`pd kills N {"autocannon": ...}`,
+  `Battle.record_pd_kill`).
+
 ## Point-defense mode
 Weapons with `pd_capable` (autocannon, flak, interceptor missiles) can be set to PD mode in the
 skirmish menu (PD toggle per mount; the in-battle B toggle was removed 2026-12-06). A PD mount first looks for
@@ -67,8 +111,9 @@ the nearest hostile missile homing on its team within `pd_range` and engages it 
 - **Acquire time** (`pd_acquire_time`, 0.25 s): a mount stays on the missile it tracks while it
   is in range, and needs this long on each new missile before it fires (HUD: `PD TRACKING`). A
   missile arriving right behind the one just killed can get through: salvos saturate a mount.
-- **Autocannon** (PD on by default, reach 5 km): same kill rule, a third of the rate.
-- **Flak** (PD on by default, 2026-12-07): time- and proximity-fused shells at **8 km/s**.
+- **Autocannon** (PD on by default; reach 9 km and walk-in since the rework above).
+- **Flak** (PD on by default, 2026-12-07; barrage fire since the rework above, so the
+  proximity fuse and kill numbers in this bullet are historical): shells at **8 km/s**.
   It engages a missile once it is within **85% of the gap** (this ship to the missile's
   launcher, `WeaponDef.pd_gap_fraction`; hard cap `pd_range` 30 km, separate from the 18 km
   anti-ship range), so the first bursts meet missiles **around the middle of the gap** (user
@@ -100,8 +145,8 @@ dorsal autocannon off PD, and survived the full 3 minutes (one outright win) wit
 | Weapon | Size | Dmg | Rate | Mag | Speed | Range | Heat | Notes |
 |---|---|---|---|---|---|---|---|---|
 | Railgun | L | 40 | 1 / 3.5 s + 1.5 s charge | 10 | 15000 m/s | 35 km | 25/shot | can't be shot down, only dodged; telegraphed |
-| Autocannon | S | 6 | 9/s | 80 | 4200 m/s | 15 km | 0.7/shot | PD on by default (5 km): gun cover over the gap |
-| Flak Cannon | M | 25 area | 2.2/s | 24 | 8000 m/s | 18 km (PD: 85% of the gap, 30 km cap) | 2.5/shot | fuse 40 m, blast 55 m, PD on by default (16 km, frag cloud 150 m vs missiles): the gap's area weapon |
+| Autocannon | S | 6 | 9/s | 80 | 4200 m/s | 15 km | 0.7/shot | PD on by default (9 km): walks onto one missile at a time, reliable single-missile defence |
+| Flak Cannon | M | 2 area | 2.2/s | 24 | 8000 m/s | 24 km (PD: 85% of the gap, 30 km cap) | 2.5/shot | ships: fuse 40 m, blast 55 m, steady chip damage; PD on by default: barrage fire into clusters of 2+ missiles, time fuse, frag cloud 220 m |
 | Missiles (strike only) | any (M stats) | 40 | **stream: one / 3.5 s** (from salvo 4 / 8 s, mag 8, 20 s reload) | stream | 120 + 3000 m/s², always full burn | 45 km | 3/missile | no fuel limit, 40 s life, 3000 m/s² steering, never misses; can't be outrun (5.5x a Harrow's thrust) |
 | Interceptors (ability) | — | 6 | 1 / 0.5 s | 6 (24 total) | 180 + 6000 m/s², always full burn | 12.5 km | 1/missile | no fuel limit, 20 s life, 5000 m/s² steering, PD on by default: launches 0.5 s after an enemy missile, any range |
 
