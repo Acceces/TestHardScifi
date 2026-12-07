@@ -13,8 +13,9 @@ Lunar War, Savages, Nebulous: Fleet Command. Reference for **pace and feel**: Ar
 3. **Real physics, compressed scale.** Inertia, a nose-only main drive, finite propellant,
    heat, projectile travel time and missile fuel are all real. Distances and engagement
    times are compressed so fights stay fast.
-4. **Two health layers.** APS (active protection — hard-kill interceptors like a modern
-   tank's) protects Integrity (hull). APS regenerates from a finite APS Reserve.
+4. **Glass cannon** (2026-12-06, replaced "two health layers"). Ships are fragile and weapons
+   powerful; defense is not being there, not being detected or locked, and not being hit
+   (evasion, point defense). APS was removed (`glass_cannon.md`).
 
 ## Game layers
 1. **Battles** — 3D, real-time. *Built (vertical slice).*
@@ -39,12 +40,12 @@ Answers from the design discussion of 2026-12-05. Add new rows when decisions ar
 | H | Firing | Hold group key to fire; per-group fire-at-will toggle; dispersion grows with range; enemies jink |
 | 5 | Physics | Full inertia. No flight assist (removed 2026-12-05) |
 | 6 | Scale | Compressed distances, real behaviours |
-| 7 | APS meaning | Active Protection System — hard-kill interceptors like modern tanks |
-| 8 | APS regen | Regenerates mid-battle by draining **APS Reserve**; when Reserve is empty, no more regen |
+| 7 | APS meaning | Active Protection System — hard-kill interceptors like modern tanks **Superseded 2026-12-06: APS removed (glass cannon, `glass_cannon.md`).** |
+| 8 | APS regen | Regenerates mid-battle by draining **APS Reserve**; when Reserve is empty, no more regen **Superseded 2026-12-06: APS removed (glass cannon, `glass_cannon.md`).** |
 | 10 | Persistence | APS refills between battles; **APS Reserve does not** (refill at stations/events, large storage); Integrity persists, repaired at stations/events |
-| I | APS model | Hybrid: APS really engages each incoming round with a per-type intercept chance; each attempt costs APS; leaks hit Integrity |
+| I | APS model | Hybrid: APS really engages each incoming round with a per-type intercept chance; each attempt costs APS; leaks hit Integrity **Superseded 2026-12-06: APS removed (glass cannon, `glass_cannon.md`).** |
 | J | Lasers | Cannot be intercepted; low DPS, falloff, heat |
-| L | Enemies | Use the same APS rules |
+| L | Enemies | Use the same APS rules **Superseded 2026-12-06: APS removed (glass cannon, `glass_cannon.md`).** |
 | 9 | Penetration | Expressed through intercept chance per round type (railgun ~5%) |
 | 11 | System damage | Planned, not in the first build |
 | 12 | Retreat | ~~Burning out of the fight retreats~~ Removed 2026-12-06 (user request): there is no disengage; a battle ends in victory, defeat or abort |
@@ -71,4 +72,6 @@ Answers from the design discussion of 2026-12-05. Add new rows when decisions ar
 | SP | Projectile speed | 2026-12-06: guns 3x muzzle speed, missiles 9x acceleration (shorter burns), AI speeds 3x, APS envelopes 3x, to match the 9x drives |
 | RG | Combat range | Stretched 5x (2026-12-06): fights at ~3–20 km, spawn 25–32 km, railgun 35 km, missiles 45 km; muzzle speeds unchanged so long shots take seconds; AI skips hopeless shots |
 | VS | 3D look | Match *The Lunar War* teaser (YouTube LEpm1_j1dYM, weapon effects 1:02–1:25): near-monochrome hard-lit grade, hair-thin tracers, dim red lasers, fragment glint clouds, short engine glows (`visual_style.md`) |
+| DU | Encounter format | 2026-12-06: **one-on-one duels** — a gauntlet of duels with occasional exceptions (drones, escort, missile platform); opponents are peer hulls + pilot profiles; duel AI gets RCS dodging, range control, weapon discipline and reads the player; duels last 60–120 s. Plan: `duels.md` |
+| GC | Defense model | 2026-12-06: **glass cannon** — fragile hulls (Harrow 160), powerful weapons, APS removed; defense = avoidance, speed, point defense (survivability onion: don't be there / detected / acquired / hit). Next: signature + lock. `glass_cannon.md` |
 | UI | Interface style | "Field Console" style from Riven Meridian, Quantico font (`ui_style.md`), adopted 2026-12-05 |

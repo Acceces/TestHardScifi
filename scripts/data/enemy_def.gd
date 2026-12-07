@@ -1,7 +1,7 @@
 class_name EnemyDef
 extends Resource
-## An enemy archetype: a hull, its loadout and AI behaviour parameters.
-## One .tres per enemy in res://data/enemies/. See docs/ai.md.
+## A duel opponent: hull + loadout (with optional variants) + pilot profile.
+## One .tres per opponent in res://data/enemies/. See docs/duels.md, docs/ai.md.
 
 @export var id: String = ""
 @export var display_name: String = ""
@@ -12,17 +12,15 @@ extends Resource
 ## hardpoint id -> bool (point-defense mode for PD-capable weapons)
 @export var pd_modes: Dictionary = {}
 
-@export_group("AI")
-@export var preferred_range := 2000.0
-## Max closing / opening speed the AI tries to hold while adjusting range.
-@export var max_closing := 160.0
-## Above this sideways speed relative to its target the AI starts braking.
-@export var max_lateral_speed := 120.0
-## Min/max seconds between random sideways jink changes.
-@export var jink_interval := Vector2(0.6, 1.6)
-@export var jink_strength := 0.7
-## Chance to dodge (turn sideways and burn the main drive) when it sees a railgun charging at it or a missile closing.
-@export var dodge_chance := 0.4
-@export var reaction_time := 0.35
-## Keep the nose on the target (needed for spinal weapons). Otherwise faces its thrust.
-@export var face_target := true
+## Other loadouts this opponent may turn up with (hardpoint id -> weapon id each); one of
+## `loadout` + these is picked at random per battle (pick_loadout).
+@export var loadout_variants: Array[Dictionary] = []
+## How it flies and fights (docs/duels.md).
+@export var pilot: PilotProfile
+
+
+func pick_loadout() -> Dictionary:
+	if loadout_variants.is_empty():
+		return loadout
+	var all: Array = [loadout] + loadout_variants
+	return all[randi() % all.size()]

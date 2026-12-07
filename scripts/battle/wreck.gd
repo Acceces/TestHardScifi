@@ -47,14 +47,14 @@ func setup(p_battle: Battle, parts: Array, p_velocity: Vector3, p_spin: Vector3,
 		m.emission_energy_multiplier = 0.0
 		mi.material_override = m
 		# Only some parts were torn hot; the rest is just scorched.
-		mi.set_meta("glow", randf_range(0.4, 1.0) if randf() < 0.4 else 0.0)
+		mi.set_meta("glow", Fx.vrand_range(0.4, 1.0) if Fx.vrandf() < 0.4 else 0.0)
 		_mats.append(m)
 	var aabb := AABB()
 	for mi: MeshInstance3D in parts:
 		aabb = aabb.merge(AABB(mi.position - Vector3.ONE, Vector3.ONE * 2.0))
 	_size = maxf(aabb.size.length() * 0.5, 4.0)
-	for i in randi_range(0, 2):
-		_secondaries.append(randf_range(0.25, 2.0))
+	for i in Fx.vrng.randi_range(0, 2):
+		_secondaries.append(Fx.vrand_range(0.25, 2.0))
 	_apply_heat()
 
 
@@ -70,8 +70,8 @@ func _process(delta: float) -> void:
 			_secondaries.remove_at(i)
 			battle.spawn_secondary(global_position, velocity, _size * 1.5)
 			# The blast shoves the chunk and spins it up, and re-heats it.
-			velocity += FireControl.random_unit() * randf_range(20.0, 60.0)
-			spin += FireControl.random_unit() * randf_range(0.5, 1.5)
+			velocity += Fx.vrand_unit() * Fx.vrand_range(20.0, 60.0)
+			spin += Fx.vrand_unit() * Fx.vrand_range(0.5, 1.5)
 			_heat = minf(_heat + 0.6, 1.2)
 	if _heat > 0.01:
 		_heat *= exp(-delta / COOL_TIME)

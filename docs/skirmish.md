@@ -10,7 +10,7 @@ Full screen under the ribbon, 16 px margins, three columns:
 - **Ribbon** (top): `TESTHARDSCIFI | COMBAT TEST BENCH | < MAIN MENU (ESC)` (button; Esc does the
   same and keeps the configuration, `main_menu.md`), right: `HULL`, `HOSTILES`.
 - **Specification panel** (left, 400 px, full height), tag `PLAYER`: description, PROFILE
-  field grid in two columns (integrity, APS | reserve, propellant, main drive, turn accel, turn
+  field grid in two columns (integrity, propellant, main drive, turn accel, turn
   rate, radiators, heat sink), each value with a tooltip. HARDPOINTS section (`FILLED n / 4`)
   with one card per mount: mount name and size, e.g. `DORSAL M` (tooltip: mount type, what sizes
   it takes, arc), weapon dropdown listing only what fits (tooltip: description, pros, stats as
@@ -23,10 +23,13 @@ Full screen under the ribbon, 16 px margins, three columns:
   (`weapon_groups.md`) — one row per group (one to start, ADD GROUP up to six): fire key,
   fire-at-will key, name, mount membership toggles, trigger, FAW, sequence, remove. Changing a
   weapon updates the column captions; groups are kept.
-- **Opposition panel** (right, 380 px, full height): SHIPS section (`TOTAL n`), one
-  hostile-striped card per enemy archetype with name (tooltip: description, range, durability,
-  armament) and a − / + stepper (0 up, no upper cap since 2026-12-06). Footer: equal-size **CLEAR LOADOUT** and **LAUNCH**
-  (disabled with "Needs at least one hostile ship" when the total is 0).
+- **Opponent panel** (right, 380 px, full height, tag `DUEL`; replaced the enemy-count steppers on
+  2026-12-06): PICK ONE section (shows the picked opponent's name) with one selectable card per
+  opponent: name, `PILOT | HULL CLASS`, its weapons (variants as "A or B"), and the pilot's
+  one-line style; tooltip with range band, durability, armament and traits. Click a card to pick
+  it (again to unpick): accent stripe and `SELECTED`. Footer: equal-size **CLEAR LOADOUT** and
+  **LAUNCH** (disabled with "Pick an opponent first" until one is picked). The ribbon shows
+  `HULL` and `OPPONENT`. Multi-enemy fights remain only as a debug option (`--enemies=`).
 
 ### Ship viewer stage (`scripts/ui/ship_viewer.gd`, `ShipViewer`)
 - The hull in 3D (own `World3D` in a native-resolution SubViewport, shadowed key light + cool
@@ -46,8 +49,8 @@ Full screen under the ribbon, 16 px margins, three columns:
   Hovering a mount brightens its hardpoint card; hovering a card highlights the mount.
 
 **Starts as a blank slate** (`SkirmishMenu.default_config()`): every mount empty, all six
-one empty, unbound fire group, no enemies; LAUNCH is greyed out until a hostile is added.
+one empty, unbound fire group, no opponent picked; LAUNCH is greyed out until one is.
 When a weapon is fitted to a mount that is in no group, it joins the first group, so binding
 that group's fire key is enough to fire it; CLEAR GROUPS in the editor undoes that. After a battle, the
 menu reopens with the previous configuration. `--autostart` uses `SkirmishMenu.test_config()`
-instead: the hull's default loadout and groups vs 1 Kite + 1 Mauler.
+instead: the hull's default loadout and groups in a duel against a Mauler.

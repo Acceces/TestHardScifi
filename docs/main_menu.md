@@ -12,7 +12,7 @@ Field Console style (`ui_style.md`).
   |---|---|---|
   | NEW GAME | greyed out, `NOT AVAILABLE YET` | none yet (campaign not built); tooltip says so |
   | LOAD GAME | greyed out, `NOT AVAILABLE YET` | none yet (no saves); tooltip says so |
-  | SKIRMISH | enabled, focused by default (Enter starts it) | opens the skirmish setup (`skirmish.md`) |
+  | SKIRMISH | enabled, focused by default (Enter starts it) | opens the skirmish setup: pick an opponent and duel (`skirmish.md`) |
   The enabled entry's stripe and title turn accent on hover/focus.
 - Right: the Harrow with its default loadout turning slowly, drawn by `ShipViewer` in
   `showcase` mode (no frame, callouts or input), over a faint drafting grid.

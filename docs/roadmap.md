@@ -1,9 +1,24 @@
 # Roadmap, open questions, known issues
 
+## Glass cannon (2026-12-06)
+Phase 1 built (`glass_cannon.md`): APS removed, fragile hulls, stronger weapons, CIWS, slower
+missiles, autocannon PD by default, AI intents without APS. Phase 2 (signature + lock) was built and reverted 2026-12-07: no stealth mechanics for now.
+
+## After-battle replay (2026-12-06)
+Built (`replay.md`): deterministic re-simulation with pause, speeds, ship focus, camera modes and
+restart; `--replay-test` verifies exact matches. Possible next: rewind by keeping periodic state
+snapshots, saving replays to disk, a "watch last replay" button in the setup screen.
+
+## One-on-one duels (2026-12-06)
+Built (`duels.md`): pilot profiles and opponent data, the duel AI, the `--duel` harness with
+`[Summary]` lines and a first balance pass, and the opponent picker. Next: Kite stalemates vs a
+kiting player, Mauler railgun accuracy vs jinking targets, playtest win rates; exception
+encounters (drones, escorts, missile platforms) with the map layer.
+
 ## Done — combat vertical slice (2026-12-05)
 - 3D Newtonian ships: nose-only main drive (Shift), no RCS (removed 2026-12-06), bang-bang attitude
   control, nose tracking toggle, heat, propellant
-- APS / APS Reserve / Integrity with real per-round interception and saturation
+- Integrity and point defense (APS existed until 2026-12-06, removed in the glass-cannon shift)
 - Weapons: railgun (charged), autocannon, flak (time + proximity fuse), laser, guided
   missiles, interceptor missiles; PD mode for flak and interceptors
 - Targeting computer with lead solve; telescope window with Alt-drag aim point and presets
@@ -33,11 +48,11 @@
 ## Next up (combat layer)
 - Playtest pass on feel: mouse sensitivity, camera offsets, turn rates, turn rate vs drive balance
   (no flight assist or quick boost any more: check that railgun charges are still dodgeable)
-- Balance pass (missile pressure vs PD, railgun lethality, autocannon vs APS saturation)
-- Utility slot + first abilities (decoy flares, ECM burst, emergency APS recharge) — as
+- Balance pass (missile pressure vs PD, railgun lethality)
+- Utility slot + first abilities (decoy flares, ECM burst) — as
   mounts, so they slot into fire groups
 - Rebinding for the non-group controls
-- Modules (radiators, armour, reactors, extra propellant, extra APS Reserve)
+- Modules (radiators, reactors, extra propellant, PD modules, missile barrage modules)
 - Railgun charge telegraph visible on the enemy model, not only in the HUD
 - More enemy variety; rival duel ships; a capital-ship boss
 - Audio (decision 34: silent for now)
@@ -47,8 +62,6 @@
 - Map layer (`map.md`), then meta progression and ascension tiers
 
 ## Open questions
-- Should the player be able to toggle APS regeneration off to save Reserve, or trigger an
-  emergency refill? (asked, not answered; currently automatic)
 - Map: how transfer costs interact with "no run-level fuel" (decision 14)
 - Meta currency (decision 30: undecided)
 

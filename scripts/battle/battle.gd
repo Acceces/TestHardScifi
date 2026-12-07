@@ -7,10 +7,14 @@ extends Node3D
 ##              enemies ({enemy_id: count})
 
 signal finished(result: String)
+## After the battle, R: watch the replay of this battle (Main starts it). Also used to restart.
+signal replay_requested(data: ReplayData)
 
 const PLAYER_TEAM := 0
 const ENEMY_TEAM := 1
-const ENEMY_SPAWN_DISTANCE := 25000.0
+## Duels (docs/duels.md): one opponent starts 16-22 km out (was 25-32.5 km for group fights).
+const ENEMY_SPAWN_DISTANCE := 16000.0
+const ENEMY_SPAWN_SPREAD := 6000.0
 
 var config: Dictionary = {}
 var debug_autopilot := false
@@ -23,6 +27,9 @@ var debug_sun_ahead := false
 var ships: Array[Ship] = []
 var projectiles: Array[Projectile] = []
 var player: Ship
+## Whose point of view the HUD, telescope and camera effects show: the player, or in a replay the
+## ship the camera follows. Visual only; the simulation never reads it.
+var view_ship: Ship
 var player_controller: PlayerController
 var ai_controllers: Array[AIController] = []
 var camera: BattleCamera
@@ -38,9 +45,45 @@ var elapsed := 0.0
 var _fx_root: Node3D
 var _proj_root: Node3D
 var _log_timer := 0.0
+## Fight statistics per team (docs/duels.md, printed by print_summary): shots / hits / damage
+## per weapon id, and missiles / rounds its point defense shot down.
+var stats := {}
+
+## Replays (docs/replay.md). Every battle is seeded and records itself into `recording`; a battle
+## with `replay` set re-simulates a recording instead of reading the player's input.
+var seed_value := 0
+var recording: ReplayData
+var replay: ReplayData
+var replay_speed := 1.0
+var replay_paused := false
+## Debug (--replay-test): run the replay as fast as possible and report whether it matches.
+var replay_check := false
+const REPLAY_SPEEDS := [0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
+## Seconds recorded after the result, so the replay shows the kill / wreck.
+const RECORD_AFTER_END := 4.0
+var _replay_i := 0
+var _replay_acc := 0.0
+var _replay_done := false
+var _recording_done := false
+var _end_time := -1.0
+## Debug: record per-step fingerprints (set for --replay-test).
+var debug_record_checks := false
+var _diverged := false
 
 
 func _ready() -> void:
+	# Seed gameplay randomness first: spawns, loadout variants and AI seeds depend on it.
+	if replay:
+		config = replay.config.duplicate(true)
+		seed_value = replay.seed_value
+		debug_autopilot = false
+	else:
+		seed_value = int(config.get("seed", randi()))
+		recording = ReplayData.new()
+		recording.config = config.duplicate(true)
+		recording.seed_value = seed_value
+	seed(seed_value)
+	Fx.vrng.seed = seed_value ^ 0x5bd1e995
 	_build_environment()
 	_fx_root = Node3D.new()
 	_fx_root.name = "Effects"
@@ -72,41 +115,99 @@ func _ready() -> void:
 	hud.battle = self
 	hud.show_help = debug_show_help
 	add_child(hud)
-	if not debug_autopilot:
+	if not debug_autopilot and not replay_check:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _process(delta: float) -> void:
 	var dt := minf(delta, 1.0 / 30.0)
-	if not paused:
-		elapsed += dt
-		if player_controller and result == "":
-			player_controller.tick(dt)
-		for ai in ai_controllers:
-			ai.tick(dt)
-		for s in ships:
-			s.tick(dt)
-		_update_aps()
-		Fx.observer_velocity = player.velocity
-		# Two passes so every hit test sees both objects' motion over the same frame.
-		var live := projectiles.duplicate()
-		for p in live:
-			if p.alive:
-				p.move(dt)
-		for p in live:
-			if p.alive:
-				p.collide(dt)
-		for i in range(projectiles.size() - 1, -1, -1):
-			if not projectiles[i].alive:
-				projectiles.remove_at(i)
-		_check_end()
-		if debug_log:
-			_debug_log(dt)
+	if replay:
+		_replay_process(delta)
+	elif not paused:
+		_sim_step(dt)
+	Fx.observer_velocity = view().velocity
 	camera.update_camera(dt)
+	dust.follow = view()
 	dust.update_dust()
 
 
+## The ship whose point of view is shown (see view_ship).
+func view() -> Ship:
+	return view_ship if view_ship != null and is_instance_valid(view_ship) else player
+
+
+## Play the recording back: whole recorded steps, as many as the playback speed allows.
+func _replay_process(delta: float) -> void:
+	if replay_paused or _replay_done:
+		return
+	_replay_acc += delta * (1.0e6 if replay_check else replay_speed)
+	var steps := 0
+	while _replay_i < replay.dts.size() and _replay_acc >= replay.dts[_replay_i]:
+		_replay_acc -= replay.dts[_replay_i]
+		_sim_step(replay.dts[_replay_i])
+		steps += 1
+		if steps > (100000 if replay_check else 600):
+			break
+	if _replay_i >= replay.dts.size():
+		_replay_done = true
+		var ok := _snapshot() == replay.end_snapshot
+		print("[Replay] finished at %.1fs: %s" % [elapsed, "MATCH" if ok else "MISMATCH\n  recorded: %s\n  replayed: %s" % [replay.end_snapshot, _snapshot()]])
+		if replay_check:
+			get_tree().quit()
+
+
+## One simulation step. Player controls come from the controller, or from the recording in a
+## replay; everything else is the same deterministic code either way.
+func _sim_step(dt: float) -> void:
+	elapsed += dt
+	if replay:
+		_apply_player_frame(replay.frames[_replay_i])
+		_replay_i += 1
+	elif player_controller and result == "":
+		player_controller.tick(dt)
+	for ai in ai_controllers:
+		ai.tick(dt)
+	if recording and not _recording_done:
+		recording.dts.append(dt)
+		recording.frames.append(_capture_player_frame())
+	for s in ships:
+		s.tick(dt)
+	# Two passes so every hit test sees both objects' motion over the same frame.
+	var live := projectiles.duplicate()
+	for p in live:
+		if p.alive:
+			p.move(dt)
+	for p in live:
+		if p.alive:
+			p.collide(dt)
+	for i in range(projectiles.size() - 1, -1, -1):
+		if not projectiles[i].alive:
+			projectiles.remove_at(i)
+	_check_end()
+	if debug_log:
+		_debug_log(dt)
+	if replay_check or (recording and not _recording_done and debug_record_checks):
+		var fp := _step_fingerprint()
+		if recording and not _recording_done:
+			recording.checks.append(fp)
+		elif replay_check and _replay_i - 1 < replay.checks.size() and not _diverged:
+			var want: Array = replay.checks[_replay_i - 1]
+			if str(want) != str(fp):
+				_diverged = true
+				print("[Replay] DIVERGED at step %d (t=%.3f)\n  recorded: %s\n  replayed: %s" % [_replay_i - 1, elapsed, str(want), str(fp)])
+	if recording and not _recording_done and _end_time >= 0.0 and elapsed - _end_time >= RECORD_AFTER_END:
+		_finish_recording()
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if replay:
+		_replay_input(event)
+		return
+	if event.is_action_pressed("watch_replay") and result != "" and recording:
+		_finish_recording()
+		get_viewport().set_input_as_handled()
+		replay_requested.emit(recording)
+		return
 	if event.is_action_pressed("pause") and result == "":
 		paused = not paused
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
@@ -119,6 +220,113 @@ func _unhandled_input(event: InputEvent) -> void:
 		finished.emit(result)
 	elif event.is_action_pressed("help"):
 		hud.show_help = not hud.show_help
+
+
+# ------------------------------------------------------------------ replay
+
+func _capture_player_frame() -> Array:
+	var p := player
+	var g: Array = []
+	for grp in p.groups:
+		g.append([grp.held, grp.latched, grp.fire_at_will])
+	return [p.main_drive, p.throttle_cap, p.thrust_input, p.desired_basis,
+		p.tracking, ships.find(p.target), p.aim_local, g,
+		[p.ai_fire_all, p.ai_min_odds, p.ai_railgun_min_odds, p.ai_hold_fire]]
+
+
+func _apply_player_frame(f: Array) -> void:
+	var p := player
+	p.main_drive = f[0]
+	p.throttle_cap = f[1]
+	p.thrust_input = f[2]
+	p.desired_basis = f[3]
+	p.tracking = f[4]
+	var ti: int = f[5]
+	p.target = ships[ti] if ti >= 0 and ti < ships.size() else null
+	p.aim_local = f[6]
+	var g: Array = f[7]
+	for i in mini(g.size(), p.groups.size()):
+		p.groups[i].held = g[i][0]
+		p.groups[i].latched = g[i][1]
+		p.groups[i].fire_at_will = g[i][2]
+	var a: Array = f[8]
+	p.ai_fire_all = a[0]
+	p.ai_min_odds = a[1]
+	p.ai_railgun_min_odds = a[2]
+	p.ai_hold_fire = a[3]
+
+
+func _step_fingerprint() -> Array:
+	var out: Array = [projectiles.size()]
+	for s in ships:
+		out.append([s.display_name, snappedf(s.integrity, 0.001), s.global_position.snapped(Vector3.ONE * 0.01), s.velocity.snapped(Vector3.ONE * 0.01), s.main_drive, s.thrust_input.snapped(Vector3.ONE * 0.001), s.desired_basis.get_rotation_quaternion()])
+	return out
+
+
+## State fingerprint (positions to 0.1 m, Integrity to 0.01) for the replay self-check.
+func _snapshot() -> String:
+	var parts: Array[String] = ["t%.3f" % elapsed, result]
+	for s in ships:
+		var q := s.global_position
+		parts.append("%s:%.2f:%.1f,%.1f,%.1f" % [s.display_name, s.integrity, q.x, q.y, q.z])
+	return "|".join(parts)
+
+
+func _finish_recording() -> void:
+	if recording == null or _recording_done:
+		return
+	_recording_done = true
+	recording.result = result
+	recording.end_snapshot = _snapshot()
+
+
+func _replay_input(event: InputEvent) -> void:
+	var handled := true
+	if event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event is InputEventMouseMotion and camera.freecam:
+		camera.freecam_look(event.relative)
+	elif event is InputEventMouseMotion and camera.free_mode:
+		camera.free_rotate(event.relative)
+	elif event.is_action_pressed("replay_freecam"):
+		camera.set_freecam(not camera.freecam)
+	elif event.is_action_pressed("replay_pause"):
+		replay_paused = not replay_paused
+	elif event.is_action_pressed("replay_faster") or event.is_action_pressed("replay_slower"):
+		var i := REPLAY_SPEEDS.find(replay_speed)
+		i = clampi(i + (1 if event.is_action_pressed("replay_faster") else -1), 0, REPLAY_SPEEDS.size() - 1)
+		replay_speed = REPLAY_SPEEDS[i]
+	elif event.is_action_pressed("replay_focus"):
+		# Switch the point of view: camera, HUD and telescope all follow the next ship.
+		var i := ships.find(view())
+		view_ship = ships[(i + 1) % ships.size()]
+		camera.set_view_ship(view_ship)
+	elif event.is_action_pressed("camera_mode"):
+		camera.set_free_mode(not camera.free_mode)
+	elif event.is_action_pressed("zoom_in"):
+		if camera.freecam:
+			camera.freecam_zoom(1.0 / 1.25)
+		elif camera.free_mode:
+			camera.zoom_fov(0.88)
+		else:
+			camera.zoom(0.88)
+	elif event.is_action_pressed("zoom_out"):
+		if camera.freecam:
+			camera.freecam_zoom(1.25)
+		elif camera.free_mode:
+			camera.zoom_fov(1.0 / 0.88)
+		else:
+			camera.zoom(1.0 / 0.88)
+	elif event.is_action_pressed("replay_restart"):
+		replay_requested.emit(replay)
+	elif event.is_action_pressed("pause") or event.is_action_pressed("confirm"):
+		finished.emit("replay")
+	elif event.is_action_pressed("help"):
+		hud.show_help = not hud.show_help
+	else:
+		handled = false
+	if handled:
+		get_viewport().set_input_as_handled()
 
 
 # ------------------------------------------------------------------ setup
@@ -173,13 +381,11 @@ func _spawn_player() -> void:
 	player.global_position = Vector3.ZERO
 	player.desired_basis = player.global_basis
 	ships.append(player)
-	if debug_autopilot:
-		var profile := EnemyDef.new()
-		profile.preferred_range = 7500.0
-		profile.max_closing = 300.0
-		profile.face_target = true
-		profile.dodge_chance = 0.5
-		ai_controllers.append(AIController.new(self, player, profile))
+	if replay:
+		pass  # controls come from the recording
+	elif debug_autopilot:
+		# The "average pilot" profile stands in for a player in tests (docs/duels.md).
+		ai_controllers.append(AIController.new(self, player, load("res://data/pilots/average.tres") as PilotProfile))
 	else:
 		player_controller = PlayerController.new()
 		player_controller.battle = self
@@ -199,13 +405,13 @@ func _spawn_enemies() -> void:
 			n += 1
 			var s := Ship.new()
 			s.name = "Enemy%d" % n
-			s.setup(self, def.hull, def.loadout, def.pd_modes, ENEMY_TEAM, "%s-%d" % [def.display_name.to_upper(), n])
+			s.setup(self, def.hull, def.pick_loadout(), def.pd_modes, ENEMY_TEAM, "%s-%d" % [def.display_name.to_upper(), n])
 			add_child(s)
-			s.global_position = Vector3(randf_range(-4500, 4500), randf_range(-2000, 2000), -ENEMY_SPAWN_DISTANCE - randf_range(0, 7500))
+			s.global_position = Vector3(randf_range(-4500, 4500), randf_range(-2000, 2000), -ENEMY_SPAWN_DISTANCE - randf_range(0, ENEMY_SPAWN_SPREAD))
 			s.global_basis = FireControl.look_basis(player.global_position - s.global_position, Vector3.UP)
 			s.desired_basis = s.global_basis
 			ships.append(s)
-			ai_controllers.append(AIController.new(self, s, def))
+			ai_controllers.append(AIController.new(self, s, def.pilot))
 	player.target = nearest_enemy(player)
 
 
@@ -260,50 +466,6 @@ func missiles_targeting(ship: Ship) -> int:
 	return n
 
 
-# ------------------------------------------------------------------ APS
-
-## Each ship's APS engages at most one threat per intercept interval: the hostile round
-## inside its envelope that will arrive soonest and would actually pass close to the hull.
-## Every projectile gets one roll per defending ship. See docs/aps.md.
-func _update_aps() -> void:
-	for s in ships:
-		if not s.aps_ready():
-			continue
-		var sid := s.get_instance_id()
-		var best: Projectile = null
-		var best_t := INF
-		var threat_radius := s.radius() * 2.0
-		for p in projectiles:
-			if not p.alive or p.team == s.team or p.def.bypass_aps or p.aps_rolled.has(sid):
-				continue
-			var rel := p.global_position - s.global_position
-			if rel.length() > s.hull.aps_range:
-				continue
-			var rv := p.velocity - s.velocity
-			var t := -rel.dot(rv) / maxf(rv.length_squared(), 0.01)
-			if t < 0.0:
-				continue
-			if p.target != s and (rel + rv * t).length() > threat_radius:
-				continue
-			if t < best_t:
-				best_t = t
-				best = p
-		if best == null:
-			continue
-		best.aps_rolled[sid] = true
-		var from := s.global_position + (best.global_position - s.global_position).normalized() * s.radius() * 0.5
-		var ok := s.aps_try_intercept(best)
-		# The hard-kill burst: a short pale dash arriving at the threat (capped at ~60 px on
-		# screen, so a 1.8 km intercept doesn't draw a screen-wide line).
-		var tip := best.global_position
-		var back := (from - tip)
-		var dash := minf(back.length(), Fx.pixel_world(tip) * 60.0)
-		var tail := tip + back.normalized() * dash if back.length() > 0.01 else from
-		spawn_beam(tail, tip, Color(1.0, 0.85, 0.8) if ok else Color(0.6, 0.6, 0.6), Fx.screen_width(0.1, tip), 0.07, 1.6)
-		if ok:
-			best.destroy_intercepted()
-
-
 # ------------------------------------------------------------------ end conditions
 
 func _check_end() -> void:
@@ -321,15 +483,21 @@ func _end(r: String) -> void:
 	if player:
 		player.thrust_input = Vector3.ZERO
 	result = r
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_end_time = elapsed
+	# Same state changes live and in a replay (the step fingerprint must match).
 	for s in ships:
 		if s.is_player:
 			for g in s.groups:
 				g.held = false
 				g.latched = false
 			s.main_drive = false
+	if replay:
+		print("[Battle] replay reached the result: %s at %.1fs" % [r, elapsed])
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	save_groups()
 	print("[Battle] ended: %s after %.1fs" % [r, elapsed])
+	print_summary()
 
 
 ## Writes the player's (possibly edited mid-battle) groups back into the shared config,
@@ -352,7 +520,43 @@ func spawn_projectile(def: WeaponDef, source: Ship, pos: Vector3, vel: Vector3, 
 
 
 ## Muzzle fire: a pinpoint flash and a few short warm sparks thrown out along the shot.
+func _team_stats(team: int) -> Dictionary:
+	if not stats.has(team):
+		stats[team] = {"shots": {}, "hits": {}, "damage": {}, "pd_kills": 0}
+	return stats[team]
+
+
+## A hit by `team`'s weapon `wid` for `amount` damage (lasers report every frame they burn;
+## `count` = false keeps those out of the hit count).
+func record_damage(team: int, wid: String, amount: float, count := true) -> void:
+	var st := _team_stats(team)
+	st["damage"][wid] = float(st["damage"].get(wid, 0.0)) + amount
+	if count:
+		st["hits"][wid] = int(st["hits"].get(wid, 0)) + 1
+
+
+## End-of-fight summary for duel tuning (--duel, docs/duels.md): duration, result, and per side
+## the shots, hits and damage of each weapon plus point-defense kills.
+func print_summary() -> void:
+	print("[Summary] result=%s duration=%.1fs" % [result if result != "" else "none", elapsed])
+	for s in ships:
+		var st := _team_stats(s.team)
+		var side := "PLAYER" if s.team == PLAYER_TEAM else s.display_name
+		var parts: Array[String] = []
+		for wid: String in st["shots"]:
+			parts.append("%s %d/%d %.0fdmg" % [wid, int(st["hits"].get(wid, 0)), int(st["shots"][wid]), float(st["damage"].get(wid, 0.0))])
+		for wid: String in st["damage"]:
+			if not st["shots"].has(wid):
+				parts.append("%s %.0fdmg" % [wid, float(st["damage"][wid])])
+		print("[Summary] %s %s I%.0f/%.0f | %s | pd kills %d" % [side, "alive" if s.alive else "dead", s.integrity, s.hull.max_integrity, ", ".join(parts), int(st["pd_kills"])])
+		if s.team == PLAYER_TEAM:
+			continue
+		break
+
+
 func on_weapon_fired(mount: WeaponMount) -> void:
+	var st := _team_stats(mount.ship.team)
+	st["shots"][mount.def.id] = int(st["shots"].get(mount.def.id, 0)) + 1
 	var m := mount.muzzle()
 	var v := mount.ship.velocity
 	var px := Fx.pixel_world(m)
@@ -367,7 +571,7 @@ func on_weapon_fired(mount: WeaponMount) -> void:
 				spawn_flash(m, mount.def.tracer_color, maxf(0.8, px * 2.0), 0.06, 6.0, v)
 				spawn_debris(m, v, mount.aim_dir, 14, Vector2(60, 160), 18.0, Vector2(0.15, 0.4), Color(1.0, 0.75, 0.45), 4.0, 0.12, false)
 				add_flare(m, mount.def.tracer_color, 0.9, 0.2, v)
-				if mount.ship == player:
+				if mount.ship == view():
 					camera.add_shake(0.35)
 			else:
 				spawn_flash(m, Color(1.0, 0.7, 0.35), maxf(0.25, px * 1.2), 0.04, 4.0, v)
@@ -375,7 +579,7 @@ func on_weapon_fired(mount: WeaponMount) -> void:
 
 
 func on_ship_hit(ship: Ship, amount: float, at: Vector3) -> void:
-	if ship == player:
+	if ship == view():
 		camera.add_shake(clampf(amount / 50.0, 0.04, 0.6))
 
 
@@ -424,7 +628,7 @@ func add_flare(pos: Vector3, color: Color, strength: float, life: float, vel := 
 		flares.add_transient(pos, color, strength, life, vel)
 
 
-## Lens flare where a round or missile is shot down (APS, PD fire, flak). Bright enough to
+## Lens flare where a round or missile is shot down (PD fire, flak, interceptors). Bright enough to
 ## read as a kill at any range (the earlier 0.2-0.3 flares went unnoticed; 2026-12-06).
 func add_kill_flare(pos: Vector3, vel: Vector3, missile: bool, color := Color(1.0, 0.9, 0.75)) -> void:
 	add_flare(pos, color, 1.0 if missile else 0.65, 0.4 if missile else 0.3, vel)
@@ -457,7 +661,7 @@ func spawn_explosion(pos: Vector3, radius: float, vel := Vector3.ZERO) -> void:
 	tw.tween_property(l, "light_energy", 0.0, 1.6)
 	tw.tween_callback(l.queue_free)
 	if camera:
-		var d := pos.distance_to(player.global_position)
+		var d := pos.distance_to(view().global_position)
 		camera.add_shake(clampf(1.0 - d / 30000.0, 0.15, 0.7))
 
 
@@ -467,7 +671,7 @@ func spawn_secondary(pos: Vector3, vel: Vector3, radius: float) -> void:
 	spawn_flash(pos, Color(1.0, 0.85, 0.6), radius, 0.25, 10.0, vel)
 	spawn_flash(pos, Color(1.0, 0.45, 0.15), radius * 0.6, 0.7, 4.0, vel)
 	spawn_debris(pos, vel, Vector3.ZERO, 50, Vector2(60, 220), 180.0, Vector2(0.4, 1.1), Color(1.0, 0.6, 0.25), 5.0, 0.25, false)
-	if camera and pos.distance_to(player.global_position) < 15000.0:
+	if camera and pos.distance_to(view().global_position) < 15000.0:
 		camera.add_shake(0.12)
 
 
@@ -505,5 +709,9 @@ func _debug_log(dt: float) -> void:
 	_log_timer = 2.0
 	var parts: Array[String] = []
 	for s in ships:
-		parts.append("%s[%s] I%.0f A%.0f R%.0f H%.0f P%.0f d%.0f" % [s.display_name, "ok" if s.alive else "X", s.integrity, s.aps, s.aps_reserve, s.heat, s.propellant, s.global_position.distance_to(player.global_position)])
+		var extra := ""
+		for ai in ai_controllers:
+			if ai.ship == s and s.alive:
+				extra += " %s v%.0f" % [ai.intent, (s.velocity - player.velocity).length()]
+		parts.append("%s[%s] I%.0f H%.0f d%.0f%s" % [s.display_name, "ok" if s.alive else "X", s.integrity, s.heat, s.global_position.distance_to(player.global_position), extra])
 	print("[t=%.0f] proj=%d  %s" % [elapsed, projectiles.size(), " | ".join(parts)])

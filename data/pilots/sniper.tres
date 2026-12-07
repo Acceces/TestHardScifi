@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="PilotProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/pilot_profile.gd" id="1_pp"]
+
+[resource]
+script = ExtResource("1_pp")
+id = "sniper"
+display_name = "Sniper"
+description = "Holds long range and waits for clean railgun shots."
+range_min = 9000.0
+range_max = 16000.0
+max_closing = 500.0
+burn_threshold = 550.0
+aggression = 0.45
+caution = 0.6
+dodge_chance = 0.65
+reaction_time = 0.35
+jink_interval = Vector2(2, 3.5)
+jink_strength = 0.5
+face_target = true
+min_odds = 0.08
+railgun_min_odds = 0.12
+heat_ceiling = 0.75
+aim_error = 3.0

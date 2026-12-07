@@ -13,7 +13,7 @@ makes every refit or resupply detour a real cost.
 
 ## Already decided pieces that live here
 - Refits only at stations (decision 16).
-- Integrity is repaired at stations/events; APS Reserve is refilled at stations/events (decision 10).
+- Integrity is repaired at stations/events (decision 10; APS and its reserve were removed 2026-12-06).
 - Battles: mix of squads, rival duels, capital-ship bosses (decision 19).
 - Location types to start with: combat, elite/rival, event, station (shop + repair),
   derelict (salvage), anomaly, boss (decision 25).

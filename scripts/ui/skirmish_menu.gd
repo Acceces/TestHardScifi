@@ -24,9 +24,10 @@ var _hull: HullDef
 var _weapon_opts: Dictionary = {}  # hardpoint id -> OptionButton
 var _weapon_ids: Dictionary = {}   # hardpoint id -> Array of weapon ids, index = option index
 var _pd_buttons: Dictionary = {}   # hardpoint id -> Button (toggle)
-var _counts: Dictionary = {}       # enemy id -> int
-var _count_labels: Dictionary = {} # enemy id -> Label
-var _minus_buttons: Dictionary = {}
+## Duels (docs/duels.md): exactly one opponent is picked (enemy id, "" = none yet).
+var _opponent := ""
+var _opp_cards: Dictionary = {}    # enemy id -> ConsoleCard
+var _opp_tags: Dictionary = {}     # enemy id -> Label
 var _hardpoint_section: ConsoleSection
 var _ship_section: ConsoleSection
 var _ribbon: Control
@@ -46,11 +47,11 @@ static func default_config() -> Dictionary:
 	return {"hull": "harrow", "loadout": {}, "pd_modes": {}, "groups": FireGroup.list_to_dicts(FireGroup.list_from_dicts([])), "enemies": {}}
 
 
-## The hull's default loadout vs 1 Kite + 1 Mauler, for --autostart tests.
+## The hull's default loadout in a duel against a Mauler, for --autostart tests.
 static func test_config() -> Dictionary:
 	var hull := GameDB.get_hull("harrow")
 	return {"hull": "harrow", "loadout": hull.default_loadout.duplicate(), "pd_modes": default_pd(hull, hull.default_loadout),
-		"groups": FireGroup.defaults(hull, hull.default_loadout), "enemies": {"kite": 1, "mauler": 1}}
+		"groups": FireGroup.defaults(hull, hull.default_loadout), "enemies": {"mauler": 1}}
 
 
 static func default_pd(hull: HullDef, loadout: Dictionary) -> Dictionary:
@@ -68,7 +69,10 @@ func _ready() -> void:
 	size = get_viewport_rect().size
 	get_viewport().size_changed.connect(func() -> void: size = get_viewport_rect().size)
 	_hull = GameDB.get_hull(String(config.get("hull", "harrow")))
-	_counts = (config.get("enemies", {}) as Dictionary).duplicate()
+	for eid: String in (config.get("enemies", {}) as Dictionary):
+		if int(config["enemies"][eid]) > 0 and GameDB.get_enemy(eid) != null:
+			_opponent = eid
+			break
 	_groups = FireGroup.list_from_dicts(config.get("groups", []))
 
 	var bg := ColorRect.new()
@@ -145,10 +149,7 @@ func _build_ship_panel() -> ConsolePanel:
 	grid.add_theme_constant_override("v_separation", 8)
 	vb.add_child(grid)
 	var h := _hull
-	_field(grid, "Integrity", UiStyle.fmt_int(h.max_integrity), Tooltips.compose("Hull strength. Repaired only at stations.", [], ["Carries over between battles"]))
-	_field(grid, "APS", "%s  |  %s" % [UiStyle.fmt_int(h.max_aps), UiStyle.fmt_int(h.aps_reserve)],
-		Tooltips.compose("Active protection charge, then stored reserve.", ["Regenerates %s/s after %s s without contact" % [UiStyle.fmt_int(h.aps_regen_rate), InfoText._num(h.aps_regen_delay)]],
-		["One interception every %s s inside %s m" % [InfoText._num(h.aps_intercept_interval), UiStyle.fmt_int(h.aps_range)]], ["Reserve does not refill during a battle"]))
+	_field(grid, "Integrity", UiStyle.fmt_int(h.max_integrity), Tooltips.compose("Hull strength. Thin: avoid hits, don't absorb them.", [], ["Carries over between battles", "No APS: fit point defense (PD toggle) to stop missiles"]))
 	if Ship.UNLIMITED_PROPELLANT:
 		_field(grid, "Propellant", "Unlimited", Tooltips.compose("Delta-v budget is switched off for now.", [], ["Normal budget: %s m/s per battle" % UiStyle.fmt_int(h.propellant_dv)]))
 	else:
@@ -329,12 +330,12 @@ func _mount_list() -> Array:
 # ------------------------------------------------------------------ opposition panel
 
 func _build_opposition_panel() -> ConsolePanel:
-	var panel := ConsolePanel.new("Opposition", "HOSTILE", UiStyle.HOSTILE.lerp(UiStyle.TEXT, 0.4))
+	var panel := ConsolePanel.new("Opponent", "DUEL", UiStyle.HOSTILE.lerp(UiStyle.TEXT, 0.4))
 	panel.custom_minimum_size = Vector2(OPPOSITION_WIDTH, 0)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
 	panel.add_child(vb)
-	_ship_section = ConsoleSection.new("Ships")
+	_ship_section = ConsoleSection.new("Pick one")
 	vb.add_child(_ship_section)
 	var eids := GameDB.enemies.keys()
 	eids.sort()
@@ -369,42 +370,57 @@ func _build_opposition_panel() -> ConsolePanel:
 	return panel
 
 
+## One selectable opponent card: name, pilot style + hull class, weapons, pilot description.
 func _enemy_row(def: EnemyDef) -> ConsoleCard:
 	var eid := def.id
 	var card := ConsoleCard.new(UiStyle.HOSTILE)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	card.add_child(row)
-	var names := VBoxContainer.new()
-	names.add_theme_constant_override("separation", 0)
-	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var n := UiStyle.body_label(def.display_name, 14, UiStyle.TEXT_STRONG)
-	n.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	Tooltips.attach(n, InfoText.enemy(def))
-	names.add_child(n)
-	names.add_child(UiStyle.caps_label(def.hull.class_label))
-	row.add_child(names)
-
-	var minus := Button.new()
-	minus.text = "-"
-	minus.custom_minimum_size = Vector2(30, 26)
-	minus.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	minus.pressed.connect(func() -> void: _change_count(eid, -1))
-	row.add_child(minus)
-	_minus_buttons[eid] = minus
-	var c := UiStyle.body_label("0", 14, UiStyle.TEXT_STRONG)
-	c.custom_minimum_size = Vector2(28, 0)
-	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	c.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(c)
-	_count_labels[eid] = c
-	var plus := Button.new()
-	plus.text = "+"
-	plus.custom_minimum_size = Vector2(30, 26)
-	plus.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	plus.pressed.connect(func() -> void: _change_count(eid, 1))
-	row.add_child(plus)
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	card.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_select_opponent(eid))
+	card.tooltip_text = InfoText.enemy(def)
+	_opp_cards[eid] = card
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 1)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(vb)
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(top)
+	var n := UiStyle.body_label(def.display_name, 15, UiStyle.TEXT_STRONG)
+	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(n)
+	var tag := UiStyle.caps_label("", 10, UiStyle.ACCENT_TEXT)
+	top.add_child(tag)
+	_opp_tags[eid] = tag
+	var pilot_name: String = def.pilot.display_name if def.pilot else "Pilot"
+	vb.add_child(UiStyle.caps_label("%s  |  %s" % [pilot_name, def.hull.class_label]))
+	vb.add_child(UiStyle.body_label(_weapon_summary(def), 12, UiStyle.TEXT))
+	if def.pilot and def.pilot.description != "":
+		var d := UiStyle.body_label(def.pilot.description, 11, UiStyle.TEXT_MUTED)
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(d)
+	for c in vb.find_children("*", "Control", true, false):
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return card
+
+
+## "Railgun, Guided Missiles, Flak Cannon" (+ " | or: ..." for loadout variants).
+func _weapon_summary(def: EnemyDef) -> String:
+	var lines: Array[String] = []
+	for lo: Dictionary in [def.loadout] + def.loadout_variants:
+		var names: Array[String] = []
+		for hp: Dictionary in def.hull.hardpoints:
+			var w := GameDB.get_weapon(String(lo.get(hp["id"], "")))
+			if w and not names.has(w.display_name):
+				names.append(w.display_name)
+		lines.append(", ".join(names))
+	return "  or  ".join(lines)
+
+
+func _select_opponent(eid: String) -> void:
+	_opponent = "" if _opponent == eid else eid
+	_refresh_all()
 
 
 # ------------------------------------------------------------------ state
@@ -434,10 +450,6 @@ func _auto_group(hid: String, w: WeaponDef) -> void:
 	_groups[0].members.append(hid)
 
 
-func _change_count(eid: String, delta: int) -> void:
-	_counts[eid] = maxi(int(_counts.get(eid, 0)) + delta, 0)  # no upper cap (2026-12-06)
-	_refresh_all()
-
 
 ## Back to the blank slate: every mount empty.
 func _on_reset() -> void:
@@ -456,7 +468,7 @@ func _refresh_pd(hid: String) -> void:
 		b.set_pressed_no_signal(false)
 		Tooltips.attach(b, Tooltips.compose("Point-defense mode.", [], [], ["This weapon cannot engage missiles" if w else "No weapon in this mount"]))
 	else:
-		Tooltips.attach(b, Tooltips.compose("Point-defense mode.", ["Engages incoming missiles automatically"], ["Falls back to the locked target when no missiles fly", "Toggle in battle with B"]))
+		Tooltips.attach(b, Tooltips.compose("Point-defense mode.", ["Engages incoming missiles automatically"], ["Falls back to the locked target when no missiles fly"]))
 
 
 func _refresh_all() -> void:
@@ -473,15 +485,14 @@ func _refresh_all() -> void:
 			opt.tooltip_text = ""
 		_refresh_pd(hid)
 	_hardpoint_section.set_count("FILLED %d / %d" % [filled, _weapon_opts.size()])
-	var total := 0
-	for eid: String in _count_labels:
-		var n := int(_counts.get(eid, 0))
-		total += n
-		var l: Label = _count_labels[eid]
-		l.text = str(n)
-		l.add_theme_color_override("font_color", UiStyle.TEXT_STRONG if n > 0 else UiStyle.TEXT_FAINT)
-		(_minus_buttons[eid] as Button).disabled = n <= 0
-	_ship_section.set_count("TOTAL %d" % total)
+	for eid: String in _opp_cards:
+		var on := eid == _opponent
+		var card: ConsoleCard = _opp_cards[eid]
+		card.stripe = UiStyle.ACCENT if on else UiStyle.HOSTILE
+		card.queue_redraw()
+		(_opp_tags[eid] as Label).text = "SELECTED" if on else ""
+	var total := 1 if _opponent != "" else 0
+	_ship_section.set_count(GameDB.get_enemy(_opponent).display_name.to_upper() if _opponent != "" else "NONE")
 	if _viewer:
 		var pd := {}
 		for hid: String in _pd_buttons:
@@ -490,12 +501,12 @@ func _refresh_all() -> void:
 		_viewer.set_loadout(_current_loadout())
 	_launch.disabled = total == 0
 	if total == 0:
-		Tooltips.attach(_launch, Tooltips.compose("Start the battle.", [], [], ["Needs at least one hostile ship"]))
+		Tooltips.attach(_launch, Tooltips.compose("Start the duel.", [], [], ["Pick an opponent first"]))
 	else:
 		var cons: Array = []
 		if filled == 0:
 			cons.append("No weapons fitted")
-		Tooltips.attach(_launch, Tooltips.compose("Start the battle.", [], ["%d hostile ships, %d of %d mounts filled" % [total, filled, _weapon_opts.size()]], cons))
+		Tooltips.attach(_launch, Tooltips.compose("Start the duel.", [], ["Against %s, %d of %d mounts filled" % [GameDB.get_enemy(_opponent).display_name, filled, _weapon_opts.size()]], cons))
 	_ribbon.queue_redraw()
 
 
@@ -507,12 +518,10 @@ func _draw_ribbon() -> void:
 	UiStyle.draw_title(r, Vector2(14, 20), "TestHardScifi")
 	var x := 14.0 + UiStyle.caps_font().get_string_size("TESTHARDSCIFI", HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 14.0
 	UiStyle.draw_vbar(r, x, 8, 14)
-	UiStyle.draw_label(r, Vector2(x + 14.0, 19), "Combat test bench")
+	UiStyle.draw_label(r, Vector2(x + 14.0, 19), "Duel test bench")
 	UiStyle.draw_vbar(r, 306.0, 8, 14)
-	var total := 0
-	for eid: String in _counts:
-		total += int(_counts[eid])
-	UiStyle.draw_readouts_right(r, w - 14.0, 19, [["Hull", _hull.display_name], ["Hostiles", str(total)]])
+	var opp := GameDB.get_enemy(_opponent).display_name if _opponent != "" else "None"
+	UiStyle.draw_readouts_right(r, w - 14.0, 19, [["Hull", _hull.display_name], ["Opponent", opp]])
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -536,8 +545,7 @@ func _current_config() -> Dictionary:
 		if not b.disabled:
 			pd[hid] = b.button_pressed
 	var enemies := {}
-	for eid: String in _counts:
-		if int(_counts[eid]) > 0:
-			enemies[eid] = int(_counts[eid])
+	if _opponent != "":
+		enemies[_opponent] = 1
 	return {"hull": config.get("hull", "harrow"), "loadout": loadout, "pd_modes": pd,
 		"groups": FireGroup.list_to_dicts(_groups), "enemies": enemies}

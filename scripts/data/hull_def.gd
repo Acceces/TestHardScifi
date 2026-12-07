@@ -13,15 +13,6 @@ extends Resource
 
 @export_group("Durability")
 @export var max_integrity := 300.0
-@export var max_aps := 120.0
-## APS Reserve carried into battle. Regenerating APS drains it 1:1. Does not refill on its own.
-@export var aps_reserve := 400.0
-@export var aps_regen_rate := 10.0
-## Seconds without APS activity / hits before regeneration starts.
-@export var aps_regen_delay := 3.0
-## Minimum seconds between two interception attempts (APS saturation).
-@export var aps_intercept_interval := 0.2
-@export var aps_range := 600.0
 
 @export_group("Propulsion")
 ## Main drive acceleration (m/s^2), only along the ship's nose, while the drive is lit.

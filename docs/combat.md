@@ -10,13 +10,14 @@ the end banner (or aborts from pause).
   "hull": "harrow",
   "loadout": {"spinal": "railgun", "dorsal": "autocannon", ...},   # hardpoint id -> weapon id
   "pd_modes": {"ventral": true},                                    # hardpoint id -> bool
-  "enemies": {"kite": 1, "mauler": 1},                              # enemy id -> count
+  "enemies": {"mauler": 1},       # enemy id -> count; duels have exactly one (more only via --enemies)
 }
 ```
 
 ## Setup
 - Player spawns at the origin facing -Z, team 0.
-- Each enemy spawns ~25–32.5 km down -Z with random ±4.5 km / ±2 km offsets, facing the player, team 1 (ranges stretched 5x on 2026-12-06).
+- Each enemy spawns 16–22 km down -Z with random ±4.5 km / ±2 km offsets, facing the player,
+  team 1 (duels, 2026-12-06; was 25–32.5 km for group fights).
 - The player's target starts as the nearest enemy.
 - Environment: procedural star sky, one directional "sun" with shadows, low ambient, glow.
 
@@ -26,10 +27,13 @@ beams and ships, with a HUD marker and AI avoidance) and was removed the same da
 request: fights drifted away from it and it added little. It is in git history (commit bb41a19).
 
 ## Frame order (`Battle._process`, dt clamped to 1/30 s)
+The simulation itself is `Battle._sim_step(dt)`, also used by replays (`replay.md`): live battles
+run one step per frame (and record it); replays run recorded steps at the playback speed.
 1. `PlayerController.tick` (skipped once the battle has a result)
 2. `AIController.tick` for each AI ship (enemies, and the player in `--autopilot`)
-3. `Ship.tick` for each ship → rotation, translation, heat/APS regen, every `WeaponMount.tick`
-4. `Battle._update_aps` → each ready APS engages one incoming round (see `aps.md`)
+3. `Ship.tick` for each ship → rotation, translation, heat, every `WeaponMount.tick` (point
+   defense engages missiles here)
+4. (APS interception step removed 2026-12-06)
 5. `Projectile.move` for every projectile (guidance, movement; remembers `prev_position`),
    then `Projectile.collide` for every projectile (hits, PD kills, flak fuses, expiry)
 6. Dead projectiles are removed; end conditions checked
@@ -57,6 +61,12 @@ player's controls are cut. Enter returns to the skirmish menu.
 ## Pause
 Esc toggles `Battle.paused` (the simulation stops; effects already spawned finish fading).
 The mouse is released while paused.
+
+## Fight statistics (`Battle.stats`, `print_summary`, 2026-12-06)
+Per team: shots, hits and damage per weapon id (lasers count damage only), and point-defense kills (missiles / rounds it shot down).
+Printed as `[Summary]` lines when the battle ends (and on a `--max-time` cut-off): result and
+duration, then per side Integrity left and `weapon hits/shots damage`. Used for duel
+balance (`duels.md`, `--duel`).
 
 ## Events/hooks on Battle
 `on_weapon_fired`, `on_ship_hit` — currently visual (muzzle flashes,

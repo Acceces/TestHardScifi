@@ -2,8 +2,8 @@ class_name TargetingWindow
 extends Control
 ## Telescope panel: a picture-in-picture view of the locked target as seen from the
 ## player's ship, in a Field Console panel (bottom-right). The crosshair is the aim
-## point every weapon's targeting computer steers toward. Hold Alt and move the mouse
-## to drag it; keys 1-5 snap it to the hull's aim presets. The aim point is stored in
+## point every weapon's targeting computer steers toward; keys 1-5 snap it to the hull's
+## aim presets (Alt-drag was removed 2026-12-06). The aim point is stored in
 ## the target's local space, so it sticks to that part of the hull as the target
 ## rotates. See docs/targeting.md.
 
@@ -82,7 +82,7 @@ var _view_ship: Ship
 
 func update_view() -> void:
 	_fit_resolution()
-	var p := battle.player
+	var p := battle.view()
 	var t := p.target
 	_has_target = t != null and t.alive and p.alive
 	if t != null:
@@ -106,22 +106,8 @@ func update_view() -> void:
 	_markers.queue_redraw()
 
 
-func move_marker(rel: Vector2) -> void:
-	var p := battle.player
-	var t := p.target
-	if t == null or not t.alive:
-		return
-	var wpp := 2.0 * _view_dist * tan(deg_to_rad(cam.fov * 0.5)) / VIEW.y
-	var world := t.global_transform * p.aim_local
-	world += cam.global_basis.x * rel.x * wpp - cam.global_basis.y * rel.y * wpp
-	var local := t.global_transform.affine_inverse() * world
-	var lim := t.hull.half_extents * 1.25
-	p.aim_local = local.clamp(-lim, lim)
-	aim_label = "MANUAL"
-
-
 func set_preset(i: int) -> void:
-	var p := battle.player
+	var p := battle.view()
 	var t := p.target
 	if t == null or i >= t.hull.aim_points.size():
 		return
@@ -139,15 +125,15 @@ func _draw() -> void:
 	if not _has_target:
 		UiStyle.draw_label(self, Vector2(UiStyle.PADDING, 19), "No lock", UiStyle.TEXT_FAINT, HORIZONTAL_ALIGNMENT_RIGHT, right)
 		return
-	var p := battle.player
+	var p := battle.view()
 	var t := p.target
 	UiStyle.draw_label(self, Vector2(UiStyle.PADDING, 19), t.display_name, UiStyle.ACCENT_TEXT, HORIZONTAL_ALIGNMENT_RIGHT, right)
 	# Target status: two caption/value/bar columns.
 	var y := VIEW_POS.y + VIEW.y + 8.0
 	var col_w := (right - 14.0) * 0.5
 	var cols: Array = [
-		["APS", "%s / %s" % [UiStyle.fmt_int(t.aps), UiStyle.fmt_int(t.hull.max_aps)], t.aps / t.hull.max_aps, UiStyle.COVER],
 		["Integrity", "%s / %s" % [UiStyle.fmt_int(t.integrity), UiStyle.fmt_int(t.hull.max_integrity)], t.integrity / t.hull.max_integrity, UiStyle.health_color(t.integrity / t.hull.max_integrity)],
+		["Heat", "OVERHEAT" if t.overheated else "%d%%" % int(t.heat / t.hull.heat_capacity * 100.0), t.heat / t.hull.heat_capacity, UiStyle.HOSTILE if t.overheated else UiStyle.WARNING],
 	]
 	for i in cols.size():
 		var x := UiStyle.PADDING + i * (col_w + 14.0)
@@ -156,7 +142,7 @@ func _draw() -> void:
 		UiStyle.draw_bar(self, Rect2(x, y + 17, col_w, 3), cols[i][2], cols[i][3])
 	y += 28.0
 	UiStyle.draw_readouts_left(self, UiStyle.PADDING, y + 12, [["Aim", aim_label.capitalize()], ["Range", "%.2f km" % (p.global_position.distance_to(t.global_position) / 1000.0)]])
-	UiStyle.draw_readouts_right(self, W - UiStyle.PADDING, y + 12, [["Alt", "Drag"], ["1-5", "Presets"]], UiStyle.TEXT_MUTED)
+	UiStyle.draw_readouts_right(self, W - UiStyle.PADDING, y + 12, [["1-5", "Presets"]], UiStyle.TEXT_MUTED)
 
 
 func _draw_markers() -> void:
@@ -166,7 +152,7 @@ func _draw_markers() -> void:
 	if not _has_target:
 		UiStyle.draw_label(o, VIEW_POS + Vector2(0, VIEW.y * 0.5), "No target lock", UiStyle.TEXT_FAINT, HORIZONTAL_ALIGNMENT_CENTER, VIEW.x)
 		return
-	var p := battle.player
+	var p := battle.view()
 	var t := p.target
 	for i in t.hull.aim_points.size():
 		var ap: Dictionary = t.hull.aim_points[i]
@@ -180,8 +166,7 @@ func _draw_markers() -> void:
 	if cam.is_position_behind(world):
 		return
 	var c := _to_ui(world)
-	var active := Input.is_action_pressed("marker_mode")
-	var cc := UiStyle.ACCENT if active else UiStyle.TEXT_STRONG
+	var cc := UiStyle.TEXT_STRONG
 	o.draw_arc(c, 8.0, 0.0, TAU, 24, cc, 1.0, true)
 	for d: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 		o.draw_line(c + d * 4.0, c + d * 14.0, cc, 1.0)

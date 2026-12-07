@@ -7,11 +7,13 @@ Pass after `--` (parsed in `scripts/main.gd`):
 |---|---|
 | `--autostart` | Skip the menu and launch the test config (default loadout and 4 bound groups vs 1 Kite + 1 Mauler) |
 | `--autopilot` | The player ship is flown by the AI (no input needed) |
-| `--log` | Print one line of every ship's state every 2 s (I=integrity, A=APS, R=reserve, H=heat, P=propellant, d=distance to player) |
+| `--log` | Print one line of every ship's state every 2 s (I=integrity, H=heat, d=distance to player, then the AI intent and relative speed) |
 | `--enemies=kite:2,harrier:1` | Override the enemy group for `--autostart` |
 | `--screenshot=PATH` | Save a PNG of the window after `--shot-delay` seconds (default 5), then quit. Needs a real window, not `--headless` |
 | `--shot-delay=SEC` | See above |
 | `--quit-after=SEC` | Quit after SEC seconds |
+| `--duel=ID` | Start a duel against opponent ID right away (default loadout); prints `[Summary]` lines at the end |
+| `--replay-test` | With `--exit-on-end`: after the battle, replay it at full speed and report `MATCH` / `MISMATCH` (`replay.md`) |
 | `--skirmish` | Open the skirmish setup instead of the main menu (`--loadout` implies it) |
 | `--exit-on-end` | Quit as soon as the battle has a result |
 | `--max-time=SEC` | With `--exit-on-end`: quit after SEC battle seconds even without a result (stalled soaks) |
@@ -29,6 +31,9 @@ Pass after `--` (parsed in `scripts/main.gd`):
 # fast as the CPU allows (~240 battle-seconds in ~30 s). Prints the result line.
 godot --headless --fixed-fps 30 --disable-vsync --path . -- --autostart --autopilot --log --exit-on-end --max-time=240
 
+# Duel balance: one opponent vs the average-pilot autopilot, ends with [Summary] lines
+godot --headless --fixed-fps 30 --disable-vsync --path . -- --duel=mauler --autopilot --exit-on-end --max-time=240
+
 # Wreck check: kill the target at 6 s, screenshot the telescope 0.5 s later
 godot --path . -- --autostart --enemies=mauler:1 --kill-at=6 --screenshot=/tmp/wreck.png --shot-delay=6.5
 
@@ -43,4 +48,4 @@ UI check: `godot --path . -- --autostart --autopilot --show-help --pause-at=5 --
 
 ## Known quirks
 - `--screenshot` captures the main viewport, including the HUD.
-- In `--headless` mode nothing renders, but the full simulation (AI, weapons, APS, damage) runs.
+- In `--headless` mode nothing renders, but the full simulation (AI, weapons, point defense, damage) runs.

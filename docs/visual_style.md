@@ -51,7 +51,7 @@ studied at 1:02, 1:04–1:25 in 1–2 s steps, plus 0:12, 0:30, 0:45, 0:56.
 - **Rounds are dots, not lines** (user feedback 2026-12-06, twice). Each gun round is a soft
   glowing dot (`WeaponDef.tracer_dot_px`: autocannon 3.5, flak 4.5, railgun 6 px at 1080p) with
   only a faint short tail showing direction (`tracer_max_px`: autocannon 6, flak 4, railgun
-  14 px). The APS intercept is a ~60 px dash ending at the threat, not a line from the ship.
+  14 px). (The APS intercept dash went with APS, 2026-12-06.)
 - **Effects ride with their source.** Muzzle flashes, impact flashes and transient flares carry
   the velocity of the ship that made them (`FxFade.velocity`, flare `vel`); at km/s a static
   flash was left behind and looked like a second, stale projectile (user report 2026-12-06).

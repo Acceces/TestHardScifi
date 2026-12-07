@@ -55,14 +55,6 @@ enum Size { S, M, L, XL }
 ## Lens flare strength for each round in flight (0 = none). Railgun slugs use it.
 @export var tracer_flare := 0.0
 
-@export_group("APS interaction")
-## Chance that a defending APS shoots this projectile down when it engages it.
-@export var aps_intercept_chance := 0.3
-## APS charge spent to intercept it (a failed attempt costs 25% of this).
-@export var aps_cost := 5.0
-## Cannot be intercepted at all (lasers).
-@export var bypass_aps := false
-
 @export_group("Flak")
 @export var fuse_radius := 0.0
 @export var blast_radius := 0.0

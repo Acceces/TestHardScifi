@@ -26,7 +26,7 @@ func _ready() -> void:
 	mm.instance_count = count
 	multimesh = mm
 	for i in count:
-		_points.append(Vector3(randf_range(-extent, extent), randf_range(-extent, extent), randf_range(-extent, extent)))
+		_points.append(Vector3(Fx.vrand_range(-extent, extent), Fx.vrand_range(-extent, extent), Fx.vrand_range(-extent, extent)))
 
 
 func update_dust() -> void:

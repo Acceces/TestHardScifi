@@ -22,10 +22,14 @@ and can be edited in the Godot inspector.
 2. Define `hardpoints` (ids must be unique per hull), `aim_points` (≤5) and `model_parts`.
 3. Player hulls also need `default_loadout`. (The skirmish menu currently always uses "harrow".)
 
-## Adding an enemy
-1. Create a hull for it (or reuse one), then an `EnemyDef` pointing at it with `loadout`,
-   `pd_modes` and AI tuning (`docs/ai.md`).
-2. It appears automatically in the skirmish opposition list.
+## Adding an opponent (duels, 2026-12-06)
+1. Create a hull for it (or reuse one); its hardpoints follow the same size rules as the player's.
+2. Pick or create a `PilotProfile` in `data/pilots/` (range band, temperament, evasion, weapon
+   discipline, burn threshold: `docs/ai.md`).
+3. Create an `EnemyDef` in `data/enemies/` with `hull`, `loadout`, optional `loadout_variants`
+   (one of the loadouts is picked per battle), `pd_modes` and `pilot`.
+4. It appears automatically in the skirmish opponent picker. Balance it with
+   `--duel=<id> --autopilot` (`docs/duels.md`).
 
 ## Drive colours
 `HullDef.drive_color` (plume core / drive light / flare) and `drive_haze_color` (plume haze).

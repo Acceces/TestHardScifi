@@ -80,7 +80,10 @@ static func _draw_dots(canvas: CanvasItem, start: Vector2, length: float, color:
 
 
 static func _underline_control(control: Control) -> void:
-	var text: String = control.get("text")
+	var raw: Variant = control.get("text")
+	if not (raw is String):
+		return  # only text controls get the underline
+	var text: String = raw
 	if text.is_empty() or control.tooltip_text.is_empty():
 		return
 	var font := control.get_theme_font("font")

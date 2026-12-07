@@ -8,7 +8,7 @@ screen edges with 8 px gaps. The telescope panel is a separate control (`targeti
 | Element | Where | Contents |
 |---|---|---|
 | **Ribbon** | top, full width, 30 px | `TARGET name` (accent, it's the chosen thing), `RANGE`, `CLOSING` (+ = closing) \| `HOSTILES` \| `TIME`; right: `F1 Controls`, `Esc Pause` |
-| **Warning cards** | top centre under the ribbon | Cards with a red/amber stripe: RAIL CHARGE \| ship, MISSILES INBOUND \| n, APS DOWN, APS RESERVE EXHAUSTED, PROPELLANT LOW (off while propellant is unlimited), OVERHEAT. Wipe in 0.25 s, collapse 0.15 s |
+| **Warning cards** | top centre under the ribbon | Cards with a red/amber stripe: RAIL CHARGE \| ship, MISSILES INBOUND \| nTED, PROPELLANT LOW (off while propellant is unlimited), OVERHEAT. Wipe in 0.25 s, collapse 0.15 s |
 | **Ship overlay ring** | around the locked target (moved there 2026-12-05 so nothing needs a glance away from the target) | See below |
 | **Telescope panel** | bottom-right, 420 px | See `targeting.md` |
 | **Controls drawer** | top-left under the ribbon | F1. Key captions + actions |
@@ -22,9 +22,9 @@ not make the text swim) and is clamped so both columns stay on screen.
 
 | Part | Contents |
 |---|---|
-| **Arc gauges** (radius 118) | Left: APS (outer, azure) and Integrity (inner, health colour). Right: Heat (outer, amber / red when overheated) and Propellant (inner, blue). All fill bottom to top; they sweep in when the target changes |
+| **Arc gauges** (radius 118) | Left: Integrity (health colour; APS removed 2026-12-06). Right: Heat (outer, amber / red when overheated) and Propellant (inner, blue). All fill bottom to top; they sweep in when the target changes |
 | **Above** | Target name (accent) and range |
-| **Left column** | `APS`, `RESERVE`, `INTEGRITY`, `HEAT`, `PROPELLANT` (shows "Unlimited" for now) values, right-aligned against the ring, each with a colour tick matching its arc |
+| **Left column** | `PD` (point-defense mounts, and how many are engaging), `INTEGRITY`, `HEAT`, `PROPELLANT` (shows "Unlimited" for now) values, right-aligned against the ring, each with a colour tick matching its arc |
 | **Right column** | One line per weapon: group keys (accent while a group forces it), name (accent while firing/charging), ammo, status (+ `PD`), with a hairline progress bar for reload (amber) or railgun charge (accent). Then the groups: key, name, `AUTO`; accent while firing or latched |
 | **Below** | `DRIVE` and `TRACK` tags |
 
@@ -50,7 +50,7 @@ Edge-arrow labels are kept inside the screen instead of clipping at the side edg
 When the locked target is off screen (FREE camera mode, fast flybys) the overlay ring no longer falls
 back to the screen centre (where it covered your own ship): it rides the edge of its allowed
 area in the target's direction, like an edge arrow. The ring's tag row reads TRACK, MATCH (velocity matching) and the attitude hold (DRIVE and FREE
-were removed 2026-12-06 at the user's request; the plume and the camera already show them) (`HOLD`, or the active one's name: REL RETRO / REL PRO / TARGET / RETRO).
+were removed 2026-12-06 at the user's request; the plume and the camera already show them) (`HOLD`, `RETRO` while R is held).
 
 ## FREE camera mode flight aids (2026-12-06)
 `BattleHUD._draw_flight_aids`, drawn only in FREE mode (LOCK mode's nose circle, steering cross and
@@ -63,3 +63,13 @@ relative-velocity marker are hidden then). All are projected 100 km out so they 
 | Same pair in orange, `REL n m/s` | velocity relative to the locked target (burn on the X to match) |
 Velocity markers hide below 1 m/s. Enemy brackets, edge arrows and the
 target ring work as in LOCK mode. The railgun lead diamond shows in both modes.
+
+## Replay bar (2026-12-06)
+During a replay a bar at the bottom centre shows REPLAY, time / total, speed (or PAUSED / END),
+the followed ship, a progress line and the keys; the end/pause panel is hidden (`replay.md`). The
+end panel of a live battle has two prompts: R Watch replay, Enter Return to setup.
+
+## Point of view (2026-12-06)
+Everything above is drawn for `Battle.view()`: the player in a live battle, the followed ship in a
+replay (`replay.md`). Hostile / friendly colours are relative to that ship's team.
+

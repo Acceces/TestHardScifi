@@ -3,10 +3,13 @@
 | Doc | Covers |
 |---|---|
 | [vision.md](vision.md) | Pillars, reference games, the full design-decision log |
+| [replay.md](replay.md) | After-battle replay: deterministic re-simulation, controls, determinism rules |
+| [duels.md](duels.md) | Plan: the shift to one-on-one duels (decisions, phases, build order) |
 | [main_menu.md](main_menu.md) | Title screen: NEW GAME / LOAD GAME (greyed out), SKIRMISH |
 | [combat.md](combat.md) | Battle loop, frame order, start/end conditions |
 | [ships.md](ships.md) | Ship physics: main drive, rotation, destruction/wrecks, nose tracking, heat, propellant |
-| [aps.md](aps.md) | Active Protection System, APS Reserve, Integrity, damage flow |
+| [glass_cannon.md](glass_cannon.md) | Design: fragile ships, defense by not being hit (survivability onion), APS removed |
+| [aps.md](aps.md) | APS: removed 2026-12-06 (history note) |
 | [weapons.md](weapons.md) | Weapon kinds, mounts, ammo, PD mode, current stat table |
 | [weapon_groups.md](weapon_groups.md) | Customizable fire groups, trigger modes, fire at will and hit odds, rebindable keys |
 | [targeting.md](targeting.md) | Targeting computer (lead solve, arcs) and the telescope window / aim point |

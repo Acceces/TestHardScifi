@@ -33,7 +33,7 @@ const WARNING := Color("#b98d55")
 const HOSTILE := Color("#a8625b")
 const FRIENDLY := Color("#6d8aa3")
 const STAT := Color("#d9b971")
-## Special-purpose azure used over bars. Here: the APS bar (it sits "over" Integrity).
+## Special-purpose azure: point defense (PD readout, PD markers).
 const COVER := Color("#6aa2ea")
 
 # Metrics / motion ---------------------------------------------------------------

@@ -61,12 +61,13 @@ See the comments in `scripts/data/hull_def.gd`. Layout fields:
 - `model_parts`, `drive_nozzles`, `drive_scale` — placeholder visuals (`ShipModelBuilder`).
 
 ## Current hulls
-| Hull | Role | Integrity | APS / Reserve | Main drive / RCS | Turn | Hardpoints |
+Glass cannon (2026-12-06, `glass_cannon.md`): fragile hulls, no APS.
+| Hull | Role | Integrity | Main drive / RCS | Turn | Hardpoints |
 |---|---|---|---|---|---|---|
-| Harrow (player) | corvette | 300 | 120 / 400 | 540 / 54 m/s² | 70°/s | spinal L, dorsal turret M, ventral turret M, cells M |
-| Kite | interceptor | 90 | 40 / 60 | 810 / 81 m/s² | 120°/s | dorsal turret S |
-| Mauler | gunship | 260 | 140 / 300 | 360 / 36 m/s² | 45°/s | spinal XL, dorsal turret M, ventral turret M |
-| Harrier | missile boat | 150 | 80 / 150 | 495 / 50 m/s² | 60°/s | 2 launchers M, dorsal turret M |
+| Harrow (player) | corvette | 160 | 540 / 54 m/s² | 70°/s | spinal L, dorsal turret M, ventral turret M, cells M |
+| Kite | interceptor | 100 | 810 / 81 m/s² | 120°/s | dorsal turret S |
+| Mauler | gunship | 200 | 360 / 36 m/s² | 45°/s | spinal XL, dorsal turret M, ventral turret M |
+| Harrier | missile boat | 140 | 495 / 50 m/s² | 60°/s | 2 launchers M, dorsal turret M |
 
 ## Harrow model (2026-12-06)
 Rebuilt from a user reference image (a real show's ship, so only its general style was used: no

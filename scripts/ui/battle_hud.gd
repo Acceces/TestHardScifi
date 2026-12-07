@@ -18,17 +18,13 @@ const HELP_ROWS := [
 	["Shift", "Main drive: pushes along the nose"],
 	["W A S D", "RCS forward / left / back / right (camera relative)"],
 	["E / Q", "RCS up / down"],
-	["X (hold)", "Brake against the target (turns and burns)"],
-	["Z / V (hold)", "Burn along relative prograde / toward the target"],
 	["R (hold)", "Stop: turn and burn your own speed off"],
 	["Mouse", "Steer the nose"],
 	["MMB", "Nose tracking on / off"],
 	["Group keys", "Fire a group / toggle its fire at will (set in the group editor)"],
-	["Alt + mouse", "Move the aim point (telescope)"],
 	["1 - 5", "Aim presets"],
 	["Space", "Match velocity with the target (again or Shift: cancel)"],
 	["T", "Next target"],
-	["B", "Point-defense mode"],
 	["C", "Camera mode: LOCK on target / FREE (mouse-aim)"],
 	["Alt (FREE)", "Look around without steering"],
 	["Wheel", "Camera zoom (FREE: field of view)"],
@@ -41,6 +37,7 @@ var show_help := false
 
 var _root: Control
 var _markers: Control
+var _replay_bar: Control
 var _ribbon: Control
 var _warnings: Control
 ## Smoothed screen centre of the overlay ring (follows the locked target).
@@ -66,6 +63,7 @@ func _ready() -> void:
 	add_child(_root)
 
 	_markers = _full_rect_canvas(_draw_markers_and_ring)
+	_replay_bar = _full_rect_canvas(_draw_replay_bar)
 	_ribbon = _full_rect_canvas(_draw_ribbon)
 	_warnings = _full_rect_canvas(_draw_warnings)
 
@@ -93,13 +91,13 @@ func _full_rect_canvas(fn: Callable) -> Control:
 
 func _process(delta: float) -> void:
 	var vs := _root.size
-	var p := battle.player
+	var p := battle.view()
 	# Layout: panels anchored to edges with GAP margins.
 	_update_ring_pos(delta, vs)
 	_help_panel.open = show_help
 	_help_panel.full_size = Vector2(SHIP_W, UiStyle.HEADER_HEIGHT + UiStyle.PADDING * 2.0 + HELP_ROWS.size() * 20.0)
 	_help_panel.anchor_point = Vector2(UiStyle.GAP, UiStyle.HEADER_HEIGHT + UiStyle.GAP)
-	_center_panel.open = battle.paused or battle.result != ""
+	_center_panel.open = (battle.paused or battle.result != "") and battle.replay == null
 	_center_panel.full_size = Vector2(CENTER_W, 150)
 	_center_panel.anchor_point = Vector2(roundf((vs.x - CENTER_W) * 0.5), roundf(vs.y * 0.18))
 	_update_groups_editor(delta, vs)
@@ -109,20 +107,35 @@ func _process(delta: float) -> void:
 		_target_anim = 0.0
 	_target_anim = minf(_target_anim + delta / UiStyle.DRAWER_TIME, 1.0)
 	_update_warnings(delta)
+	# Spectator (replay free camera): no single cockpit, so hide the POV-only parts.
+	var spec := spectator()
+	targeting.visible = not spec
+	_warnings.visible = not spec
 	targeting.update_view()
 	_markers.queue_redraw()
 	_ribbon.queue_redraw()
 	_warnings.queue_redraw()
+	if _replay_bar:
+		_replay_bar.visible = battle.replay != null
+		_replay_bar.queue_redraw()
 
 
 # ------------------------------------------------------------------ ribbon
+
+## Replay free camera: a neutral spectator view of both sides instead of one ship's cockpit.
+func spectator() -> bool:
+	return battle.replay != null and battle.camera.freecam
+
 
 func _draw_ribbon(c: Control) -> void:
 	var w := c.size.x
 	var h := UiStyle.HEADER_HEIGHT
 	c.draw_rect(Rect2(0, 0, w, h), UiStyle.RIBBON, true)
 	c.draw_rect(Rect2(0, h - 1.0, w, 1.0), UiStyle.FRAME, true)
-	var p := battle.player
+	if spectator():
+		_draw_spectator_ribbon(c)
+		return
+	var p := battle.view()
 	var x := 14.0
 	var t := p.target
 	if t and t.alive:
@@ -149,7 +162,7 @@ func _draw_ribbon(c: Control) -> void:
 ## Indices of groups that have at least one member.
 func _used_groups() -> Array[int]:
 	var out: Array[int] = []
-	var p := battle.player
+	var p := battle.view()
 	for i in p.groups.size():
 		if not p.groups[i].members.is_empty():
 			out.append(i)
@@ -177,7 +190,7 @@ func _draw_center_panel(c: Control, full: Vector2) -> void:
 	var colours := {"victory": UiStyle.GOOD, "defeat": UiStyle.HOSTILE}
 	var title := "Paused" if battle.result == "" else String(titles.get(battle.result, battle.result))
 	UiStyle.draw_title(c, Vector2(UiStyle.PADDING, 20), title, colours.get(battle.result, UiStyle.TEXT_STRONG))
-	var p := battle.player
+	var p := battle.view()
 	var total := 0
 	var down := 0
 	for s in battle.ships:
@@ -194,7 +207,7 @@ func _draw_center_panel(c: Control, full: Vector2) -> void:
 	])
 	UiStyle.draw_rule(c, Vector2(UiStyle.PADDING, y + 16), full.x - UiStyle.PADDING * 2.0)
 	# Key prompts as an equal-width row.
-	var prompts: Array = [["Enter", "Return to setup"]] if battle.result != "" else [["Esc", "Resume"], ["Enter", "Abort battle"]]
+	var prompts: Array = [["R", "Watch replay"], ["Enter", "Return to setup"]] if battle.result != "" else [["Esc", "Resume"], ["Enter", "Abort battle"]]
 	var gap := 6.0
 	var bw := (full.x - UiStyle.PADDING * 2.0 - gap * (prompts.size() - 1)) / prompts.size()
 	for i in prompts.size():
@@ -252,7 +265,7 @@ func _update_groups_editor(delta: float, vs: Vector2) -> void:
 # ------------------------------------------------------------------ warnings
 
 func _current_warnings() -> Array:
-	var p := battle.player
+	var p := battle.view()
 	var out: Array = []
 	for s in battle.enemies_of(p):
 		for m in s.mounts:
@@ -261,10 +274,6 @@ func _current_warnings() -> Array:
 	var inbound := battle.missiles_targeting(p)
 	if inbound > 0:
 		out.append(["missiles", "Missiles inbound  |  %d" % inbound, UiStyle.HOSTILE])
-	if p.aps <= 0.0:
-		out.append(["aps", "APS down", UiStyle.HOSTILE])
-	elif p.aps_reserve <= 0.0:
-		out.append(["reserve", "APS reserve exhausted", UiStyle.WARNING])
 	if not Ship.UNLIMITED_PROPELLANT and p.propellant < p.hull.propellant_dv * 0.15:
 		out.append(["prop", "Propellant low", UiStyle.WARNING])
 	if p.overheated:
@@ -326,7 +335,7 @@ func _project(world: Vector3) -> Variant:
 ## marker (where the nose points now), and prograde / retrograde markers for the ship's own
 ## velocity (with speed) and for its velocity relative to the locked target (target orange).
 func _draw_flight_aids(c: Control) -> void:
-	var p := battle.player
+	var p := battle.view()
 	if not p.alive:
 		return
 	var far := 100000.0
@@ -373,7 +382,7 @@ func _vel_markers(c: Control, pos: Vector3, v: Vector3, col: Color, label: Strin
 
 func _draw_markers(c: Control) -> void:
 	var vs := c.size
-	var p := battle.player
+	var p := battle.view()
 	var screen := Rect2(Vector2.ZERO, vs).grow(-30)
 	for s in battle.ships:
 		if s == p or not s.alive:
@@ -441,6 +450,9 @@ func _draw_markers(c: Control) -> void:
 
 
 func _draw_markers_and_ring(c: Control) -> void:
+	if spectator():
+		_draw_spectator(c)
+		return
 	if battle.camera.free_mode:
 		_draw_flight_aids(c)
 	_draw_markers(c)
@@ -452,7 +464,7 @@ func _draw_markers_and_ring(c: Control) -> void:
 ## The ring sits on the locked target (or the screen centre without one), smoothed so
 ## camera shake doesn't make the text swim, and clamped so the columns stay on screen.
 func _update_ring_pos(delta: float, vs: Vector2) -> void:
-	var p := battle.player
+	var p := battle.view()
 	var want := vs * 0.5
 	var lo := Vector2(UiStyle.GAP + LEFT_W + RING_GAP + RING_R, UiStyle.HEADER_HEIGHT + 60.0 + RING_R)
 	var hi := Vector2(vs.x - UiStyle.GAP - RIGHT_W - RING_GAP - RING_R, vs.y - 90.0 - RING_R)
@@ -485,6 +497,131 @@ func _hold_tag() -> String:
 	return "HOLD"
 
 
+# ------------------------------------------------------------------ spectator (replay free cam)
+
+const SPEC_CARD_W := 330.0
+
+
+## The two sides of the duel: the player and the first opponent (first other-team ship).
+func _sides() -> Array:
+	var a := battle.player
+	var b: Ship = null
+	for s in battle.ships:
+		if s.team != a.team:
+			b = s
+			break
+	return [a, b]
+
+
+func _side_color(s: Ship) -> Color:
+	return UiStyle.FRIENDLY if s.team == battle.player.team else UiStyle.HOSTILE
+
+
+func _draw_spectator_ribbon(c: Control) -> void:
+	var sides := _sides()
+	var a: Ship = sides[0]
+	var b: Ship = sides[1]
+	var x := UiStyle.draw_readouts_left(c, 14.0, 19, [["Spectator", "%s vs %s" % [a.display_name, b.display_name if b else "-"]]])
+	if b:
+		var d := a.global_position.distance_to(b.global_position)
+		var closing := (a.velocity - b.velocity).dot((b.global_position - a.global_position).normalized())
+		UiStyle.draw_readouts_left(c, x + 14.0, 19, [["Range", "%.2f km" % (d / 1000.0)], ["Closing", "%+.0f m/s" % closing]])
+	var secs := int(battle.elapsed)
+	UiStyle.draw_readouts_right(c, c.size.x - 14.0, 19, [["Time", "%d:%02d" % [secs / 60, secs % 60]]])
+
+
+func _draw_spectator(c: Control) -> void:
+	var vs := c.size
+	var sides := _sides()
+	# World markers: both ships the same way, in their side colour.
+	var screen := Rect2(Vector2.ZERO, vs).grow(-30)
+	for s: Ship in battle.ships:
+		var col := _side_color(s)
+		if not s.alive:
+			col = Color(col, 0.4)
+		var sp: Variant = _project(s.global_position)
+		if sp == null or not screen.has_point(sp):
+			_edge_arrow(c, s.global_position, vs, col, s.display_name)
+			continue
+		var v := sp as Vector2
+		var edge: Variant = _project(s.global_position + battle.camera.global_basis.x * s.radius())
+		var r := 12.0
+		if edge != null:
+			r = maxf((edge as Vector2).distance_to(v), 12.0)
+		_bracket(c, v, r + 6.0, col)
+		_stext(c, v + Vector2(-80, -r - 14.0), s.display_name, col.lerp(UiStyle.TEXT_STRONG, 0.3), 11, true, HORIZONTAL_ALIGNMENT_CENTER, 160)
+		if s.alive:
+			UiStyle.draw_bar(c, Rect2(v + Vector2(-30, r + 10.0), Vector2(60, 3)), s.integrity / s.hull.max_integrity, UiStyle.health_color(s.integrity / s.hull.max_integrity))
+	for pr in battle.projectiles:
+		if not pr.alive or not pr.is_missile:
+			continue
+		var mp: Variant = _project(pr.global_position)
+		if mp == null:
+			continue
+		var mc := UiStyle.FRIENDLY if pr.team == battle.player.team else UiStyle.HOSTILE
+		var mv := mp as Vector2
+		c.draw_polyline(PackedVector2Array([mv + Vector2(0, -4), mv + Vector2(4, 3), mv + Vector2(-4, 3), mv + Vector2(0, -4)]), mc, 1.0)
+	# Side cards: left = player side, right = opponent.
+	var top := UiStyle.HEADER_HEIGHT + UiStyle.GAP
+	if sides[0]:
+		_spectator_card(c, Vector2(UiStyle.GAP, top), sides[0], false)
+	if sides[1]:
+		_spectator_card(c, Vector2(vs.x - UiStyle.GAP - SPEC_CARD_W, top), sides[1], true)
+
+
+## One side's card: name, hull, Integrity / heat bars, weapons with live status.
+func _spectator_card(c: Control, pos: Vector2, s: Ship, right: bool) -> void:
+	var col := _side_color(s)
+	var h := 80.0 + s.mounts.size() * 18.0
+	var r := Rect2(pos, Vector2(SPEC_CARD_W, h))
+	c.draw_rect(r, Color(UiStyle.PANEL, 0.9), true)
+	UiStyle.draw_frame(c, r)
+	c.draw_rect(Rect2(r.position, Vector2(3, r.size.y)) if not right else Rect2(Vector2(r.end.x - 3, r.position.y), Vector2(3, r.size.y)), col, true)
+	var x := r.position.x + 14.0
+	var w := SPEC_CARD_W - 28.0
+	var state := "" if s.alive else "  DESTROYED"
+	UiStyle.draw_title(c, Vector2(x, r.position.y + 22), s.display_name.to_upper() + state, col.lerp(UiStyle.TEXT_STRONG, 0.35))
+	UiStyle.draw_label(c, Vector2(x, r.position.y + 38), s.hull.class_label, UiStyle.TEXT_MUTED)
+	var y := r.position.y + 50.0
+	for row: Array in [["Integrity", s.integrity, s.hull.max_integrity, UiStyle.health_color(s.integrity / s.hull.max_integrity)],
+			["Heat", s.heat, s.hull.heat_capacity, UiStyle.HOSTILE if s.overheated else UiStyle.WARNING]]:
+		UiStyle.draw_label(c, Vector2(x, y + 7), String(row[0]), UiStyle.TEXT_MUTED)
+		UiStyle.draw_bar(c, Rect2(x + 70, y + 2, w - 130, 4), float(row[1]) / maxf(float(row[2]), 1.0), row[3])
+		UiStyle.draw_text(c, Vector2(x + w - 52, y + 8), "%d / %d" % [int(row[1]), int(row[2])], UiStyle.TEXT, 11)
+		y += 12.0
+	y += 8.0
+	for m in s.mounts:
+		var st := m.status_text()
+		var st_col := UiStyle.ACCENT_TEXT if (m.laser_active or m.charging or st == "PD ENGAGING") else (UiStyle.GOOD if st == "READY" else UiStyle.TEXT_FAINT)
+		UiStyle.draw_text(c, Vector2(x, y + 12), m.def.display_name, UiStyle.TEXT, 12)
+		UiStyle.draw_label(c, Vector2(x, y + 11), st, st_col, HORIZONTAL_ALIGNMENT_RIGHT, w)
+		y += 18.0
+
+
+## Replay status (docs/replay.md): a panel at the bottom centre with time, speed, pause, the
+## followed ship, and the replay keys.
+func _draw_replay_bar(c: Control) -> void:
+	var rp := battle.replay
+	if rp == null:
+		return
+	var w := 620.0
+	# Bottom centre: the top is where warnings appear.
+	var r := Rect2(roundf((c.size.x - w) * 0.5), c.size.y - 52.0 - UiStyle.GAP * 2.0, w, 52.0)
+	c.draw_rect(r, UiStyle.BACKGROUND, true)
+	UiStyle.draw_frame(c, r)
+	var cur := int(battle.elapsed)
+	var tot := int(rp.duration())
+	var state := "PAUSED" if battle.replay_paused else ("END" if battle._replay_done else "%sx" % ("%.2f" % battle.replay_speed).rstrip("0").rstrip("."))
+	var follow := "Fight centre  (free cam)" if battle.camera.freecam else battle.view().display_name
+	UiStyle.draw_title(c, r.position + Vector2(12, 20), "REPLAY", UiStyle.ACCENT_TEXT)
+	UiStyle.draw_readouts_left(c, r.position.x + 92, r.position.y + 20, [["Time", "%d:%02d / %d:%02d" % [cur / 60, cur % 60, tot / 60, tot % 60]], ["Speed", state], ["Follow", follow]])
+	# Progress bar.
+	var frac := clampf(battle.elapsed / maxf(rp.duration(), 0.01), 0.0, 1.0)
+	c.draw_rect(Rect2(r.position + Vector2(12, 28), Vector2(w - 24, 2)), UiStyle.BAR_TRACK, true)
+	c.draw_rect(Rect2(r.position + Vector2(12, 28), Vector2((w - 24) * frac, 2)), UiStyle.ACCENT, true)
+	UiStyle.draw_label(c, r.position + Vector2(12, 45), "Space pause  |  ← → speed  |  Tab ship  |  C camera  |  F free cam  |  Backspace restart  |  Esc exit", UiStyle.TEXT_MUTED)
+
+
 ## Text with a 1 px dark shadow so it reads over stars, plumes and hulls.
 func _stext(c: Control, pos: Vector2, text: String, color: Color, size := 12, caps := false, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
 	var font := UiStyle.label_font() if caps else UiStyle.body_font()
@@ -500,23 +637,41 @@ func _gauge(c: Control, center: Vector2, radius: float, start: float, span: floa
 		c.draw_arc(center, radius, start, start + span * k, 32, color, 3.0, true)
 
 
+## Point-defense mounts (PD mode on) on ship `s`.
+func _pd_mounts(s: Ship) -> int:
+	var n := 0
+	for m in s.mounts:
+		if m.pd_mode:
+			n += 1
+	return n
+
+
+## "2 mounts" / "2 | 1 engaging" / "None".
+func _pd_status(s: Ship) -> String:
+	var n := _pd_mounts(s)
+	if n == 0:
+		return "None"
+	var busy := 0
+	for m in s.mounts:
+		if m.pd_mode and m.engaged_target is Projectile:
+			busy += 1
+	return "%d  |  %d engaging" % [n, busy] if busy > 0 else "%d mount%s" % [n, "" if n == 1 else "s"]
+
+
 func _draw_ring(c: Control) -> void:
-	var p := battle.player
+	var p := battle.view()
 	if not p.alive:
 		return
 	var h := p.hull
 	var ctr := _ring_pos.round()
 	var t := p.target
-	var aps_r := p.aps / h.max_aps
 	var int_r := p.integrity / h.max_integrity
 	var heat_r := p.heat / h.heat_capacity
 	var prop_r := p.propellant / h.propellant_dv
 	var int_col := UiStyle.health_color(int_r)
 	var heat_col := UiStyle.HOSTILE if p.overheated else UiStyle.WARNING
-	# Gauges fill bottom -> top. Left: APS (outer), integrity (inner).
-	# Right: heat (outer), propellant (inner).
-	_gauge(c, ctr, RING_R, PI * 0.75, PI * 0.5, aps_r, UiStyle.COVER)
-	_gauge(c, ctr, RING_R - 7.0, PI * 0.75, PI * 0.5, int_r, int_col)
+	# Gauges fill bottom -> top. Left: integrity. Right: heat (outer), propellant (inner).
+	_gauge(c, ctr, RING_R, PI * 0.75, PI * 0.5, int_r, int_col)
 	_gauge(c, ctr, RING_R, PI * 0.25, -PI * 0.5, heat_r, heat_col)
 	_gauge(c, ctr, RING_R - 7.0, PI * 0.25, -PI * 0.5, prop_r, UiStyle.FRIENDLY)
 
@@ -538,8 +693,7 @@ func _draw_ring(c: Control) -> void:
 	# Left column: ship status, right-aligned against the ring; colour ticks match the arcs.
 	var lx := ctr.x - RING_R - RING_GAP
 	var rows: Array = [
-		["APS", "%s / %s" % [UiStyle.fmt_int(p.aps), UiStyle.fmt_int(h.max_aps)], UiStyle.COVER, UiStyle.TEXT_STRONG if p.aps > 0.0 else UiStyle.HOSTILE],
-		["Reserve", UiStyle.fmt_int(p.aps_reserve), UiStyle.COVER.darkened(0.35), UiStyle.TEXT_STRONG if p.aps_reserve > 0.0 else UiStyle.HOSTILE],
+		["PD", _pd_status(p), UiStyle.COVER, UiStyle.TEXT_STRONG if _pd_mounts(p) > 0 else UiStyle.TEXT_FAINT],
 		["Integrity", "%s / %s" % [UiStyle.fmt_int(p.integrity), UiStyle.fmt_int(h.max_integrity)], int_col, UiStyle.TEXT_STRONG],
 		["Heat", "OVERHEAT" if p.overheated else "%d%%" % int(heat_r * 100.0), heat_col, UiStyle.HOSTILE if p.overheated else UiStyle.TEXT_STRONG],
 		["Propellant", "Unlimited" if Ship.UNLIMITED_PROPELLANT else "%s m/s" % UiStyle.fmt_int(p.propellant), UiStyle.FRIENDLY, UiStyle.TEXT_STRONG if prop_r > 0.15 else UiStyle.WARNING],

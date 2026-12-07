@@ -52,7 +52,7 @@ func _ready() -> void:
 	var soon := Tooltips.compose("The campaign is not built yet.", [], ["Only the combat layer exists for now"])
 	col.add_child(_entry("New game", "Start a campaign across the orbital chart", false, soon))
 	col.add_child(_entry("Load game", "Continue a saved campaign", false, soon))
-	col.add_child(_entry("Skirmish", "Combat test bench: fit the ship, pick the opposition, fight", true, ""))
+	col.add_child(_entry("Skirmish", "Duel test bench: fit the ship, pick an opponent, fight", true, ""))
 
 
 func _entry(title: String, caption: String, enabled: bool, tooltip: String) -> Button:

@@ -7,9 +7,9 @@ extends RefCounted
 const FAW_CONFIDENCE := 0.5
 ## AI ships hold every trigger but skip shots below these odds (no autocannon spray at 15 km).
 const AI_MIN_CONFIDENCE := 0.1
-## Share of a target's main-drive acceleration assumed available for sideways dodging
-## (it has to turn first). Used by the hit-odds estimate.
-const DODGE_ACCEL_FRACTION := 0.25
+## Sideways acceleration a target is assumed to dodge with: its RCS (no turn needed), or this
+## share of its main drive if that is more (it has to turn first). Used by the hit odds.
+const DODGE_ACCEL_FRACTION := 0.15
 ## Temporary (2026-12-06, user request): reserves never run out; magazines still reload.
 ## Set false to restore WeaponDef.total_ammo per battle.
 const UNLIMITED_AMMO := true
@@ -110,8 +110,10 @@ func update_fire(dt: float) -> void:
 	var wants := pd_engaging
 	if not wants and fire_level > 0 and (free_fire or ripple_token):
 		wants = fire_level >= 2 or confidence >= FAW_CONFIDENCE or (charging and def.charge_time > 0.0)
-		if ship.ai_fire_all and confidence < AI_MIN_CONFIDENCE and not charging:
-			wants = false
+		if ship.ai_fire_all and not charging:
+			var min_odds := ship.ai_railgun_min_odds if def.charge_time > 0.0 else ship.ai_min_odds
+			if confidence < maxf(min_odds, AI_MIN_CONFIDENCE) or ship.ai_hold_fire:
+				wants = false
 	if def.charge_time > 0.0:
 		_tick_charge(dt, wants)
 	elif wants and can_fire():
@@ -236,7 +238,7 @@ func _estimate_confidence(dist: float) -> float:
 	var size := t.radius() * 0.6
 	var spread_miss := dist * tan(deg_to_rad(def.spread_deg))
 	# Without RCS a target dodges by turning and burning: allow a fraction of its main drive.
-	var dodge := 0.5 * t.hull.main_accel * DODGE_ACCEL_FRACTION * lead_time * lead_time
+	var dodge := 0.5 * maxf(t.hull.rcs_accel, t.hull.main_accel * DODGE_ACCEL_FRACTION) * lead_time * lead_time
 	return clampf(size / maxf(spread_miss + dodge, 0.01), 0.0, 1.0)
 
 
@@ -323,7 +325,8 @@ func _fire_laser(dt: float) -> void:
 	if dist > def.falloff_start:
 		falloff = clampf(1.0 - (dist - def.falloff_start) / (def.max_range - def.falloff_start), 0.0, 1.0)
 	t.take_damage(def.damage * falloff * dt, hit)
-	if randf() < dt * 10.0:
+	ship.battle.record_damage(ship.team, def.id, def.damage * falloff * dt, false)
+	if Fx.vrandf() < dt * 10.0:
 		# Ablation: a few hot sparks boiling off the hull.
 		ship.battle.spawn_debris(hit, t.velocity, (m - hit).normalized(), 3, Vector2(10, 40), 50.0, Vector2(0.15, 0.4), Color(1.0, 0.6, 0.3), 4.0, 0.08, false)
 

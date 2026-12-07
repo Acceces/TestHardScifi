@@ -35,22 +35,23 @@ holds it; if it is only in engaged ripple groups, it waits for that group's ripp
 
 **Hit odds** (`WeaponMount._estimate_confidence`):
 - unguided rounds: `target size / (dispersion miss at range + dodge distance during the
-  round's flight time)`, the dodge being a sideways burn at 25% of the target's main drive
-  (`DODGE_ACCEL_FRACTION`: it has to turn before it can burn) — so fire at will holds fire at long range against agile targets and
+  round's flight time)`, the dodge being the target's RCS, or 15% of its main drive if that is
+  more (`DODGE_ACCEL_FRACTION`; it would have to turn before burning). Re-tuned 2026-12-06: the
+  old 25%-of-main-drive model made railgun odds so low the AI never fired — so fire at will holds fire at long range against agile targets and
   opens up as the range closes or against sluggish ships;
 - lasers: good only inside full-power range (`falloff_start`);
 - missiles: good within 70% of max range;
 - point-defense targets: always good.
 
 The HUD shows **LOW ODDS** on a weapon whose group is on fire at will but is holding fire.
-Point-defense mode (B) is independent of groups: a PD mount always engages incoming missiles.
+Point-defense mode (set per mount in the loadout) is independent of groups: a PD mount always engages incoming missiles.
 
 ## Keys
 Every group has two key slots in the editor: **Fire** and **Auto** (fire-at-will toggle).
 Both start unbound (`--`). Click a slot, then press any key or mouse button (wheel excluded).
 Esc cancels, Backspace unbinds. If another group already uses that input, it moves here and
 that slot gets this slot's old key (a swap, or unbound if this slot was empty). Inputs used by
-fixed controls (movement, Space, B, Esc...) are refused with the reason shown.
+fixed controls (movement, Space, Esc...) are refused with the reason shown.
 Bindings live in the group config (in memory for the session, carried between battles); they
 are not saved to disk.
 

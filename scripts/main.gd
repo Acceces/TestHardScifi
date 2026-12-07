@@ -5,6 +5,8 @@ extends Node
 ## Debug command-line flags (after `--`), see docs/debugging.md:
 ##   --autostart          launch the default skirmish immediately
 ##   --skirmish           open the skirmish setup instead of the main menu
+##   --duel=ID            --autostart against exactly one opponent ID (prints a fight summary)
+##   --replay-test        after the battle, replay it at full speed and report MATCH / MISMATCH
 ##   --autopilot          the player ship is flown by the AI (unattended tests)
 ##   --log                print a ship-state line every 2 s
 ##   --enemies=a:1,b:2    override the enemy group for --autostart
@@ -35,7 +37,10 @@ func _ready() -> void:
 	_transition = ScreenTransition.new()
 	add_child(_transition)
 	# The menu starts blank; --autostart uses a filled test configuration.
-	config = SkirmishMenu.test_config() if _args.has("autostart") else SkirmishMenu.default_config()
+	config = SkirmishMenu.test_config() if (_args.has("autostart") or _args.has("duel")) else SkirmishMenu.default_config()
+	if _args.has("duel"):
+		config["enemies"] = {String(_args["duel"]): 1}
+		_args["autostart"] = ""
 	if _args.has("enemies"):
 		var e := {}
 		for pair: String in String(_args["enemies"]).split(","):
@@ -107,7 +112,9 @@ func start_battle(cfg: Dictionary) -> void:
 	b.debug_show_help = _args.has("show-help")
 	b.debug_groups_faw = _args.has("groups-faw")
 	b.debug_sun_ahead = _args.has("sun-ahead")
+	b.debug_record_checks = _args.has("replay-test")
 	b.finished.connect(_on_battle_finished)
+	b.replay_requested.connect(func(d: ReplayData) -> void: start_replay(d))
 	_swap(b)
 	if _args.has("kill-at"):
 		# Debug: destroy the player's target at T seconds (wreck / break-apart checks).
@@ -118,6 +125,19 @@ func start_battle(cfg: Dictionary) -> void:
 		get_tree().create_timer(float(_args["pause-at"])).timeout.connect(func() -> void:
 			if is_instance_valid(b):
 				b.paused = true)
+
+
+## Re-simulate a recorded battle (docs/replay.md). `check` = run it at full speed and quit with a
+## MATCH / MISMATCH report (--replay-test).
+func start_replay(data: ReplayData, check := false) -> void:
+	var b := Battle.new()
+	b.name = "Replay"
+	b.replay = data
+	b.replay_check = check
+	b.debug_log = _args.has("log")
+	b.finished.connect(_on_battle_finished)
+	b.replay_requested.connect(func(d: ReplayData) -> void: start_replay(d))
+	_swap(b)
 
 
 func _on_battle_finished(result: String) -> void:
@@ -154,8 +174,19 @@ func _parse_args() -> void:
 				return
 			var b := _current as Battle
 			# --max-time=N (battle seconds) caps soak runs that stall into a standoff.
+			if b.replay != null:
+				return
+			if _args.has("replay-test"):
+				# Original battle done (or cut off): replay it and let the replay report.
+				var cut := _args.has("max-time") and b.elapsed >= float(_args["max-time"])
+				if (b.result != "" and b._recording_done) or cut:
+					b._finish_recording()
+					print("[Main] replay test: %d steps recorded, result %s" % [b.recording.dts.size(), b.recording.result])
+					start_replay(b.recording, true)
+				return
 			if b.result == "" and _args.has("max-time") and b.elapsed >= float(_args["max-time"]):
 				print("[Battle] stopped: max-time %ss reached" % _args["max-time"])
+				b.print_summary()
 				get_tree().quit()
 			elif b.result != "":
 				get_tree().quit())

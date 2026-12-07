@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="PilotProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/pilot_profile.gd" id="1_pp"]
+
+[resource]
+script = ExtResource("1_pp")
+id = "average"
+display_name = "Average pilot"
+description = "Stand-in for a player: middle range, middling reactions (autopilot / tests)."
+range_min = 4000.0
+range_max = 9000.0
+max_closing = 500.0
+burn_threshold = 320.0
+aggression = 0.5
+caution = 0.5
+dodge_chance = 0.60
+reaction_time = 0.45
+jink_interval = Vector2(2, 4)
+jink_strength = 0.5
+face_target = true
+min_odds = 0.08
+railgun_min_odds = 0.15
+heat_ceiling = 0.8
+aim_error = 10.0

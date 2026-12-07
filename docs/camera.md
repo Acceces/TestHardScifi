@@ -41,7 +41,7 @@ Replaced the earlier hold-C free look. `BattleCamera.free_mode`, switched by `Pl
 Each battle starts in LOCK; the mode is kept when the battle ends.
 
 **LOCK** (default) is everything above: telephoto 6.5° chase camera on the locked target, mouse
-steers the nose (with Alt moving the aim point, middle mouse nose tracking), wheel = distance.
+steers the nose (middle mouse nose tracking), wheel = distance.
 
 **FREE**:
 - Mouse motion moves the camera freely around the ship (`free_rotate`, 0.003 rad/px, kept off the
@@ -55,8 +55,8 @@ steers the nose (with Alt moving the aim point, middle mouse nose tracking), whe
   zooms between 15° and 60° (`free_fov`). Distance, offsets and FOV blend smoothly on switching
   (`_mode_k`), and switching back to LOCK pans to the target over the usual 0.6 s.
 - Weapons are unchanged: fire control keeps engaging the locked target.
-- Attitude holds (X / Z / V / R, `controls.md`) override mouse-aim while held, so you can brake
-  or point at the target without swinging the camera round.
+- The stop hold (R, `controls.md`) overrides mouse-aim while held, so you can brake without
+  swinging the camera round.
 - HUD: flight aids instead of LOCK's steering markers (`hud.md`). No mode tag.
 
 ## Lens flares (`scripts/battle/lens_flares.gd`, added 2026-12-05)
@@ -79,7 +79,7 @@ Over everything 3D (still under the HUD), `CameraGrade` adds film grain and a vi
 | Railgun discharges | 0.25 s | yes |
 | Impacts on ships (`Battle.spawn_impact`) | damage / 70, 0.25–0.8, 0.25 s, rides with the target | no |
 | Flak bursts | 0.35, 0.2 s | no |
-| Rounds and missiles shot down (APS, PD fire, flak; `Battle.add_kill_flare`) | missiles 1.0 for 0.4 s, rounds 0.65 for 0.3 s; APS kills white, PD/flak kills warm; rides with the fragments. Raised from 0.2–0.3 on 2026-12-06 so kills read | missiles only |
+| Rounds and missiles shot down (PD fire, flak, interceptors; `Battle.add_kill_flare`) | missiles 1.0 for 0.4 s, rounds 0.65 for 0.3 s; PD/flak kills warm; rides with the fragments. Raised from 0.2–0.3 on 2026-12-06 so kills read | missiles only |
 
 `Battle.add_flare(pos, color, strength, life)` adds a transient source. `LensFlares.strength`
 scales everything (0 disables). Flares are not occluded except the sun.

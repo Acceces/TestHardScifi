@@ -1,7 +1,7 @@
 class_name Ship
 extends Node3D
 ## A combat spacecraft. Controllers (PlayerController / AIController) write the control
-## inputs below every frame; Battle then calls tick(). See docs/ships.md and docs/aps.md.
+## inputs below every frame; Battle then calls tick(). See docs/ships.md and docs/glass_cannon.md.
 
 signal destroyed(ship: Ship)
 
@@ -20,8 +20,6 @@ var throttle_cap := 1.0
 ## Desired RCS translation in world space, length <= 1 (W/A/S/D/Q/E). AI ships leave it zero.
 var thrust_input := Vector3.ZERO
 var integrity := 0.0
-var aps := 0.0
-var aps_reserve := 0.0
 var heat := 0.0
 var overheated := false
 var propellant := 0.0
@@ -40,8 +38,13 @@ var main_drive := false
 var tracking := false
 ## Player-configured fire groups (FireGroup). The controller sets held/latched.
 var groups: Array[FireGroup] = []
-## AI ships simply hold every trigger.
+## AI ships simply hold every trigger...
 var ai_fire_all := false
+## ...but fire only above these hit odds (guns / missiles, and railgun charges), and not at all
+## (except point defense) while ai_hold_fire is set (heat ceiling). Set by AIController.
+var ai_min_odds := 0.1
+var ai_railgun_min_odds := 0.1
+var ai_hold_fire := false
 ## Orientation the attitude controller steers toward.
 var desired_basis := Basis.IDENTITY
 var target: Ship
@@ -51,8 +54,6 @@ var aim_local := Vector3.ZERO
 # --- derived / visual
 var drive_throttle := 0.0
 var last_accel := Vector3.ZERO
-var _aps_cooldown := 0.0
-var _aps_regen_timer := 0.0
 var _model: Node3D
 var _plumes: Array[Node3D] = []
 var _drive_light: OmniLight3D
@@ -65,8 +66,6 @@ func setup(p_battle: Battle, p_hull: HullDef, loadout: Dictionary, pd_modes: Dic
 	team = p_team
 	display_name = p_name
 	integrity = hull.max_integrity
-	aps = hull.max_aps
-	aps_reserve = hull.aps_reserve
 	propellant = hull.propellant_dv
 	for hp: Dictionary in hull.hardpoints:
 		var wid: String = String(loadout.get(hp["id"], ""))
@@ -208,36 +207,15 @@ func _update_systems(dt: float) -> void:
 		overheated = true
 	elif overheated and heat <= hull.heat_capacity * 0.4:
 		overheated = false
-	_aps_cooldown -= dt
-	_aps_regen_timer -= dt
-	if _aps_regen_timer <= 0.0 and aps < hull.max_aps and aps_reserve > 0.0:
-		var amount := minf(minf(hull.aps_regen_rate * dt, hull.max_aps - aps), aps_reserve)
-		aps += amount
-		aps_reserve -= amount
 
 
-# ------------------------------------------------------------------ APS & damage
-
-func aps_ready() -> bool:
-	return alive and aps > 0.0 and _aps_cooldown <= 0.0
-
-
-## One interception attempt against projectile `p`. Returns true if it was shot down.
-func aps_try_intercept(p: Projectile) -> bool:
-	_aps_cooldown = hull.aps_intercept_interval
-	_aps_regen_timer = hull.aps_regen_delay
-	if randf() < p.def.aps_intercept_chance:
-		aps = maxf(aps - p.def.aps_cost, 0.0)
-		return true
-	aps = maxf(aps - p.def.aps_cost * 0.25, 0.0)
-	return false
-
+# ------------------------------------------------------------------ damage
+# (No APS since 2026-12-06: defense is fitted point defense and not being hit; docs/glass_cannon.md.)
 
 func take_damage(amount: float, at: Vector3) -> void:
 	if not alive or amount <= 0.0:
 		return
 	integrity -= amount
-	_aps_regen_timer = hull.aps_regen_delay
 	battle.on_ship_hit(self, amount, at)
 	if integrity <= 0.0:
 		integrity = 0.0
@@ -269,10 +247,10 @@ func _break_apart() -> void:
 	for mi: MeshInstance3D in parts:
 		zmin = minf(zmin, mi.position.z)
 		zmax = maxf(zmax, mi.position.z)
-	var n := randi_range(4, 6)
+	var n := Fx.vrng.randi_range(4, 6)
 	var cuts: Array[float] = []
 	for i in n - 1:
-		cuts.append(lerpf(zmin, zmax, (float(i) + randf_range(0.6, 1.4)) / float(n)))
+		cuts.append(lerpf(zmin, zmax, (float(i) + Fx.vrand_range(0.6, 1.4)) / float(n)))
 	cuts.sort()
 	var chunks: Array = []
 	for i in n:
@@ -282,7 +260,7 @@ func _break_apart() -> void:
 		while k < cuts.size() and mi.position.z > cuts[k]:
 			k += 1
 		# Small bits sometimes tear loose on their own.
-		if randf() < 0.3 and parts.size() > 4:
+		if Fx.vrandf() < 0.3 and parts.size() > 4:
 			chunks.append([mi])
 		else:
 			chunks[k].append(mi)
@@ -298,12 +276,12 @@ func _break_apart() -> void:
 		battle.add_wreck(w)
 		w.global_transform = Transform3D(global_basis, global_transform * local)
 		var out := (w.global_position - centre)
-		out = out.normalized() if out.length_squared() > 1.0 else FireControl.random_unit()
+		out = out.normalized() if out.length_squared() > 1.0 else Fx.vrand_unit()
 		var small := chunk.size() <= 2
 		# Violent (2026-12-06): chunks are blown out hard and tumble fast; small bits fastest.
-		var kick := out * randf_range(50.0, 130.0) * (2.0 if small else 1.0) + FireControl.random_unit() * 25.0
-		var spin := FireControl.random_unit() * randf_range(0.8, 2.2) * (2.5 if small else 1.0)
-		w.setup(battle, chunk, velocity + kick, spin, randf_range(0.7, 1.0))
+		var kick := out * Fx.vrand_range(50.0, 130.0) * (2.0 if small else 1.0) + Fx.vrand_unit() * 25.0
+		var spin := Fx.vrand_unit() * Fx.vrand_range(0.8, 2.2) * (2.5 if small else 1.0)
+		w.setup(battle, chunk, velocity + kick, spin, Fx.vrand_range(0.7, 1.0))
 
 
 # ------------------------------------------------------------------ geometry
@@ -433,7 +411,7 @@ func _update_rcs(dt: float) -> void:
 		mi.visible = k > 0.03
 		if mi.visible:
 			var d: Vector3 = j[2]
-			var length := hull.rcs_jet_length * k * randf_range(0.85, 1.15)
+			var length := hull.rcs_jet_length * k * Fx.vrand_range(0.85, 1.15)
 			var w := 0.6 + 0.6 * k
 			mi.transform = Transform3D(FireControl.look_basis(d, Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT) * Basis(Vector3.RIGHT, -PI * 0.5) * Basis.from_scale(Vector3(w, length, w)), (j[1] as Vector3) + d * length * 0.5)
 
@@ -490,7 +468,7 @@ func _build_drive() -> void:
 func _update_visuals(dt: float) -> void:
 	var target_k := clampf(drive_throttle, 0.0, 1.0)
 	_plume_k = move_toward(_plume_k, target_k, dt / (0.12 if target_k > _plume_k else 0.45))
-	var flicker := 1.0 + randf_range(-0.05, 0.05)
+	var flicker := 1.0 + Fx.vrand_range(-0.05, 0.05)
 	var tr := 1.9 * hull.drive_scale * (0.6 + 0.4 * _plume_k) * flicker
 	var plen := PLUME_LENGTH * hull.drive_scale * (0.35 + 0.65 * _plume_k) * flicker
 	if _plume_mat:

@@ -4,6 +4,34 @@ extends RefCounted
 ## Look reference: docs/visual_style.md.
 
 static var _mat_cache: Dictionary = {}
+## Randomness for purely visual things (debris, wrecks, shake, flicker, puffs). Gameplay uses the
+## global RNG, seeded per battle so replays re-simulate exactly; visuals must not touch it, or a
+## replay watched at another speed / camera would drift (docs/replay.md).
+static var vrng := RandomNumberGenerator.new()
+
+
+static func vrandf() -> float:
+	return vrng.randf()
+
+
+static func vrand_range(a: float, b: float) -> float:
+	return vrng.randf_range(a, b)
+
+
+## Random unit vector from the visual RNG.
+static func vrand_unit() -> Vector3:
+	var v := Vector3(vrng.randf_range(-1, 1), vrng.randf_range(-1, 1), vrng.randf_range(-1, 1))
+	while v.length_squared() < 0.01 or v.length_squared() > 1.0:
+		v = Vector3(vrng.randf_range(-1, 1), vrng.randf_range(-1, 1), vrng.randf_range(-1, 1))
+	return v.normalized()
+
+
+## FireControl.spread with the visual RNG.
+static func vspread(dir: Vector3, deg: float) -> Vector3:
+	if deg <= 0.0:
+		return dir
+	var perp := FireControl.perpendicular(dir).rotated(dir, vrng.randf() * TAU)
+	return dir.rotated(perp, deg_to_rad(deg) * sqrt(vrng.randf()))
 ## Render layer for effects the telescope camera must not draw: its camera sits on the
 ## player->target line, so beams and the player's own tracers would pass right by its lens.
 const LAYER_NO_TELESCOPE := 2
@@ -212,15 +240,15 @@ class Debris extends MultiMeshInstance3D:
 		for i in n:
 			var v: Vector3
 			if d == Vector3.ZERO:
-				v = FireControl.random_unit()
+				v = Fx.vrand_unit()
 			else:
-				v = FireControl.spread(d, cone_deg)
+				v = Fx.vspread(d, cone_deg)
 			_pos.append(center)
-			_vel.append(base_vel + v * randf_range(speed.x, speed.y))
-			var l := randf_range(life.x, life.y)
+			_vel.append(base_vel + v * Fx.vrand_range(speed.x, speed.y))
+			var l := Fx.vrand_range(life.x, life.y)
 			_life.append(l)
 			_max_life = maxf(_max_life, l)
-			_phase.append(randf() * TAU)
+			_phase.append(Fx.vrandf() * TAU)
 
 	func _process(delta: float) -> void:
 		_age += delta

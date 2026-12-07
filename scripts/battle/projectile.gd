@@ -26,8 +26,6 @@ var is_missile := false
 var fuel := 0.0
 ## How many interceptors are already assigned to this missile.
 var pd_claims := 0
-## Ships whose APS already rolled against this projectile (instance id -> true).
-var aps_rolled: Dictionary = {}
 var _thrust_dir := Vector3.FORWARD
 var _plume: MeshInstance3D
 var _tracer: MeshInstance3D
@@ -163,6 +161,7 @@ func _check_hits(a: Vector3, b: Vector3, dt: float) -> bool:
 			_detonate()
 			return true
 		s.take_damage(def.damage, p)
+		battle.record_damage(team, def.id, def.damage)
 		battle.spawn_impact(p, def, velocity, s.velocity)
 		_remove()
 		return true
@@ -170,14 +169,14 @@ func _check_hits(a: Vector3, b: Vector3, dt: float) -> bool:
 	if pd_shot and def.kind == WeaponDef.Kind.KINETIC:
 		for m in battle.projectiles:
 			if m.alive and m.is_missile and m.team != team and _swept_distance_to(m, a, b) < PD_HIT_RADIUS:
-				m.destroy_by_pd()
+				m.destroy_by_pd(team)
 				_remove()
 				return true
 	# Interceptor vs. missile: proximity kill.
 	if is_missile and is_instance_valid(target) and target is Projectile:
 		var tp := target as Projectile
 		if tp.alive and _swept_distance_to(tp, a, b) < 12.0:
-			tp.destroy_by_pd()
+			tp.destroy_by_pd(team)
 			_remove()
 			return true
 	return false
@@ -217,10 +216,11 @@ func _detonate() -> void:
 		var d := s.distance_to_hull(pos)
 		if d < def.blast_radius:
 			s.take_damage(def.damage * (1.0 - d / def.blast_radius), pos)
+			battle.record_damage(team, def.id, def.damage * (1.0 - d / def.blast_radius))
 	for p in battle.projectiles:
 		if p.alive and p.is_missile and p.team != team and p.global_position.distance_to(pos) < def.blast_radius:
 			if randf() < 0.85:
-				p.destroy_by_pd()
+				p.destroy_by_pd(team)
 	_remove()
 
 
@@ -258,22 +258,15 @@ func _guide(dt: float) -> void:
 	_thrust_dir = acc.normalized()
 
 
-func destroy_by_pd() -> void:
+## Shot down by point defense (`by_team` = the defender, for the fight statistics).
+func destroy_by_pd(by_team := -1) -> void:
 	if not alive:
 		return
+	if by_team >= 0:
+		battle._team_stats(by_team)["pd_kills"] += 1
 	battle.add_kill_flare(global_position, velocity, true, Color(1.0, 0.85, 0.6))
 	battle.spawn_flash(global_position, Color(1.0, 0.8, 0.55), maxf(0.5, Fx.pixel_world(global_position) * 1.5), 0.06, 5.0)
 	battle.spawn_debris(global_position, velocity, velocity, 14, Vector2(10, 40), 30.0, Vector2(1.0, 2.2), Color(1, 1, 1), 2.5, 0.1, true)
-	_remove()
-
-
-func destroy_intercepted() -> void:
-	if not alive:
-		return
-	battle.add_kill_flare(global_position, velocity, is_missile, Color(1.0, 0.95, 0.9))
-	# Hard-kill intercept: a pinpoint flash and the round's fragments streaming on.
-	battle.spawn_flash(global_position, Color(1.0, 0.95, 0.9), maxf(0.25 if not is_missile else 0.5, Fx.pixel_world(global_position) * 1.5), 0.05, 5.0)
-	battle.spawn_debris(global_position, velocity, velocity, 10 if not is_missile else 18, Vector2(10, 50), 25.0, Vector2(0.8, 2.0), Color(1, 1, 1), 2.5, 0.1, true)
 	_remove()
 
 

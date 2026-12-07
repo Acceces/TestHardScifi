@@ -35,9 +35,7 @@ the target so the hull fills the view (same viewing angle as from the player's s
 magnified). Up is the player ship's up.
 
 - Header: TELESCOPE, target name in accent text on the right (NO LOCK when there is none).
-- **Hold Alt** — mouse movement moves the aim crosshair instead of steering the ship, 1:1 in
-  view pixels ("as if it is the mouse"). The crosshair turns accent while Alt is held. Clamped
-  to 1.25× the hull box.
+- (Alt + mouse dragging the crosshair was removed 2026-12-06; the presets set it.)
 - **1–5** — snap to the target hull's `aim_points` presets (small numbered dots in the view).
-- Below the view: the target's APS and Integrity bars, then `AIM` (preset name or Manual) and
+- Below the view: the target's Integrity and heat bars, then `AIM` (preset name or Manual) and
   `RANGE`, with `ALT Drag  1-5 Presets` hints on the right.

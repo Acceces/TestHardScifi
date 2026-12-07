@@ -58,8 +58,14 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
 ## Current state (2026-12-05)
 Combat vertical slice: 1 player hull (Harrow), 3 enemies (Kite, Mauler, Harrier),
 6 weapons (railgun, autocannon, flak, laser, guided missiles, interceptor missiles),
-APS + APS Reserve + Integrity, heat, propellant, Shift main drive only (no RCS), break-apart wrecks, nose tracking, telescope
+Integrity (fragile, glass cannon; no APS), point defense, heat, propellant, Shift main drive only (no RCS), break-apart wrecks, nose tracking, telescope
 targeting window with draggable aim point, Expanse-style long-lens camera, AI, HUD.
 UI restyled to the Field Console style with structured tooltips and transitions.
 Customizable weapon groups (start with 1, up to 6, unbound keys set per group, fire at will by hit odds, salvo/ripple).
 Not built yet: system damage, utility slot, map, meta progression, audio. See `docs/roadmap.md`.
+
+## Determinism (replays depend on it)
+Battles are re-simulated for replays (`docs/replay.md`). Gameplay randomness must use the global
+RNG (seeded per battle) or an AI's own `rng`; anything purely visual must use `Fx.vrng`
+(`Fx.vrandf` / `vrand_range` / `vrand_unit` / `vspread`). Never let visual code call `randf()`.
+Run `--replay-test` after touching simulation code.

@@ -1,7 +1,8 @@
-[gd_resource type="Resource" script_class="EnemyDef" format=3]
+[gd_resource type="Resource" script_class="EnemyDef" load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/enemy_def.gd" id="1_ed"]
 [ext_resource type="Resource" path="res://data/hulls/harrier.tres" id="2_hull"]
+[ext_resource type="Resource" path="res://data/pilots/missile_boat.tres" id="3_pilot"]
 
 [resource]
 script = ExtResource("1_ed")
@@ -11,11 +12,4 @@ display_name = "Harrier"
 description = "Missile carrier that keeps its distance."
 loadout = {"pod_l": "guided_missile", "pod_r": "guided_missile", "dorsal": "flak"}
 pd_modes = {"dorsal": true}
-preferred_range = 20000.0
-max_closing = 1000.0
-max_lateral_speed = 480.0
-jink_interval = Vector2(0.8, 1.8)
-jink_strength = 0.6
-dodge_chance = 0.3
-reaction_time = 0.4
-face_target = false
+pilot = ExtResource("3_pilot")

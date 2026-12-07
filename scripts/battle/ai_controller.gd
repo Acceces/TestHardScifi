@@ -1,46 +1,77 @@
 class_name AIController
 extends RefCounted
-## Enemy (and debug autopilot) pilot. Drives the same Ship inputs as the player: only the
-## main drive along the nose plus rotation (no RCS since 2026-12-06). See docs/ai.md.
+## Duel pilot (rebuilt 2026-12-06 for one-on-one duels, docs/duels.md + docs/ai.md). Writes the
+## same Ship inputs as the player: main drive, RCS thrust, desired orientation, aim point.
+## Behaviour comes from a PilotProfile.
 ##
-## Each frame it works out the relative velocity it wants (range keeping plus a random
-## sideways jink) and the change needed to get there. When that change is large it
-## MANOEUVRES: turns the nose toward it and burns once aligned. Otherwise it ATTACKS: nose on
-## the target (railgun lead for spinal ships). Hysteresis stops it flip-flopping. Dodges
-## (railgun charges, incoming missiles) are short turn-and-burns sideways to the threat.
+## Layers, every frame:
+## 1. Sensing: range, relative velocity, own and target state, threats.
+## 2. Intent (re-chosen every reaction_time, with hysteresis): HOLD (stay in the range band),
+##    PRESS (close in while the target is weak: damaged, overheated, reloading), BREAK (open to
+##    long range when badly damaged: fire from far away is easier to dodge).
+## 3. Movement on RELATIVE velocity: the wanted relative velocity is a closing speed toward the
+##    intent's range and zero sideways drift (so a duel stays local). Small errors, jinks and
+##    dodges use RCS with the nose kept on the target; only big errors turn the ship and burn the
+##    main drive (hysteresis + an attack window afterwards).
+## 4. Weapons: per-pilot minimum hit odds (stricter for the railgun, relaxed while the target
+##    burns in a straight line), a heat ceiling, and an aim point that wanders by the pilot's
+##    aim error.
 
-## Seconds of burn per dodge, and the minimum gap between dodges.
-const DODGE_TIME := 0.8
-const DODGE_COOLDOWN := 2.5
-## Burn when the nose is within this of the wanted direction (cosine).
+## Burn the main drive when the nose is within this of the wanted direction (cosine).
 const ALIGN_COS := 0.94
-## A jink now costs a turn away from the target, so jinks come this much less often than
-## the EnemyDef interval (tuned back when RCS jinked without turning).
-const JINK_INTERVAL_SCALE := 3.0
-## After a manoeuvre, keep the nose on the target at least this long so guns get to fire,
-## unless the velocity error grows past URGENT x the deadband.
+## After a main-drive manoeuvre, keep the nose on the target at least this long.
 const ATTACK_MIN_TIME := 2.5
-const URGENT := 3.0
+## Velocity errors (m/s) that start / end a main-drive manoeuvre: at least these, scaled up with
+## RCS strength (what RCS can fix in a few seconds is left to RCS).
+const MAIN_ON_MIN := 220.0
+const MAIN_OFF_MIN := 60.0
+## RCS proportional gain: full RCS thrust at this many seconds' worth of RCS acceleration.
+const RCS_GAIN_TIME := 1.0
+## Range control: closing speed per metre outside the wanted range.
+const RANGE_GAIN := 0.1
+## Dodge: seconds of full RCS sideways, and the minimum gap between dodges.
+const DODGE_TIME := 1.3
+const DODGE_COOLDOWN := 2.0
+## React to homing missiles inside this range.
+const MISSILE_REACT_RANGE := 9000.0
+## PRESS lasts this long (random) before it is re-evaluated.
+const PRESS_TIME := Vector2(6.0, 10.0)
+## BREAK opens to at least this range, for this long before re-evaluating.
+const BREAK_RANGE_MIN := 18000.0
+const BREAK_TIME := 15.0
 
 var battle: Battle
 var ship: Ship
-var def: EnemyDef
-var _jink_timer := 0.0
+var pilot: PilotProfile
+## Current intent: "HOLD", "PRESS" or "BREAK" (shown in --log).
+var intent := "HOLD"
+
+var _intent_left := 0.0
 var _think_timer := 0.0
-var _dodged: Dictionary = {}
+var _manoeuvring := false
+var _attack_left := 0.0
+var _jink := Vector3.ZERO
+var _jink_left := 0.0
+var _jink_timer := 0.0
 var _dodge_dir := Vector3.ZERO
 var _dodge_left := 0.0
 var _dodge_cooldown := 0.0
-var _manoeuvring := false
-var _attack_left := 0.0
-var _dodge_turn_left := 0.0
+var _dodged: Dictionary = {}
+var _aim_timer := 0.0
+var _target_burn_time := 0.0
+## Each AI has its own RNG, seeded from the battle seed: its decisions are reproducible in a
+## replay, and they don't share a sequence with the rest of the simulation (docs/replay.md).
+var rng := RandomNumberGenerator.new()
 
 
-func _init(p_battle: Battle, p_ship: Ship, p_def: EnemyDef) -> void:
+func _init(p_battle: Battle, p_ship: Ship, p_pilot: PilotProfile) -> void:
 	battle = p_battle
 	ship = p_ship
-	def = p_def
-	_think_timer = randf() * def.reaction_time
+	pilot = p_pilot
+	# Keyed by ship name, not by controller order: a replay has no AI for the player ship.
+	rng.seed = hash([battle.seed_value, ship.display_name])
+	_think_timer = rng.randf() * pilot.reaction_time
+	_jink_timer = rng.randf_range(pilot.jink_interval.x, pilot.jink_interval.y)
 
 
 func tick(dt: float) -> void:
@@ -53,52 +84,74 @@ func tick(dt: float) -> void:
 		ship.target = t
 	if t == null:
 		ship.main_drive = false
+		ship.thrust_input = Vector3.ZERO
 		return
 
+	# --- 1. sensing
 	var to := t.global_position - ship.global_position
 	var dist := to.length()
 	var dir := to / maxf(dist, 0.01)
-	var rel_v := ship.velocity - t.velocity
-	var closing := rel_v.dot(dir)
+	var rv := ship.velocity - t.velocity          # my velocity relative to the target
+	_target_burn_time = _target_burn_time + dt if (t.main_drive and t.drive_throttle > 0.0) else 0.0
 
-	# Only the closing speed is steered. Matching the target's sideways velocity would mean
-	# turning away every time it jinks, so both sides would spend the fight nose-off.
-	var desired_closing := clampf((dist - def.preferred_range) * 0.12, -def.max_closing, def.max_closing)
-	var dv := dir * (desired_closing - closing)
+	_think_timer -= dt
+	if _think_timer <= 0.0:
+		_think_timer = pilot.reaction_time
+		_choose_intent(t)
+		_evaluate_threats(dir)
 
-	# Hysteresis on how big a closing error is worth turning away from the target for.
-	var deadband := maxf(def.max_closing * 0.3, 150.0)
+	# --- 2. wanted range for the intent
+	var goal := dist
+	match intent:
+		"PRESS":
+			goal = pilot.range_min * 0.7
+		"BREAK":
+			goal = maxf(pilot.range_max * 1.8, BREAK_RANGE_MIN)
+		_:
+			goal = clampf(dist, pilot.range_min, pilot.range_max)
+	var desired_closing := clampf((dist - goal) * RANGE_GAIN, -pilot.max_closing, pilot.max_closing)
+
+	# --- 3. movement on relative velocity: closing speed toward the goal, no sideways drift.
+	var err := dir * desired_closing - rv
+	var rcs := maxf(ship.hull.rcs_accel, 1.0)
+	var main_on := maxf(maxf(MAIN_ON_MIN, pilot.burn_threshold), rcs * 5.0)
+	var main_off := maxf(MAIN_OFF_MIN, rcs * 1.5)
 	_attack_left -= dt
-	if _manoeuvring and dv.length() < deadband * 0.4:
+	if _manoeuvring and err.length() < main_off:
 		_manoeuvring = false
 		_attack_left = ATTACK_MIN_TIME
-	elif not _manoeuvring and _dodge_left <= 0.0 and dv.length() > deadband * (URGENT if _attack_left > 0.0 else 1.0):
+	elif not _manoeuvring and _dodge_left <= 0.0 and err.length() > main_on * (2.0 if _attack_left > 0.0 else 1.0):
 		_manoeuvring = true
 
-	# Jinks: short sideways burns (same mechanics as a dodge), never inside the attack window.
-	_jink_timer -= dt
-	if _jink_timer <= 0.0:
-		_jink_timer = randf_range(def.jink_interval.x, def.jink_interval.y) * JINK_INTERVAL_SCALE
-		if _attack_left <= 0.0 and not _manoeuvring and _dodge_left <= 0.0:
-			var burn := def.max_lateral_speed * def.jink_strength * 0.5 / maxf(ship.hull.main_accel, 1.0)
-			_sidestep(dir, burn)
-
-	_dodge_cooldown -= dt
-	var face := dir
+	var thrust := Vector3.ZERO
 	var burn_dir := Vector3.ZERO
+	_dodge_cooldown -= dt
 	if _dodge_left > 0.0:
-		# The clock runs only while burning (turning to the dodge heading is free), with a cap.
-		_dodge_turn_left -= dt
-		if ship.forward().dot(_dodge_dir) > ALIGN_COS:
-			_dodge_left -= dt
-		if _dodge_turn_left <= 0.0:
-			_dodge_left = 0.0
-		burn_dir = _dodge_dir if _dodge_left > 0.0 else Vector3.ZERO
+		_dodge_left -= dt
+		thrust = _dodge_dir
+		# Already pointing roughly sideways? Add the main drive for a bigger sidestep.
+		if ship.forward().dot(_dodge_dir) > 0.75:
+			burn_dir = _dodge_dir
 	elif _manoeuvring:
-		burn_dir = dv.normalized()
-	if burn_dir != Vector3.ZERO:
+		burn_dir = err.normalized()
+	else:
+		thrust = err / (rcs * RCS_GAIN_TIME)
+		# RCS jinks: short random sideways pushes that make lead solutions miss.
+		_jink_timer -= dt
+		if _jink_timer <= 0.0:
+			_jink_timer = rng.randf_range(pilot.jink_interval.x, pilot.jink_interval.y)
+			var j := _rand_unit()
+			_jink = (j - dir * j.dot(dir)).normalized() * pilot.jink_strength
+			_jink_left = rng.randf_range(0.6, 1.2)
+		if _jink_left > 0.0:
+			_jink_left -= dt
+			thrust += _jink
+	ship.thrust_input = thrust.limit_length(1.0)
+
+	var face := dir
+	if burn_dir != Vector3.ZERO and _dodge_left <= 0.0:
 		face = burn_dir
-	elif def.face_target:
+	elif pilot.face_target:
 		for m in ship.mounts:
 			if m.mount_type() == "spinal" and m.engaged_target == t:
 				face = m.aim_dir
@@ -106,10 +159,55 @@ func tick(dt: float) -> void:
 	ship.desired_basis = FireControl.look_basis(face, ship.global_basis.y)
 	ship.main_drive = burn_dir != Vector3.ZERO and ship.forward().dot(burn_dir) > ALIGN_COS
 
-	_think_timer -= dt
-	if _think_timer <= 0.0:
-		_think_timer = def.reaction_time
-		_evaluate_threats(dir)
+	# --- 4. weapon discipline
+	ship.ai_min_odds = pilot.min_odds
+	# A target burning in a straight line is predictable: take railgun shots more readily. One
+	# accelerating sideways (jink / dodge) is not: the lead assumes constant velocity and a slug
+	# takes ~1 s, so don't start a charge then.
+	var side_accel := t.last_accel - dir * t.last_accel.dot(dir)
+	if side_accel.length() > 12.0:
+		ship.ai_railgun_min_odds = 2.0 if side_accel.length() > 12.0 else pilot.railgun_min_odds
+	else:
+		ship.ai_railgun_min_odds = pilot.railgun_min_odds * (0.6 if _target_burn_time > 1.5 else 1.0)
+	ship.ai_hold_fire = ship.heat > ship.hull.heat_capacity * pilot.heat_ceiling
+	_aim_timer -= dt
+	if _aim_timer <= 0.0:
+		_aim_timer = rng.randf_range(0.8, 1.6)
+		var e := pilot.aim_error * dist / 10000.0
+		ship.aim_local = _rand_unit() * e * rng.randf()
+
+
+## HOLD / PRESS / BREAK with hysteresis, re-evaluated every reaction_time. Glass-cannon rules
+## (no APS since 2026-12-06): a damaged ship breaks off to long range, where incoming fire takes
+## longer and is easier to dodge, and comes back in when its target turns vulnerable.
+func _choose_intent(t: Ship) -> void:
+	var int_r := ship.integrity / maxf(ship.hull.max_integrity, 1.0)
+	var break_at := 0.25 + pilot.caution * 0.3
+	_intent_left -= pilot.reaction_time
+	match intent:
+		"BREAK":
+			if _intent_left <= 0.0 or _target_weak(t):
+				intent = "HOLD"
+		"PRESS":
+			if _intent_left <= 0.0 or not _target_weak(t):
+				intent = "HOLD"
+		_:
+			if _target_weak(t) and rng.randf() < pilot.aggression:
+				intent = "PRESS"
+				_intent_left = rng.randf_range(PRESS_TIME.x, PRESS_TIME.y)
+			elif int_r < break_at and rng.randf() < pilot.caution:
+				intent = "BREAK"
+				_intent_left = BREAK_TIME
+
+
+## The target is open to pressure: badly damaged, overheated, or its main gun reloading.
+func _target_weak(t: Ship) -> bool:
+	if t.integrity / maxf(t.hull.max_integrity, 1.0) < 0.35 or t.overheated:
+		return true
+	for m in t.mounts:
+		if m.mount_type() == "spinal" and m.reload_left > 0.0:
+			return true
+	return false
 
 
 func _evaluate_threats(dir_to_target: Vector3) -> void:
@@ -118,8 +216,9 @@ func _evaluate_threats(dir_to_target: Vector3) -> void:
 	for s in battle.enemies_of(ship):
 		for m in s.mounts:
 			if m.charging and m.engaged_target == ship and m.charge > m.def.charge_time * 0.4:
-				if randf() < def.dodge_chance:
+				if rng.randf() < pilot.dodge_chance:
 					_dodge(dir_to_target)
+				_dodge_cooldown = DODGE_COOLDOWN
 				return
 	for p in battle.projectiles:
 		if not p.alive or not p.is_missile or p.target != ship:
@@ -128,28 +227,27 @@ func _evaluate_threats(dir_to_target: Vector3) -> void:
 		if _dodged.has(id):
 			continue
 		var to_p := p.global_position - ship.global_position
-		# Missiles close at up to ~10 km/s: react while there is still time to sidestep.
-		if to_p.length() < 9000.0:
+		if to_p.length() < MISSILE_REACT_RANGE:
 			_dodged[id] = true
-			if randf() < def.dodge_chance:
+			if rng.randf() < pilot.dodge_chance:
 				_dodge(to_p.normalized())
 				return
 
 
-## Sidestep a threat: a burn perpendicular to it.
+## Sidestep a threat with full RCS perpendicular to its line, on the side the ship is already
+## drifting (so the dodge adds to its motion instead of fighting it).
 func _dodge(threat_dir: Vector3) -> void:
-	_sidestep(threat_dir, DODGE_TIME)
+	var side := ship.velocity - threat_dir * ship.velocity.dot(threat_dir)
+	if side.length_squared() < 1.0:
+		side = FireControl.perpendicular(threat_dir).rotated(threat_dir, rng.randf() * TAU)
+	_dodge_dir = side.normalized()
+	_dodge_left = DODGE_TIME
 	_dodge_cooldown = DODGE_COOLDOWN
 	_manoeuvring = false
 
 
-## Burn `seconds` perpendicular to `axis`, picking the sideways direction closest to where the
-## nose already points so the turn is as short as possible.
-func _sidestep(axis: Vector3, seconds: float) -> void:
-	var nose := ship.forward()
-	var side := nose - axis * nose.dot(axis)
-	if side.length_squared() < 0.01:
-		side = FireControl.perpendicular(axis)
-	_dodge_dir = side.normalized()
-	_dodge_left = seconds
-	_dodge_turn_left = seconds + 3.0
+func _rand_unit() -> Vector3:
+	var v := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1))
+	while v.length_squared() < 0.01 or v.length_squared() > 1.0:
+		v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1))
+	return v.normalized()
