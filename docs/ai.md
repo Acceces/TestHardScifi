@@ -52,7 +52,7 @@ RCS thrust, desired orientation, aim point); it has no extra powers.
 ## Opponents
 | Opponent | Hull | Loadout | Pilot |
 |---|---|---|---|
-| Rival | Harrow (160 Integrity, the player's model) | railgun, autocannon, CIWS (PD), guided missiles | Versatile |
+| Rival | Harrow (160 Integrity, the player's model) | railgun, interceptors (PD), flak (PD), guided missiles | Versatile |
 
 One versatile opponent for now so combat can be balanced as a mirror match (2026-12-07). In 10
 duels against the average-pilot autopilot: 5 wins, 5 losses, 13–68 s, decided by the railgun

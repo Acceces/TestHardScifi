@@ -27,11 +27,9 @@ const KEYS := {
 	"replay_focus": [KEY_TAB],
 	"replay_restart": [KEY_BACKSPACE],
 	"replay_freecam": [KEY_F],
-	"aim_preset_1": [KEY_1],
-	"aim_preset_2": [KEY_2],
-	"aim_preset_3": [KEY_3],
-	"aim_preset_4": [KEY_4],
-	"aim_preset_5": [KEY_5],
+	"ability_1": [KEY_1],
+	"ability_2": [KEY_2],
+	"ability_3": [KEY_3],
 	"pause": [KEY_ESCAPE],
 	"confirm": [KEY_ENTER, KEY_KP_ENTER],
 	"help": [KEY_F1],
@@ -39,6 +37,7 @@ const KEYS := {
 
 const MOUSE := {
 	"nose_track": [MOUSE_BUTTON_MIDDLE],
+	"missile_hold": [MOUSE_BUTTON_RIGHT],
 	"zoom_in": [MOUSE_BUTTON_WHEEL_UP],
 	"zoom_out": [MOUSE_BUTTON_WHEEL_DOWN],
 }
@@ -59,6 +58,7 @@ const LABELS := {
 	"replay_faster": "Replay faster", "replay_slower": "Replay slower", "replay_focus": "Replay: next ship",
 	"replay_restart": "Replay: restart", "replay_freecam": "Replay: free camera", "pause": "Pause", "confirm": "Confirm",
 	"help": "Controls", "zoom_in": "Zoom in", "zoom_out": "Zoom out",
+	"ability_1": "Ability 1", "ability_2": "Ability 2", "ability_3": "Ability 3", "missile_hold": "Hold / release missile salvos",
 }
 
 
@@ -107,8 +107,6 @@ func fixed_action_using(ev: InputEvent) -> String:
 
 
 func label(action: String) -> String:
-	if action.begins_with("aim_preset_"):
-		return "Aim preset %s" % action.trim_prefix("aim_preset_")
 	return String(LABELS.get(action, action.capitalize()))
 
 

@@ -18,6 +18,9 @@ const ENEMY_SPAWN_SPREAD := 6000.0
 
 var config: Dictionary = {}
 var debug_autopilot := false
+## Debug (--flee, with --autopilot): the player ship burns straight away from its target at
+## full thrust, to test that missiles run a fleeing ship down.
+var debug_flee := false
 var debug_log := false
 var debug_show_help := false
 var debug_groups_faw := false
@@ -26,6 +29,8 @@ var debug_sun_ahead := false
 
 var ships: Array[Ship] = []
 var projectiles: Array[Projectile] = []
+## Decoy flares in flight (Flares ability).
+var decoys: Array[Decoy] = []
 var player: Ship
 ## Whose point of view the HUD, telescope and camera effects show: the player, or in a replay the
 ## ship the camera follows. Visual only; the simulation never reads it.
@@ -167,11 +172,21 @@ func _sim_step(dt: float) -> void:
 		player_controller.tick(dt)
 	for ai in ai_controllers:
 		ai.tick(dt)
+	if debug_flee and not replay and player.alive and player.target and player.target.alive:
+		var away := (player.global_position - player.target.global_position).normalized()
+		player.desired_basis = FireControl.look_basis(away, player.global_basis.y)
+		player.main_drive = player.forward().dot(away) > 0.95
+		player.throttle_cap = 1.0
 	if recording and not _recording_done:
 		recording.dts.append(dt)
 		recording.frames.append(_capture_player_frame())
 	for s in ships:
 		s.tick(dt)
+	for d in decoys:
+		d.step(dt)
+	for i in range(decoys.size() - 1, -1, -1):
+		if not decoys[i].alive:
+			decoys.remove_at(i)
 	# Two passes so every hit test sees both objects' motion over the same frame.
 	var live := projectiles.duplicate()
 	for p in live:
@@ -231,7 +246,8 @@ func _capture_player_frame() -> Array:
 		g.append([grp.held, grp.latched, grp.fire_at_will])
 	return [p.main_drive, p.throttle_cap, p.thrust_input, p.desired_basis,
 		p.tracking, ships.find(p.target), p.aim_local, g,
-		[p.ai_fire_all, p.ai_min_odds, p.ai_railgun_min_odds, p.ai_hold_fire]]
+		[p.ai_fire_all, p.ai_min_odds, p.ai_railgun_min_odds, p.ai_hold_fire],
+		p.ability_requests.duplicate(), p.missile_hold]
 
 
 func _apply_player_frame(f: Array) -> void:
@@ -254,6 +270,8 @@ func _apply_player_frame(f: Array) -> void:
 	p.ai_min_odds = a[1]
 	p.ai_railgun_min_odds = a[2]
 	p.ai_hold_fire = a[3]
+	p.ability_requests.assign(f[9])
+	p.missile_hold = f[10]
 
 
 func _step_fingerprint() -> Array:
@@ -373,6 +391,8 @@ func _spawn_player() -> void:
 	player.is_player = true
 	player.setup(self, hull, config.get("loadout", hull.default_loadout), config.get("pd_modes", {}), PLAYER_TEAM, hull.display_name)
 	add_child(player)
+	player.auto_fire = true
+	player.abilities = Ability.list_from_ids(config.get("abilities", Ability.DEFAULT_LOADOUT))
 	player.groups = FireGroup.list_from_dicts(config.get("groups", []))
 	Controls.apply_groups(player.groups)
 	if debug_groups_faw:
@@ -406,6 +426,7 @@ func _spawn_enemies() -> void:
 			var s := Ship.new()
 			s.name = "Enemy%d" % n
 			s.setup(self, def.hull, def.pick_loadout(), def.pd_modes, ENEMY_TEAM, "%s-%d" % [def.display_name.to_upper(), n])
+			s.abilities = Ability.list_from_ids(def.abilities)
 			add_child(s)
 			s.global_position = Vector3(randf_range(-4500, 4500), randf_range(-2000, 2000), -ENEMY_SPAWN_DISTANCE - randf_range(0, ENEMY_SPAWN_SPREAD))
 			s.global_basis = FireControl.look_basis(player.global_position - s.global_position, Vector3.UP)
@@ -441,22 +462,32 @@ func nearest_enemy(ship: Ship) -> Ship:
 func find_pd_target(ship: Ship, mount: WeaponMount) -> Projectile:
 	var best: Projectile = null
 	var delay := mount.def.pd_launch_delay
-	var best_d := INF if delay >= 0.0 else mount.def.pd_range
+	var reach := INF if delay >= 0.0 else mount.def.pd_range
+	var best_score := INF
 	var use_claims := mount.def.kind == WeaponDef.Kind.MISSILE
 	for p in projectiles:
-		if not p.alive or not p.is_missile or p.team == ship.team:
+		if not p.alive or not p.is_missile or p.missed or p.team == ship.team:
 			continue
-		if not is_instance_valid(p.target) or not (p.target is Ship):
+		# Check alive, not just validity: a removed projectile is freed at the end of the
+		# rendered frame, and a full-speed replay runs several steps per frame (replay.md).
+		if not is_instance_valid(p.target) or (p.target is Projectile and not (p.target as Projectile).alive):
 			continue
-		if (p.target as Ship).team != ship.team:
+		# Strike units: hostile missiles homing on our side's ships. Guns also take on the
+		# other side's gap units (interceptors hunting our missiles), at lower priority
+		# (docs/frontline.md); interceptor launchers only go for strike units.
+		var strike := p.target is Ship and (p.target as Ship).team == ship.team
+		if not strike and (use_claims or not (p.target is Projectile)):
 			continue
 		if use_claims and p.pd_claims >= 1:
 			continue
 		if delay >= 0.0 and p.age < delay:
 			continue
 		var d := p.global_position.distance_to(ship.global_position)
-		if d < best_d:
-			best_d = d
+		if d > reach:
+			continue
+		var score := d if strike else d * 2.0
+		if score < best_score:
+			best_score = score
 			best = p
 	return best
 
@@ -464,7 +495,7 @@ func find_pd_target(ship: Ship, mount: WeaponMount) -> Projectile:
 func missiles_targeting(ship: Ship) -> int:
 	var n := 0
 	for p in projectiles:
-		if p.alive and p.is_missile and p.target == ship:
+		if p.alive and p.is_missile and not p.missed and p.target == ship:
 			n += 1
 	return n
 
@@ -522,10 +553,36 @@ func spawn_projectile(def: WeaponDef, source: Ship, pos: Vector3, vel: Vector3, 
 	return p
 
 
+## Flares ability: throws out decoys and pulls homing missiles onto them (docs/abilities.md).
+## Gameplay randomness (directions, which missiles bite) uses the global RNG.
+func deploy_flares(ship: Ship) -> void:
+	var made: Array[Decoy] = []
+	for i in Ability.FLARE_COUNT:
+		var d := Decoy.new()
+		var dir := FireControl.random_unit()
+		d.setup(self, ship.global_position + dir * 20.0, ship.velocity + dir * randf_range(150.0, 350.0))
+		_fx_root.add_child(d)
+		d.global_position = ship.global_position + dir * 20.0
+		decoys.append(d)
+		made.append(d)
+	add_flare(ship.global_position, Color(1.0, 0.93, 0.8), 1.2, 0.5, ship.velocity)
+	for p in projectiles:
+		if p.alive and p.is_missile and not p.missed and p.target == ship:
+			if randf() < Ability.FLARE_DECOY_CHANCE:
+				p.target = made[randi() % made.size()]
+
+
+## Coolant ejection: a white spray venting from the hull (visual only; the heat dump is in Ship).
+func spawn_coolant(ship: Ship) -> void:
+	for side: float in [-1.0, 1.0]:
+		var dir := (ship.global_basis.x * side + ship.global_basis.y * 0.3).normalized()
+		spawn_debris(ship.global_position + dir * 4.0, ship.velocity, dir, 40, Vector2(20, 90), 35.0, Vector2(0.8, 2.0), Color(0.85, 0.92, 1.0), 2.0, 0.5, false)
+
+
 ## Muzzle fire: a pinpoint flash and a few short warm sparks thrown out along the shot.
 func _team_stats(team: int) -> Dictionary:
 	if not stats.has(team):
-		stats[team] = {"shots": {}, "hits": {}, "damage": {}, "pd_kills": 0}
+		stats[team] = {"shots": {}, "hits": {}, "damage": {}, "pd_kills": 0, "front": [0, 0, 0, 0, 0], "missed": {}, "abilities": {}}
 	return stats[team]
 
 
@@ -536,6 +593,25 @@ func record_damage(team: int, wid: String, amount: float, count := true) -> void
 	st["damage"][wid] = float(st["damage"].get(wid, 0.0)) + amount
 	if count:
 		st["hits"][wid] = int(st["hits"].get(wid, 0)) + 1
+
+
+## A missile shot down by `team`: counted, and binned by where in the gap it died (fifths of the
+## distance from `team`'s ship to the opponent: where the front is, docs/frontline.md).
+func record_pd_kill(team: int, pos: Vector3) -> void:
+	var st := _team_stats(team)
+	st["pd_kills"] += 1
+	var own: Ship = null
+	var other: Ship = null
+	for s in ships:
+		if s.alive and s.team == team and own == null:
+			own = s
+		elif s.alive and s.team != team and other == null:
+			other = s
+	if own == null or other == null:
+		return
+	var gap := own.global_position.distance_to(other.global_position)
+	var f := pos.distance_to(own.global_position) / maxf(gap, 1.0)
+	st["front"][clampi(int(f * 5.0), 0, 4)] += 1
 
 
 ## End-of-fight summary for duel tuning (--duel, docs/duels.md): duration, result, and per side
@@ -551,7 +627,7 @@ func print_summary() -> void:
 		for wid: String in st["damage"]:
 			if not st["shots"].has(wid):
 				parts.append("%s %.0fdmg" % [wid, float(st["damage"][wid])])
-		print("[Summary] %s %s I%.0f/%.0f | %s | pd kills %d" % [side, "alive" if s.alive else "dead", s.integrity, s.hull.max_integrity, ", ".join(parts), int(st["pd_kills"])])
+		print("[Summary] %s %s I%.0f/%.0f | %s | pd kills %d, front %s, missed %s, abilities %s" % [side, "alive" if s.alive else "dead", s.integrity, s.hull.max_integrity, ", ".join(parts), int(st["pd_kills"]), str(st["front"]), str(st["missed"]), str(st["abilities"])])
 		if s.team == PLAYER_TEAM:
 			continue
 		break

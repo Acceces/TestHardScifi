@@ -2,7 +2,7 @@ class_name BattleHUD
 extends CanvasLayer
 ## In-battle HUD in the Field Console style (docs/ui_style.md, docs/hud.md):
 ## top ribbon, the ship readout overlay around the locked target (so the eyes never leave
-## it), telescope panel (bottom-right), warning cards (top centre), controls drawer (F1),
+## it), enemy status panel (bottom-right), ability bar (bottom centre), warning cards (top centre), controls drawer (F1),
 ## pause/result panel, and world markers.
 ## Everything is immediate-mode drawn; panels open with sharp wipes (HudPanel).
 
@@ -21,8 +21,10 @@ const HELP_ROWS := [
 	["R (hold)", "Stop: turn and burn your own speed off"],
 	["Mouse", "Steer the nose"],
 	["MMB", "Nose tracking on / off"],
-	["Group keys", "Fire a group / toggle its fire at will (set in the group editor)"],
-	["1 - 5", "Aim presets"],
+	["LMB", "Fire the railgun (other weapons fire on their own)"],
+	["RMB (hold)", "Stack missile salvos; release to launch them as one wave"],
+	["1 / 2 / 3", "Abilities (flares, coolant, overclock...)"],
+	["Group keys", "Force-fire a group / toggle its fire at will"],
 	["Space", "Match velocity with the target (again or Shift: cancel)"],
 	["T", "Next target"],
 	["C", "Camera mode: LOCK on target / FREE (mouse-aim)"],
@@ -32,7 +34,6 @@ const HELP_ROWS := [
 ]
 
 var battle: Battle
-var targeting: TargetingWindow
 var show_help := false
 
 var _root: Control
@@ -40,6 +41,10 @@ var _markers: Control
 var _replay_bar: Control
 var _ribbon: Control
 var _warnings: Control
+## Bottom centre: own ability slots and the missile stack. Bottom right: the enemy's status
+## (what it can do right now, and the windows to punish), where the telescope used to be.
+var _ability_bar: Control
+var _enemy_panel: Control
 ## Smoothed screen centre of the overlay ring (follows the locked target).
 var _ring_pos := Vector2.ZERO
 var _ring_placed := false
@@ -66,14 +71,12 @@ func _ready() -> void:
 	_replay_bar = _full_rect_canvas(_draw_replay_bar)
 	_ribbon = _full_rect_canvas(_draw_ribbon)
 	_warnings = _full_rect_canvas(_draw_warnings)
+	_ability_bar = _full_rect_canvas(_draw_ability_bar)
+	_enemy_panel = _full_rect_canvas(_draw_enemy_panel)
 
 	_help_panel = HudPanel.new()
 	_help_panel.draw_fn = _draw_help_panel
 	_root.add_child(_help_panel)
-
-	targeting = TargetingWindow.new()
-	targeting.battle = battle
-	_root.add_child(targeting)
 
 	_center_panel = HudPanel.new()
 	_center_panel.draw_fn = _draw_center_panel
@@ -109,9 +112,11 @@ func _process(delta: float) -> void:
 	_update_warnings(delta)
 	# Spectator (replay free camera): no single cockpit, so hide the POV-only parts.
 	var spec := spectator()
-	targeting.visible = not spec
 	_warnings.visible = not spec
-	targeting.update_view()
+	_ability_bar.visible = not spec
+	_enemy_panel.visible = not spec
+	_ability_bar.queue_redraw()
+	_enemy_panel.queue_redraw()
 	_markers.queue_redraw()
 	_ribbon.queue_redraw()
 	_warnings.queue_redraw()
@@ -260,6 +265,122 @@ func _update_groups_editor(delta: float, vs: Vector2) -> void:
 	if not want and _groups_t <= 0.0:
 		_groups_box.queue_free()
 		_groups_box = null
+
+
+# ------------------------------------------------------------------ abilities / enemy status
+
+const ABILITY_W := 150.0
+const ABILITY_H := 46.0
+const ENEMY_W := 420.0
+
+
+## Own ability slots (keys 1-3): name, then READY, a draining bar while active, or a filling
+## bar with seconds left while on cooldown. A missile-stack box follows while salvos are held.
+func _draw_ability_bar(c: Control) -> void:
+	var p := battle.view()
+	if not p.alive or p.abilities.is_empty():
+		return
+	var vs := c.size
+	var n := p.abilities.size()
+	var stack := 0
+	for m in p.mounts:
+		stack += m.stacked
+	var boxes := n + (1 if stack > 0 or p.missile_hold else 0)
+	var total := boxes * ABILITY_W + (boxes - 1) * UiStyle.GAP
+	var x := roundf((vs.x - total) * 0.5)
+	var y := vs.y - ABILITY_H - UiStyle.GAP
+	for i in n:
+		var a: Ability = p.abilities[i]
+		var r := Rect2(x, y, ABILITY_W, ABILITY_H)
+		var stripe := UiStyle.ACCENT if a.active() else (UiStyle.GOOD if a.ready() else UiStyle.FRAME)
+		UiStyle.draw_card(c, r, stripe)
+		UiStyle.draw_label(c, Vector2(x + 10, y + 15), "%d" % (i + 1), UiStyle.TEXT_MUTED)
+		UiStyle.draw_label(c, Vector2(x + 24, y + 15), a.short_name(), UiStyle.TEXT_STRONG)
+		var state := "READY"
+		var col := UiStyle.GOOD
+		var ratio := 1.0
+		if a.active():
+			var dur := float(a.def().get("duration", 1.0))
+			state = "ACTIVE %.1fs" % a.active_left
+			col = UiStyle.ACCENT_TEXT
+			ratio = a.active_left / maxf(dur, 0.01)
+		elif not a.ready():
+			var cd := float(a.def().get("cooldown", 1.0))
+			state = "%.0fs" % ceilf(a.cooldown_left)
+			col = UiStyle.TEXT_MUTED
+			ratio = 1.0 - a.cooldown_left / maxf(cd, 0.01)
+		UiStyle.draw_text(c, Vector2(x + 10, y + 34), state, col, 12)
+		UiStyle.draw_bar(c, Rect2(x + 10, y + ABILITY_H - 7, ABILITY_W - 20, 3), ratio, col)
+		x += ABILITY_W + UiStyle.GAP
+	if boxes > n:
+		var r := Rect2(x, y, ABILITY_W, ABILITY_H)
+		UiStyle.draw_card(c, r, UiStyle.ACCENT)
+		UiStyle.draw_label(c, Vector2(x + 10, y + 15), "RMB", UiStyle.TEXT_MUTED)
+		UiStyle.draw_label(c, Vector2(x + 40, y + 15), "MISSILE STACK", UiStyle.TEXT_STRONG)
+		var salvos := "x%d" % stack + ("  HOLDING" if p.missile_hold else "  LAUNCH")
+		UiStyle.draw_text(c, Vector2(x + 10, y + 34), salvos, UiStyle.ACCENT_TEXT, 12)
+
+
+## The locked enemy at a glance (suggestion "readable windows", docs/abilities.md): every mount's
+## live status and magazine, heat, and its abilities. Openings to punish are green (reloading,
+## overheated, flares on cooldown), threats red (charging, stacking, abilities active).
+func _draw_enemy_panel(c: Control) -> void:
+	var p := battle.view()
+	var t := p.target
+	if t == null or not t.alive or not p.alive:
+		return
+	var vs := c.size
+	var rows := t.mounts.size()
+	var h := UiStyle.HEADER_HEIGHT + UiStyle.PADDING * 2.0 + 30.0 + rows * 20.0 + 26.0
+	var o := Vector2(vs.x - ENEMY_W - UiStyle.GAP, vs.y - h - UiStyle.GAP)
+	UiStyle.draw_panel(c, Rect2(o, Vector2(ENEMY_W, h)))
+	UiStyle.draw_title(c, o + Vector2(UiStyle.PADDING, 20), "Enemy status")
+	var right := ENEMY_W - UiStyle.PADDING * 2.0
+	UiStyle.draw_label(c, o + Vector2(UiStyle.PADDING, 19), t.display_name, UiStyle.ACCENT_TEXT, HORIZONTAL_ALIGNMENT_RIGHT, right)
+	var y := o.y + UiStyle.HEADER_HEIGHT + UiStyle.PADDING
+	var x := o.x + UiStyle.PADDING
+	# Integrity and heat.
+	var col_w := (right - 14.0) * 0.5
+	var ir := t.integrity / t.hull.max_integrity
+	var hr := t.heat / t.hull.heat_capacity
+	UiStyle.draw_label(c, Vector2(x, y + 11), "Integrity")
+	UiStyle.draw_text(c, Vector2(x, y + 12), UiStyle.fmt_int(t.integrity), UiStyle.TEXT_STRONG, 12, HORIZONTAL_ALIGNMENT_RIGHT, col_w)
+	UiStyle.draw_bar(c, Rect2(x, y + 17, col_w, 3), ir, UiStyle.health_color(ir))
+	var hx := x + col_w + 14.0
+	UiStyle.draw_label(c, Vector2(hx, y + 11), "Heat")
+	UiStyle.draw_text(c, Vector2(hx, y + 12), "OVERHEAT" if t.overheated else "%d%%" % int(hr * 100.0), UiStyle.GOOD if t.overheated else UiStyle.TEXT_STRONG, 12, HORIZONTAL_ALIGNMENT_RIGHT, col_w)
+	UiStyle.draw_bar(c, Rect2(hx, y + 17, col_w, 3), hr, UiStyle.HOSTILE if hr > 0.75 else UiStyle.WARNING)
+	y += 30.0
+	# Mounts: name, live status, magazine.
+	for m in t.mounts:
+		var st := m.status_text()
+		var sc := UiStyle.TEXT
+		if st.begins_with("RELOAD") or st == "EMPTY" or st == "OVERHEAT" or st == "FLARES":
+			sc = UiStyle.GOOD
+		elif st.begins_with("CHARGING") or st.begins_with("STACKED") or st.begins_with("PD"):
+			sc = UiStyle.HOSTILE
+		UiStyle.draw_label(c, Vector2(x, y + 13), m.def.display_name)
+		UiStyle.draw_text(c, Vector2(x + 190, y + 13), st, sc, 12)
+		if m.def.magazine > 0:
+			UiStyle.draw_text(c, Vector2(x, y + 13), "%d / %d" % [m.mag, m.def.magazine], UiStyle.TEXT_MUTED, 12, HORIZONTAL_ALIGNMENT_RIGHT, right)
+		y += 20.0
+	# Abilities.
+	y += 4.0
+	var ax := x
+	for a: Ability in t.abilities:
+		var txt := a.short_name() + " "
+		var ac := UiStyle.TEXT_MUTED
+		if a.active():
+			txt += "ON"
+			ac = UiStyle.HOSTILE
+		elif a.ready():
+			txt += "READY"
+			ac = UiStyle.WARNING
+		else:
+			txt += "%.0fs" % ceilf(a.cooldown_left)
+			ac = UiStyle.GOOD
+		UiStyle.draw_label(c, Vector2(ax, y + 13), txt, ac)
+		ax += right / 3.0
 
 
 # ------------------------------------------------------------------ warnings
@@ -412,6 +533,8 @@ func _draw_markers(c: Control) -> void:
 		if mp == null:
 			continue
 		var mc := UiStyle.FRIENDLY if pr.team == p.team else UiStyle.HOSTILE
+		if pr.missed:
+			mc = UiStyle.TEXT_FAINT  # dud: missed, about to self-destruct
 		var v := mp as Vector2
 		c.draw_polyline(PackedVector2Array([v + Vector2(0, -4), v + Vector2(4, 3), v + Vector2(-4, 3), v + Vector2(0, -4)]), mc, 1.0)
 
@@ -559,6 +682,8 @@ func _draw_spectator(c: Control) -> void:
 		if mp == null:
 			continue
 		var mc := UiStyle.FRIENDLY if pr.team == battle.player.team else UiStyle.HOSTILE
+		if pr.missed:
+			mc = UiStyle.TEXT_FAINT
 		var mv := mp as Vector2
 		c.draw_polyline(PackedVector2Array([mv + Vector2(0, -4), mv + Vector2(4, 3), mv + Vector2(-4, 3), mv + Vector2(0, -4)]), mc, 1.0)
 	# Side cards: left = player side, right = opponent.

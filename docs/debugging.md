@@ -7,6 +7,7 @@ Pass after `--` (parsed in `scripts/main.gd`):
 |---|---|
 | `--autostart` | Skip the menu and launch the test config (default loadout and groups in a duel against the Rival) |
 | `--autopilot` | The player ship is flown by the AI (no input needed) |
+| `--flee` | With `--autopilot`: the player ship burns straight away from its target at full thrust (missile pursuit test; pair with `--pd=cells` and no PD weapons) |
 | `--log` | Print one line of every ship's state every 2 s (I=integrity, H=heat, d=distance to player, then the AI intent and relative speed) |
 | `--enemies=rival:2` | Override the enemy group for `--autostart` (more than one only for testing) |
 | `--screenshot=PATH` | Save a PNG of the window after `--shot-delay` seconds (default 5), then quit. Needs a real window, not `--headless` |
@@ -34,7 +35,7 @@ godot --headless --fixed-fps 30 --disable-vsync --path . -- --autostart --autopi
 # Duel balance: one opponent vs the average-pilot autopilot, ends with [Summary] lines
 godot --headless --fixed-fps 30 --disable-vsync --path . -- --duel=rival --autopilot --exit-on-end --max-time=240
 
-# Wreck check: kill the target at 6 s, screenshot the telescope 0.5 s later
+# Wreck check: kill the target at 6 s, screenshot 0.5 s later
 godot --path . -- --autostart --enemies=rival:1 --kill-at=6 --screenshot=/tmp/wreck.png --shot-delay=6.5
 
 # Visual check: opens a window for ~8 s and writes a screenshot

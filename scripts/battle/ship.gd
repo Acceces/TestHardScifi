@@ -38,6 +38,9 @@ var main_drive := false
 var tracking := false
 ## Player-configured fire groups (FireGroup). The controller sets held/latched.
 var groups: Array[FireGroup] = []
+## Auto-fire (the player, 2026-12-07): every mount except manual ones (charged weapons: the
+## railgun) fires at will on its own; fire groups only add forced fire. docs/weapon_groups.md.
+var auto_fire := false
 ## AI ships simply hold every trigger...
 var ai_fire_all := false
 ## ...but fire only above these hit odds (guns / missiles, and railgun charges), and not at all
@@ -45,10 +48,18 @@ var ai_fire_all := false
 var ai_min_odds := 0.1
 var ai_railgun_min_odds := 0.1
 var ai_hold_fire := false
+## Ability slots (docs/abilities.md) and this step's activation requests (slot indices), written by
+## the controller and consumed in tick (recorded for replays).
+var abilities: Array[Ability] = []
+var ability_requests: Array[int] = []
+## Hold-and-release salvos (docs/abilities.md): while held, missile launchers stack ready salvos
+## instead of launching; on release the whole stack goes out as one wave.
+var missile_hold := false
 ## Orientation the attitude controller steers toward.
 var desired_basis := Basis.IDENTITY
 var target: Ship
-## Aim point on the current target, in the target's local space (targeting window marker).
+## Aim point on the current target, in the target's local space. The player always aims at the
+## centre (the telescope and aim presets were removed 2026-12-07); the AI wanders it by its aim error.
 var aim_local := Vector3.ZERO
 
 # --- derived / visual
@@ -105,6 +116,7 @@ func tick(dt: float) -> void:
 		# The (invisible) dead ship keeps coasting so camera/HUD holds follow the wreck.
 		global_position += velocity * dt
 		return
+	_update_abilities(dt)
 	_update_rotation(dt)
 	_update_translation(dt)
 	_update_systems(dt)
@@ -114,6 +126,44 @@ func tick(dt: float) -> void:
 	for m in mounts:
 		m.update_fire(dt)
 	_update_visuals(dt)
+
+
+func _update_abilities(dt: float) -> void:
+	for a in abilities:
+		a.tick(dt)
+	for i in ability_requests:
+		if i >= 0 and i < abilities.size() and abilities[i].ready():
+			var a := abilities[i]
+			a.start()
+			var used: Dictionary = battle._team_stats(team)["abilities"]
+			used[a.id] = int(used.get(a.id, 0)) + 1
+			match a.id:
+				"flares":
+					battle.deploy_flares(self)
+				"coolant":
+					battle.spawn_coolant(self)
+	ability_requests.clear()
+
+
+func ability(ability_id: String) -> Ability:
+	for a in abilities:
+		if a.id == ability_id:
+			return a
+	return null
+
+
+func ability_active(ability_id: String) -> bool:
+	var a := ability(ability_id)
+	return a != null and a.active()
+
+
+## Fire-rate / charge-speed multiplier (Overclock).
+func fire_rate_mult() -> float:
+	return Ability.OVERCLOCK_RATE if ability_active("overclock") else 1.0
+
+
+func add_shot_heat(amount: float) -> void:
+	heat += amount * (Ability.OVERCLOCK_HEAT_MULT if ability_active("overclock") else 1.0)
 
 
 func mount_by_id(mount_id: String) -> WeaponMount:
@@ -152,6 +202,11 @@ func _resolve_groups(dt: float) -> void:
 			return m != null and not m.ripple_token and m.would_fire(level))
 		if pick != "":
 			mount_by_id(pick).ripple_token = true
+	if auto_fire:
+		for m in mounts:
+			if not m.is_manual():
+				m.fire_level = maxi(m.fire_level, 1)
+				m.free_fire = true
 	for m in mounts:
 		if m.fire_level == 0:
 			m.ripple_token = false
@@ -202,6 +257,11 @@ func _update_translation(dt: float) -> void:
 
 func _update_systems(dt: float) -> void:
 	heat = maxf(heat - hull.heat_dissipation * dt, 0.0)
+	var cool := ability("coolant")
+	if cool and cool.active():
+		heat = maxf(heat - hull.heat_capacity * Ability.COOLANT_DUMP / float(cool.def()["duration"]) * dt, 0.0)
+	if ability_active("overclock"):
+		heat += hull.heat_capacity * Ability.OVERCLOCK_HEAT_PER_SEC * dt
 	if heat >= hull.heat_capacity:
 		heat = hull.heat_capacity
 		overheated = true

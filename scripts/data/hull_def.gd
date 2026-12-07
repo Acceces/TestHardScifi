@@ -37,8 +37,6 @@ extends Resource
 @export var hardpoints: Array = []
 ## hardpoint id -> weapon id
 @export var default_loadout: Dictionary = {}
-## Array of Dictionaries: {name, pos}. Number keys 1-5 snap the aim marker to these.
-@export var aim_points: Array = []
 ## Array of Dictionaries describing primitive parts. See ShipModelBuilder.
 @export var model_parts: Array = []
 ## Local positions of drive nozzles (plumes extend toward +Z).

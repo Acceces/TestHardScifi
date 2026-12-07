@@ -51,6 +51,8 @@ var lead_time := 0.0
 var confidence := 0.0
 var laser_active := false
 
+## Hold-and-release: salvos stacked while the ship holds its missiles (Ship.missile_hold).
+var stacked := 0
 var _salvo_left := 0
 var _salvo_timer := 0.0
 var _beam: MeshInstance3D
@@ -65,6 +67,11 @@ func _init(p_ship: Ship, p_hp: Dictionary, p_def: WeaponDef) -> void:
 	id = String(hp.get("id", ""))
 	mag = def.magazine
 	reserve = -1 if UNLIMITED_AMMO else def.total_ammo
+
+
+## Manual weapons never auto-fire: charged weapons (the railgun), the player's skill shot.
+func is_manual() -> bool:
+	return def.charge_time > 0.0
 
 
 func mount_type() -> String:
@@ -98,6 +105,8 @@ func update_solution(dt: float) -> void:
 	laser_active = false
 	_pick_target()
 	_pd_settle -= dt
+	if engaged_target is Projectile:
+		(engaged_target as Projectile).mark_targeted()
 	if engaged_target is Projectile and engaged_target != _pd_track:
 		_pd_track = engaged_target
 		_pd_settle = def.pd_acquire_time if def.pd_launch_delay < 0.0 else 0.0
@@ -113,6 +122,9 @@ func would_fire(level: int) -> bool:
 
 ## Phase 2 (after Ship._resolve_groups): decide and fire.
 func update_fire(dt: float) -> void:
+	if _update_stack():
+		_tick_salvo(dt)
+		return
 	var pd_engaging := pd_mode and engaged_target is Projectile and _pd_settle <= 0.0
 	var wants := pd_engaging
 	if not wants and fire_level > 0 and (free_fire or ripple_token):
@@ -130,6 +142,26 @@ func update_fire(dt: float) -> void:
 		ripple_token = false
 	_tick_salvo(dt)
 	_update_beam()
+
+
+## Hold-and-release salvos (strike launchers only; PD launchers keep firing). While the ship
+## holds, every salvo that comes ready is stacked instead of launched (up to the magazine); on
+## release the whole stack launches as one wave. Returns true while it handled firing.
+func _update_stack() -> bool:
+	if def.kind != WeaponDef.Kind.MISSILE or pd_mode:
+		return false
+	if ship.missile_hold:
+		if cooldown <= 0.0 and reload_left <= 0.0 and (stacked + 1) * def.salvo <= mag and ship.alive and not ship.overheated:
+			stacked += 1
+			cooldown = def.fire_interval / ship.fire_rate_mult()
+		return true
+	if stacked > 0:
+		if has_solution and engaged_target is Ship:
+			_salvo_left = mini(stacked * def.salvo, mag)
+			_salvo_timer = 0.0
+			stacked = 0
+		return true
+	return false
 
 
 ## Fire groups this mount belongs to, as their key texts ("LMB R"); "G2" for an unbound group.
@@ -157,10 +189,14 @@ func status_text() -> String:
 		return "RELOAD %.1fs" % reload_left
 	if charging:
 		return "CHARGING %d%%" % int(charge / def.charge_time * 100.0)
+	if stacked > 0:
+		return "STACKED x%d" % stacked
 	if engaged_target == null:
 		return "NO TARGET"
 	if engaged_target is Projectile:
 		return "PD ENGAGING" if _pd_settle <= 0.0 else "PD TRACKING"
+	if def.kind == WeaponDef.Kind.MISSILE and engaged_target is Ship and (engaged_target as Ship).ability_active("flares"):
+		return "FLARES"
 	if not in_range:
 		return "OUT OF RANGE"
 	if not in_arc:
@@ -237,6 +273,9 @@ func _compute_solution() -> void:
 		var ref := ship.forward() if mount_type() == "spinal" else axis()
 		in_arc = rad_to_deg(ref.angle_to(aim_dir)) <= float(hp.get("arc", 180.0))
 	has_solution = in_arc and in_range
+	# Flares: no missile launches at a ship while its flares burn (docs/abilities.md).
+	if def.kind == WeaponDef.Kind.MISSILE and engaged_target is Ship and (engaged_target as Ship).ability_active("flares"):
+		has_solution = false
 	confidence = _estimate_confidence(m.distance_to(tpos))
 
 
@@ -264,7 +303,7 @@ func _estimate_confidence(dist: float) -> float:
 func _tick_charge(dt: float, wants: bool) -> void:
 	if wants and can_fire():
 		charging = true
-		charge += dt
+		charge += dt * ship.fire_rate_mult()
 		if charge >= def.charge_time:
 			charge = 0.0
 			charging = false
@@ -281,7 +320,7 @@ func _fire(dt: float) -> void:
 		WeaponDef.Kind.MISSILE:
 			_salvo_left = def.salvo
 			_salvo_timer = 0.0
-			cooldown = def.fire_interval
+			cooldown = def.fire_interval / ship.fire_rate_mult()
 		_:
 			_shoot_projectile()
 
@@ -304,7 +343,7 @@ func _tick_salvo(dt: float) -> void:
 	ship.battle.spawn_projectile(def, ship, muzzle(), ship.velocity + dir * def.missile_launch_speed, tgt)
 	if tgt is Projectile:
 		(tgt as Projectile).pd_claims += 1
-	ship.heat += def.heat_per_shot
+	ship.add_shot_heat(def.heat_per_shot)
 	_consume_round()
 	ship.battle.on_weapon_fired(self)
 
@@ -315,8 +354,8 @@ func _shoot_projectile() -> void:
 	p.pd_shot = engaged_target is Projectile
 	if def.kind == WeaponDef.Kind.FLAK:
 		p.fuse_time = lead_time if lead_time > 0.0 else def.lifetime
-	cooldown = def.fire_interval
-	ship.heat += def.heat_per_shot
+	cooldown = def.fire_interval / ship.fire_rate_mult()
+	ship.add_shot_heat(def.heat_per_shot)
 	ripple_token = false
 	_consume_round()
 	ship.battle.on_weapon_fired(self)
@@ -324,7 +363,7 @@ func _shoot_projectile() -> void:
 
 func _fire_laser(dt: float) -> void:
 	laser_active = true
-	ship.heat += def.heat_per_second * dt
+	ship.add_shot_heat(def.heat_per_second * dt)
 	var m := muzzle()
 	var dir := FireControl.spread(aim_dir, def.spread_deg)
 	var end := m + dir * def.max_range
@@ -341,8 +380,9 @@ func _fire_laser(dt: float) -> void:
 	var falloff := 1.0
 	if dist > def.falloff_start:
 		falloff = clampf(1.0 - (dist - def.falloff_start) / (def.max_range - def.falloff_start), 0.0, 1.0)
-	t.take_damage(def.damage * falloff * dt, hit)
-	ship.battle.record_damage(ship.team, def.id, def.damage * falloff * dt, false)
+	var dmg := def.damage * falloff * dt * ship.fire_rate_mult()
+	t.take_damage(dmg, hit)
+	ship.battle.record_damage(ship.team, def.id, dmg, false)
 	if Fx.vrandf() < dt * 10.0:
 		# Ablation: a few hot sparks boiling off the hull.
 		ship.battle.spawn_debris(hit, t.velocity, (m - hit).normalized(), 3, Vector2(10, 40), 50.0, Vector2(0.15, 0.4), Color(1.0, 0.6, 0.3), 4.0, 0.08, false)

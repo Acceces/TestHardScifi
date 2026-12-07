@@ -2,7 +2,7 @@
 
 `scripts/ui/battle_hud.gd` (`BattleHUD`, a CanvasLayer) in the Field Console style
 (`ui_style.md`). Everything is immediate-mode drawn each frame. Panels are anchored to the
-screen edges with 8 px gaps. The telescope panel is a separate control (`targeting.md`).
+screen edges with 8 px gaps. (The telescope panel was removed 2026-12-07.)
 
 ## Layout
 | Element | Where | Contents |
@@ -10,7 +10,8 @@ screen edges with 8 px gaps. The telescope panel is a separate control (`targeti
 | **Ribbon** | top, full width, 30 px | `TARGET name` (accent, it's the chosen thing), `RANGE`, `CLOSING` (+ = closing) \| `HOSTILES` \| `TIME`; right: `F1 Controls`, `Esc Pause` |
 | **Warning cards** | top centre under the ribbon | Cards with a red/amber stripe: RAIL CHARGE \| ship, MISSILES INBOUND \| nTED, PROPELLANT LOW (off while propellant is unlimited), OVERHEAT. Wipe in 0.25 s, collapse 0.15 s |
 | **Ship overlay ring** | around the locked target (moved there 2026-12-05 so nothing needs a glance away from the target) | See below |
-| **Telescope panel** | bottom-right, 420 px | See `targeting.md` |
+| **Enemy status panel** | bottom-right, 420 px | The locked enemy's Integrity, heat, each mount's status and magazine, its abilities; openings green, threats red (`abilities.md`) |
+| **Ability bar** | bottom centre | One card per ability slot (key, name, READY / ACTIVE / cooldown) and the MISSILE STACK card while salvos are held (`abilities.md`) |
 | **Controls drawer** | top-left under the ribbon | F1. Key captions + actions |
 | **Pause / result panel** | centre | Title (Paused / Targets destroyed / Ship lost / Aborted), readouts TIME, INTEGRITY, HOSTILES DOWN, key prompts as equal-width buttons |
 | **Weapon group editor** | under the pause panel, while paused | `GroupEditor` (`weapon_groups.md`), wipes in/out |

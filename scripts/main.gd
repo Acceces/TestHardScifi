@@ -8,6 +8,7 @@ extends Node
 ##   --duel=ID            --autostart against exactly one opponent ID (prints a fight summary)
 ##   --replay-test        after the battle, replay it at full speed and report MATCH / MISMATCH
 ##   --autopilot          the player ship is flown by the AI (unattended tests)
+##   --flee               with --autopilot: the player burns away from its target (missile pursuit test)
 ##   --log                print a ship-state line every 2 s
 ##   --enemies=a:1,b:2    override the enemy group for --autostart
 ##   --screenshot=PATH    save a PNG after --shot-delay seconds (default 5), then quit
@@ -108,6 +109,7 @@ func start_battle(cfg: Dictionary) -> void:
 	b.name = "Battle"
 	b.config = cfg
 	b.debug_autopilot = _args.has("autopilot")
+	b.debug_flee = _args.has("flee")
 	b.debug_log = _args.has("log")
 	b.debug_show_help = _args.has("show-help")
 	b.debug_groups_faw = _args.has("groups-faw")

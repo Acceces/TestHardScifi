@@ -1,5 +1,15 @@
 # Roadmap, open questions, known issues
 
+## Player agency (2026-12-07)
+Step 1 built (`abilities.md`): auto-fire with a manual railgun, ability slots (flares, coolant,
+overclock), hold-and-release salvos, enemy status panel; telescope / aim presets removed. Next:
+jamming and a missile swarm module.
+
+## Frontline (2026-12-07)
+The duel becomes a battle in the gap between the ships (`frontline.md`): phase 1 built (cruising
+missiles / interceptors, gap PD, saturation economy), duels 26–86 s. Next: loitering drones,
+flak mines, decoys, escort missiles, a gap HUD and AI launch timing.
+
 ## Single opponent (2026-12-07)
 The three enemy archetypes were replaced by one versatile opponent, the Rival (Harrow hull,
 versatile pilot): a mirror match to balance combat on. First sample: 5–5 against the test pilot,
@@ -65,7 +75,7 @@ encounters (drones, escorts, missile platforms) with the map layer.
 - Audio (decision 34: silent for now)
 
 ## Later
-- System damage (decision 11): subsystems that make the aim point matter
+- (System damage dropped 2026-12-07: ships die too fast for it to matter, `abilities.md`)
 - Map layer (`map.md`), then meta progression and ascension tiers
 
 ## Open questions

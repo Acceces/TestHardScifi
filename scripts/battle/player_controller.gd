@@ -4,8 +4,7 @@ extends Node
 ##
 ## Shift lights the main drive, which pushes along the nose. W/A/S/D/E/Q fire the RCS
 ## thrusters (re-enabled 2026-12-06): forward/back/left/right/up/down relative to the camera
-## (in LOCK mode, forward is toward the target), much weaker than the drive. The mouse steers the ship's desired orientation
-## (the aim point on the target is set with the 1-5 presets). Middle mouse toggles nose
+## (in LOCK mode, forward is toward the target), much weaker than the drive. The mouse steers the ship's desired orientation. Middle mouse toggles nose
 ## tracking: the attitude computer keeps the nose on the target (railgun lead), and mouse
 ## steering is ignored until it is toggled off. C toggles the camera mode (docs/camera.md):
 ## LOCK (all of the above) or FREE, where the mouse moves the camera, the ship steers toward
@@ -92,15 +91,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			battle.camera.zoom(1.0 / 0.88)
 	else:
+		for i in Ability.SLOTS:
+			if event.is_action_pressed("ability_%d" % (i + 1)):
+				ship.ability_requests.append(i)
 		for i in mini(Controls.GROUP_COUNT, ship.groups.size()):
 			var g := ship.groups[i]
 			if event.is_action_pressed(Controls.faw_action(i)):
 				g.fire_at_will = not g.fire_at_will
 			elif event.is_action_pressed(Controls.fire_action(i)) and g.trigger_toggle:
 				g.latched = not g.latched
-		for i in 5:
-			if event.is_action_pressed("aim_preset_%d" % (i + 1)):
-				battle.hud.targeting.set_preset(i)
 
 
 func tick(dt: float) -> void:
@@ -141,6 +140,7 @@ func tick(dt: float) -> void:
 
 	for i in mini(Controls.GROUP_COUNT, ship.groups.size()):
 		ship.groups[i].held = Input.is_action_pressed(Controls.fire_action(i))
+	ship.missile_hold = Input.is_action_pressed("missile_hold")
 
 
 ## The attitude hold wins over all other steering while its key is held (below 1 m/s it leaves
@@ -224,4 +224,3 @@ func _cycle_target() -> void:
 func _set_target(t: Ship) -> void:
 	ship.target = t
 	ship.aim_local = Vector3.ZERO
-	battle.hud.targeting.aim_label = "CENTER"

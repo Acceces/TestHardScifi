@@ -1,8 +1,8 @@
-# Targeting computer and telescope window
+# Targeting computer
 
-The player never aims a weapon directly. They choose the **target** (T), the **aim point**
-on it (telescope window), the **ship orientation** (which weapons bear) and **when** each group
-fires. The targeting computer does the ballistics.
+The player never aims a weapon directly. They choose the **target** (T), the **ship
+orientation** (which weapons bear) and **when** the manual railgun fires; every other weapon
+fires on its own (auto-fire, `abilities.md`). The targeting computer does the ballistics.
 
 ## Lead solution (`FireControl.lead`)
 For unguided rounds: solve `|rp + rv·t| = s·t` for the smallest positive `t`, where `rp` is the
@@ -17,25 +17,9 @@ Then `FireControl.spread` adds a random cone of `spread_deg`. Lasers aim straigh
 Each `WeaponMount` publishes `engaged_target`, `aim_dir`, `lead_time`, `in_arc`, `in_range`,
 `has_solution` every frame for the HUD and AI.
 
-## Aim point
-`Ship.aim_local` is a point in the **target's local space**. All of the player's weapons that
-engage the locked target aim at `target.global_transform * aim_local`. Because it's stored
-locally, it stays on the same part of the hull as the target rotates. Cycling targets resets
-it to the centre. When the target is destroyed it stays locked for 0.5 s before the nearest
-enemy is picked automatically. AI ships always aim at the centre.
-
-There are no armour zones or subsystems yet (decision G). Today the aim point only changes
-where shots go: aiming at the edge of a hull makes more rounds miss. Subsystem damage will
-make it matter (`roadmap.md`).
-
-## Telescope panel (`scripts/ui/targeting_window.gd`)
-A Field Console panel (420 px, bottom-right) holding a 400×240 picture-in-picture. It renders
-the same world through a second camera placed on the player→target line of sight, slid toward
-the target so the hull fills the view (same viewing angle as from the player's ship, just
-magnified). Up is the player ship's up.
-
-- Header: TELESCOPE, target name in accent text on the right (NO LOCK when there is none).
-- (Alt + mouse dragging the crosshair was removed 2026-12-06; the presets set it.)
-- **1–5** — snap to the target hull's `aim_points` presets (small numbered dots in the view).
-- Below the view: the target's Integrity and heat bars, then `AIM` (preset name or Manual) and
-  `RANGE`, with `ALT Drag  1-5 Presets` hints on the right.
+## Aim point (player: always the centre)
+`Ship.aim_local` is a point in the **target's local space** that weapons aim at. The player's is
+always the centre: the **telescope panel, its aim presets (1-5) and hull `aim_points` were removed
+2026-12-07** (`abilities.md`): at this speed nobody aims at a part of a hull, and ships die long
+before system damage could matter. AI ships wander it by their `aim_error`. When the target is
+destroyed it stays locked for 0.5 s before the nearest enemy is picked automatically.

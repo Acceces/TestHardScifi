@@ -40,18 +40,22 @@ var _picker_hid := ""
 var _cards: Dictionary = {}        # hardpoint id -> ConsoleCard
 var _hp_sizes: Dictionary = {}     # hardpoint id -> WeaponDef.Size index
 var _groups_panel: ConsolePanel
+## Ability slots (docs/abilities.md): slot index -> OptionButton; option index -> ability id.
+var _ability_opts: Array[OptionButton] = []
+var _ability_ids: Array = [""]
 
 
 ## Blank slate: nothing fitted, no groups filled, no enemies (the starting menu state).
 static func default_config() -> Dictionary:
-	return {"hull": "harrow", "loadout": {}, "pd_modes": {}, "groups": FireGroup.list_to_dicts(FireGroup.list_from_dicts([])), "enemies": {}}
+	return {"hull": "harrow", "loadout": {}, "pd_modes": {}, "groups": FireGroup.list_to_dicts(FireGroup.list_from_dicts([])), "enemies": {},
+		"abilities": Ability.DEFAULT_LOADOUT.duplicate()}
 
 
 ## The hull's default loadout in a duel against the Rival, for --autostart tests.
 static func test_config() -> Dictionary:
 	var hull := GameDB.get_hull("harrow")
 	return {"hull": "harrow", "loadout": hull.default_loadout.duplicate(), "pd_modes": default_pd(hull, hull.default_loadout),
-		"groups": FireGroup.defaults(hull, hull.default_loadout), "enemies": {"rival": 1}}
+		"groups": FireGroup.defaults(hull, hull.default_loadout), "enemies": {"rival": 1}, "abilities": Ability.DEFAULT_LOADOUT.duplicate()}
 
 
 static func default_pd(hull: HullDef, loadout: Dictionary) -> Dictionary:
@@ -167,7 +171,49 @@ func _build_ship_panel() -> ConsolePanel:
 	var pd_modes: Dictionary = config.get("pd_modes", {})
 	for hp: Dictionary in h.hardpoints:
 		vb.add_child(_hardpoint_row(hp, String(loadout.get(hp["id"], "")), bool(pd_modes.get(hp["id"], false))))
+
+	var ab_section := ConsoleSection.new("Abilities")
+	ab_section.set_count("KEYS 1-%d" % Ability.SLOTS)
+	vb.add_child(ab_section)
+	var fitted: Array = config.get("abilities", Ability.DEFAULT_LOADOUT)
+	for i in Ability.SLOTS:
+		vb.add_child(_ability_row(i, String(fitted[i]) if i < fitted.size() else ""))
 	return panel
+
+
+## One ability slot: its key and a picker. docs/abilities.md.
+func _ability_row(slot: int, ability_id: String) -> ConsoleCard:
+	var card := ConsoleCard.new(UiStyle.ACCENT)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	card.add_child(row)
+	var key := UiStyle.caps_label("SLOT  %d" % (slot + 1), 11, UiStyle.TEXT_STRONG, false)
+	key.custom_minimum_size = Vector2(96, 0)
+	key.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	Tooltips.attach(key, Tooltips.compose("In-battle ability slot.", [], ["Key %d activates it" % (slot + 1), "Each ability has a cooldown"]))
+	row.add_child(key)
+	var opt := OptionButton.new()
+	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opt.fit_to_longest_item = false
+	UiStyle.style_dropdown(opt)
+	if _ability_ids.size() == 1:
+		for aid: String in Ability.DEFS:
+			_ability_ids.append(aid)
+	opt.add_item("Empty slot")
+	for i in range(1, _ability_ids.size()):
+		opt.add_item(String(Ability.DEFS[_ability_ids[i]]["name"]))
+	opt.select(maxi(_ability_ids.find(ability_id), 0))
+	opt.item_selected.connect(func(_i: int) -> void: _refresh_all())
+	row.add_child(opt)
+	_ability_opts.append(opt)
+	return card
+
+
+func _current_abilities() -> Array:
+	var out: Array = []
+	for opt in _ability_opts:
+		out.append(String(_ability_ids[opt.selected]))
+	return out
 
 
 func _field(grid: GridContainer, caption: String, value: String, tooltip: String) -> void:
@@ -291,7 +337,7 @@ func _build_groups_panel() -> ConsolePanel:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
 	panel.add_child(vb)
-	var desc := UiStyle.body_label("Groups start unbound: give each a fire key. Mounts can sit in several groups. Also editable from the pause menu.", 12, UiStyle.TEXT_MUTED)
+	var desc := UiStyle.body_label("Weapons fire on their own; the railgun fires from its group (LMB by default). Groups can also force-fire any mount. Also editable from the pause menu.", 12, UiStyle.TEXT_MUTED)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(desc)
 	vb.add_child(ConsoleSection.new("Groups"))
@@ -439,10 +485,11 @@ func _on_weapon_changed(hid: String) -> void:
 	_refresh_all()
 
 
-## A newly fitted weapon in no group joins the first group, so binding one key is enough
-## to fire it. Removing a weapon leaves the groups alone.
+## A newly fitted manual weapon (the railgun) in no group joins the first group, so binding one
+## key is enough to fire it; every other weapon fires on its own (auto-fire). Removing a weapon
+## leaves the groups alone.
 func _auto_group(hid: String, w: WeaponDef) -> void:
-	if w == null:
+	if w == null or w.charge_time <= 0.0:
 		return
 	for g in _groups:
 		if g.has_member(hid):
@@ -484,6 +531,15 @@ func _refresh_all() -> void:
 			opt.add_theme_color_override("font_color", UiStyle.TEXT_FAINT)
 			opt.tooltip_text = ""
 		_refresh_pd(hid)
+	for opt in _ability_opts:
+		var aid := String(_ability_ids[opt.selected])
+		if aid == "":
+			opt.add_theme_color_override("font_color", UiStyle.TEXT_FAINT)
+			opt.tooltip_text = ""
+		else:
+			opt.add_theme_color_override("font_color", UiStyle.TEXT)
+			var d: Dictionary = Ability.DEFS[aid]
+			Tooltips.attach(opt, Tooltips.compose(String(d["desc"]), d["pros"], ["Lasts %s s, cooldown %s s" % [InfoText._num(float(d["duration"])), InfoText._num(float(d["cooldown"]))]], d["cons"]))
 	_hardpoint_section.set_count("FILLED %d / %d" % [filled, _weapon_opts.size()])
 	for eid: String in _opp_cards:
 		var on := eid == _opponent
@@ -548,4 +604,4 @@ func _current_config() -> Dictionary:
 	if _opponent != "":
 		enemies[_opponent] = 1
 	return {"hull": config.get("hull", "harrow"), "loadout": loadout, "pd_modes": pd,
-		"groups": FireGroup.list_to_dicts(_groups), "enemies": enemies}
+		"groups": FireGroup.list_to_dicts(_groups), "enemies": enemies, "abilities": _current_abilities()}

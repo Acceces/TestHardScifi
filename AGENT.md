@@ -57,9 +57,9 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
 
 ## Current state (2026-12-05)
 Combat vertical slice: 1 hull (Harrow), one duel opponent (the Rival: a Harrow with a versatile pilot; Kite / Mauler / Harrier removed 2026-12-07),
-7 weapons (railgun, autocannon, CIWS, flak, laser, guided missiles that never miss, interceptor missiles),
+7 weapons (railgun, autocannon, CIWS, flak, laser, guided missiles that never miss, interceptor missiles); duels are a frontline battle in the gap between the ships (`docs/frontline.md`),
 Integrity (fragile, glass cannon; no APS), point defense (CIWS is the missile counter), heat, propellant, Shift main drive only (no RCS), break-apart wrecks, nose tracking, telescope
-targeting window with draggable aim point, Expanse-style long-lens camera, AI, HUD.
+auto-fire (railgun manual), ability slots (flares / coolant / overclock), hold-and-release missile salvos, enemy status panel (`docs/abilities.md`; telescope removed), Expanse-style long-lens camera, AI, HUD.
 UI restyled to the Field Console style with structured tooltips and transitions.
 Customizable weapon groups (start with 1, up to 6, unbound keys set per group, fire at will by hit odds, salvo/ripple).
 Not built yet: system damage, utility slot, map, meta progression, audio. See `docs/roadmap.md`.
@@ -68,4 +68,6 @@ Not built yet: system damage, utility slot, map, meta progression, audio. See `d
 Battles are re-simulated for replays (`docs/replay.md`). Gameplay randomness must use the global
 RNG (seeded per battle) or an AI's own `rng`; anything purely visual must use `Fx.vrng`
 (`Fx.vrandf` / `vrand_range` / `vrand_unit` / `vspread`). Never let visual code call `randf()`.
-Run `--replay-test` after touching simulation code.
+Simulation code must test `.alive`, never just `is_instance_valid()`: removed projectiles are freed at
+the end of the rendered frame, and a full-speed replay runs several steps per frame.
+Run `--replay-test` after touching simulation code (several runs: divergences can be intermittent).

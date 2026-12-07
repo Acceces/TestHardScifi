@@ -15,7 +15,9 @@ Full screen under the ribbon, 16 px margins, three columns:
   with one card per mount: mount name and size, e.g. `DORSAL M` (tooltip: mount type, what sizes
   it takes, arc), weapon dropdown listing only what fits (tooltip: description, pros, stats as
   notes — missile stats as scaled for that hardpoint — cons) and a **PD** toggle (accent when on; disabled with
-  the reason in its tooltip for weapons without PD).
+  the reason in its tooltip for weapons without PD). ABILITIES section (`KEYS 1-3`, 2026-12-07):
+  three slot cards (`SLOT n` and an ability dropdown, tooltip: description, pros, duration and
+  cooldown, cons), saved as `config["abilities"]` (`abilities.md`).
 - **Stage** (centre, fills all remaining space): the ship viewer (below).
 - **Weapon groups panel** (centre, under the stage, fixed at the height of six rows —
   `SkirmishMenu._reserve_group_rows` measures a real row — so adding or removing groups never

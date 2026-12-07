@@ -65,7 +65,10 @@ The mouse is released while paused.
 ## Fight statistics (`Battle.stats`, `print_summary`, 2026-12-06)
 Per team: shots, hits and damage per weapon id (lasers count damage only), and point-defense kills (missiles / rounds it shot down).
 Printed as `[Summary]` lines when the battle ends (and on a `--max-time` cut-off): result and
-duration, then per side Integrity left and `weapon hits/shots damage`. Used for duel
+duration, then per side Integrity left, `weapon hits/shots damage`, PD kills, and `front [a, b, c,
+d, e]`: that side's missile kills binned by fifths of the gap from its own ship to the opponent
+(where the front is, `frontline.md`; `Battle.record_pd_kill`), and `missed {id: n}`: that side's
+missiles that missed and self-destructed. Used for duel
 balance (`duels.md`, `--duel`).
 
 ## Events/hooks on Battle

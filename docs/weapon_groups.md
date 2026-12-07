@@ -5,9 +5,13 @@ hotkeys. Code: `scripts/battle/fire_group.gd` (`FireGroup`), `Ship._resolve_grou
 `WeaponMount.update_solution / update_fire`, `scripts/ui/group_editor.gd` (`GroupEditor`),
 key rebinding in `scripts/autoload/controls.gd`.
 
+**Auto-fire (2026-12-07, `abilities.md`):** every weapon except manual ones (the railgun) now
+fires at will on its own; groups matter for the railgun (Group 1 on LMB by default) and for
+force-firing (level 2).
+
 ## Model
-- **One group by default, up to six.** A loadout starts with a single empty, unbound
-  "Group 1". ADD GROUP adds more (up to `FireGroup.MAX` = 6); each row's red cross removes one
+- **One group by default, up to six.** A loadout starts with a single empty "Group 1" on LMB
+  (unbound before 2026-12-07). ADD GROUP adds more (up to `FireGroup.MAX` = 6); each row's red cross removes one
   (at least one always stays). Groups below a removed one move up and keep their keys.
 - **Members are mount (hardpoint) ids**, and a mount can be in **any number of groups**
   (e.g. railgun alone in one group and also in an "alpha" group with everything else).

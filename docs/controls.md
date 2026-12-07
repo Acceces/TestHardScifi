@@ -17,9 +17,11 @@ Weapon-group keys are set per group in the group editor and start **unbound**
 | Alt (FREE mode) | Look around without steering | the ship holds its heading; on release the view returns to the aim the ship was following |
 | Wheel (FREE mode) | Field of view 15–60° | instead of camera distance |
 | Middle mouse | Nose tracking on/off | keeps the nose on the target / railgun lead; mouse steering ignored while on |
-| T | Next target | resets the aim point (was Space until 2026-12-06) |
+| T | Next target | (was Space until 2026-12-06) |
 | Space | Match velocity on / off | station-keeping with the locked target, see below; Shift also cancels |
-| 1–5 | Aim presets on the target hull | |
+| 1 / 2 / 3 | Ability slots | flares, coolant, overclock by default (`abilities.md`); the 1-5 aim presets were removed 2026-12-07 |
+| RMB (hold) | Stack missile salvos | release launches the stack as one wave (`abilities.md`) |
+| LMB | Group 1: the railgun | default binding; every other weapon fires on its own |
 | (group fire key) | Fire that group | unbound by default; hold, or press to latch in toggle mode |
 | (group auto key) | Toggle fire at will for that group | unbound by default |
 | Mouse wheel | Camera zoom (distance) | |

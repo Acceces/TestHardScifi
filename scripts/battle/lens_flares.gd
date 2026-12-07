@@ -111,7 +111,7 @@ func _process(delta: float) -> void:
 				if Rect2(Vector2.ZERO, vs).grow(50).has_point(rp):
 					_sources.append({"screen": rp, "color": pr.def.tracer_color, "strength": pr.def.tracer_flare, "ghosts": false})
 			continue
-		if pr.fuel <= 0.0:
+		if not pr.thrusting:
 			continue
 		if cam.is_position_behind(pr.global_position):
 			continue

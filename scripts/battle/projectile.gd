@@ -22,10 +22,22 @@ var prev_position := Vector3.ZERO
 ## How close a PD gun round must pass to a missile's centre to hit it (missile body ~3 m).
 const PD_HIT_RADIUS := 3.0
 ## Flak is a part-time point defense: a missile inside the blast survives more often than not.
-const FLAK_PD_KILL_CHANCE := 0.4
+const FLAK_PD_KILL_CHANCE := 0.6
 var alive := true
 var is_missile := false
-var fuel := 0.0
+## Motor thrusting this frame (plume on). Missiles always burn (no fuel limit, 2026-12-07)
+## until they miss.
+var thrusting := false
+## Missed its target (passed it, or the target is gone): grey, disarmed, coasting, and
+## self-destructs at `_destruct_at` (docs/weapons.md). Not a threat to anything any more.
+var missed := false
+var _destruct_at := 0.0
+var _min_range := INF
+var _body: MeshInstance3D
+## A missile that came this close and is now opening has missed.
+const MISS_ARM_RANGE := 800.0
+## Seconds a missed missile coasts (grey) before it self-destructs.
+const MISS_DESTRUCT_TIME := 3.0
 ## Proximity fuse: a missile passing this close to an enemy hull's box detonates on it.
 const MISSILE_FUSE_RADIUS := 25.0
 ## Each missile homes on a point offset sideways by up to this fraction of its range (~5
@@ -34,6 +46,19 @@ const MISSILE_FUSE_RADIUS := 25.0
 const APPROACH_OFFSET := 0.08
 const APPROACH_TERMINAL := 3000.0
 var _approach := Vector3.ZERO
+
+## Evasion while something is shooting at or homing on this missile (docs/weapons.md): a
+## sideways velocity pattern the guidance flies on top of homing. Style picked at launch.
+enum Evade { WEAVE, JOLT, CORKSCREW }
+const EVADE_STOP := 600.0  # no evasion this close to its own target: it has to hit
+var _evade_style := Evade.WEAVE
+var _evade_phase := 0.0
+var _evade_rate := 1.0
+var _jolt_vel := Vector3.ZERO
+var _jolt_left := 0.0
+var _threat_until := -1.0
+## Evasion velocity this step (sideways, m/s); the guidance holds it instead of cancelling it.
+var evade_vel := Vector3.ZERO
 ## How many interceptors are already assigned to this missile.
 var pd_claims := 0
 var _thrust_dir := Vector3.FORWARD
@@ -51,10 +76,12 @@ func setup(p_battle: Battle, p_def: WeaponDef, p_source: Ship, vel: Vector3, p_t
 	target = p_target
 	life = def.lifetime
 	is_missile = def.kind == WeaponDef.Kind.MISSILE
-	fuel = def.missile_fuel
 	if is_missile:
 		# Gameplay RNG (replays re-create projectiles in the same order).
 		_approach = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * APPROACH_OFFSET
+		_evade_style = (randi() % 3) as Evade
+		_evade_phase = randf() * TAU
+		_evade_rate = randf_range(0.8, 1.25)
 	_thrust_dir = vel.normalized()
 	_build_visual()
 
@@ -64,12 +91,12 @@ func setup(p_battle: Battle, p_def: WeaponDef, p_source: Ship, vel: Vector3, p_t
 ## about a pixel wide on screen.
 func _build_visual() -> void:
 	if is_missile:
-		var body := MeshInstance3D.new()
+		_body = MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = Vector3(0.6, 0.6, 3.0) * (1.0 if def.damage > 20.0 else 0.6)
-		body.mesh = bm
-		body.material_override = Fx.hull_material(Color(0.75, 0.75, 0.74))
-		add_child(body)
+		_body.mesh = bm
+		_body.material_override = Fx.hull_material(Color(0.75, 0.75, 0.74))
+		add_child(_body)
 		_plume = MeshInstance3D.new()
 		_plume.mesh = Fx.make_sphere_mesh()
 		_plume.position = Vector3(0, 0, 1.6)
@@ -120,7 +147,7 @@ func orient_now() -> void:
 		_head.scale = Vector3.ONE * dot
 	elif _plume:
 		var r := maxf(def.tracer_width * 0.6, Fx.pixel_world(global_position) * 1.5)
-		_plume.visible = fuel > 0.0
+		_plume.visible = thrusting
 		_plume.scale = Vector3.ONE * r
 
 
@@ -129,7 +156,7 @@ func move(dt: float) -> void:
 	if not alive:
 		return
 	age += dt
-	if is_missile:
+	if is_missile and not missed:
 		_guide(dt)
 	prev_position = global_position
 	global_position = prev_position + velocity * dt
@@ -141,6 +168,12 @@ func move(dt: float) -> void:
 func collide(dt: float) -> void:
 	if not alive:
 		return
+	if missed:
+		# Disarmed: no hits; self-destruct on its timer (a small pop, no damage).
+		if age >= _destruct_at:
+			battle.spawn_flash(global_position, Color(0.85, 0.85, 0.9), maxf(0.4, Fx.pixel_world(global_position) * 1.2), 0.08, 3.0, velocity)
+			_remove()
+		return
 	if _check_hits(prev_position, global_position, dt):
 		return
 	if def.kind == WeaponDef.Kind.FLAK:
@@ -150,6 +183,8 @@ func collide(dt: float) -> void:
 	if age >= life:
 		if def.kind == WeaponDef.Kind.FLAK:
 			_detonate()
+		elif is_missile:
+			_miss()  # out of time: grey out and self-destruct like any miss
 		else:
 			_remove()
 
@@ -181,14 +216,14 @@ func _check_hits(a: Vector3, b: Vector3, dt: float) -> bool:
 	# PD gun round vs. missiles: a direct hit within the missile's size kills it.
 	if pd_shot and def.kind == WeaponDef.Kind.KINETIC:
 		for m in battle.projectiles:
-			if m.alive and m.is_missile and m.team != team and _swept_distance_to(m, a, b) < PD_HIT_RADIUS:
+			if m.alive and m.is_missile and not m.missed and m.team != team and _swept_distance_to(m, a, b) < PD_HIT_RADIUS:
 				m.destroy_by_pd(team)
 				_remove()
 				return true
 	# Interceptor vs. missile: proximity kill.
 	if is_missile and is_instance_valid(target) and target is Projectile:
 		var tp := target as Projectile
-		if tp.alive and _swept_distance_to(tp, a, b) < 12.0:
+		if tp.alive and not tp.missed and _swept_distance_to(tp, a, b) < 12.0:
 			tp.destroy_by_pd(team)
 			_remove()
 			return true
@@ -202,7 +237,7 @@ func _check_fuse(dt: float) -> bool:
 	var b := global_position
 	if pd_shot:
 		for p in battle.projectiles:
-			if p.alive and p.is_missile and p.team != team and _swept_distance_to(p, a, b) < def.fuse_radius:
+			if p.alive and p.is_missile and not p.missed and p.team != team and _swept_distance_to(p, a, b) < def.fuse_radius:
 				return true
 		return false
 	for s in battle.ships:
@@ -231,17 +266,15 @@ func _detonate() -> void:
 			s.take_damage(def.damage * (1.0 - d / def.blast_radius), pos)
 			battle.record_damage(team, def.id, def.damage * (1.0 - d / def.blast_radius))
 	for p in battle.projectiles:
-		if p.alive and p.is_missile and p.team != team and p.global_position.distance_to(pos) < def.blast_radius:
+		if p.alive and p.is_missile and not p.missed and p.team != team and p.global_position.distance_to(pos) < def.blast_radius:
 			if randf() < FLAK_PD_KILL_CHANCE:
 				p.destroy_by_pd(team)
 	_remove()
 
 
 func _guide(dt: float) -> void:
-	# Steering never stops (cold-gas divert thrusters after motor burnout), so a missile does
-	# not miss: the counter is point defense, not dodging (docs/weapons.md).
-	var burning := fuel > 0.0
-	fuel -= dt
+	# Steering and the motor never stop (no fuel limit), so a missile does not run out: it hits,
+	# is shot down, or misses (passes its target) and self-destructs (docs/weapons.md).
 	var tpos := Vector3.ZERO
 	var tvel := Vector3.ZERO
 	var has_target := false
@@ -250,16 +283,23 @@ func _guide(dt: float) -> void:
 			tpos = (target as Ship).global_position
 			tvel = (target as Ship).velocity
 			has_target = true
-		elif target is Projectile and (target as Projectile).alive:
+		elif target is Decoy and (target as Decoy).alive:
+			tpos = (target as Decoy).global_position
+			tvel = (target as Decoy).velocity
+			has_target = true
+		elif target is Projectile and (target as Projectile).alive and not (target as Projectile).missed:
+			(target as Projectile).mark_targeted()
 			tpos = (target as Projectile).global_position
 			tvel = (target as Projectile).velocity
 			has_target = true
 	if not has_target:
-		if not burning:
-			return
-		var fwd := velocity.normalized() if velocity.length_squared() > 1.0 else _thrust_dir
-		velocity += fwd * def.missile_accel * dt
-		_thrust_dir = fwd
+		_miss()
+		return
+	# Passed the target: it came within MISS_ARM_RANGE and the range is opening again.
+	var true_range := global_position.distance_to(tpos)
+	_min_range = minf(_min_range, true_range)
+	if _min_range < MISS_ARM_RANGE and true_range > _min_range + 30.0 and (velocity - tvel).dot(tpos - global_position) < 0.0:
+		_miss()
 		return
 	# Line-of-sight guidance: cancel sideways drift relative to the target, burn the rest
 	# of the motor's thrust straight down the line of sight.
@@ -277,20 +317,77 @@ func _guide(dt: float) -> void:
 			tvel += side * (tvel - velocity).dot(los0)
 	var los := r.normalized()
 	var rel_v := velocity - tvel
-	var lateral := rel_v - los * rel_v.dot(los)
+	_update_evasion(dt, los, (tpos - global_position).length())
+	# Homing cancels sideways drift except the evasion velocity, which it holds.
+	var lateral := rel_v - los * rel_v.dot(los) - evade_vel
 	# Gain rises as the range shrinks (proportional navigation: N * closing speed / range), so
 	# the last sideways error is cancelled before impact.
-	var closing := maxf(-rel_v.dot(los), 0.0)
+	var closing := maxf(rel_v.dot(los), 0.0)
 	# Capped per step: above ~1/dt the correction overshoots and oscillates.
 	var gain := minf(maxf(2.5, 4.0 * closing / maxf(r.length(), 1.0)), 0.8 / maxf(dt, 0.001))
 	var lat_cmd := (-lateral * gain).limit_length(def.missile_max_lateral)
-	var along := 0.0
-	if burning:
-		along = sqrt(maxf(def.missile_accel * def.missile_accel - lat_cmd.length_squared(), 0.0))
+	# Full burn always: whatever thrust steering leaves goes down the line of sight.
+	var along := sqrt(maxf(def.missile_accel * def.missile_accel - lat_cmd.length_squared(), 0.0))
+	thrusting = true
 	var acc := lat_cmd + los * along
 	velocity += acc * dt
-	if burning:
-		_thrust_dir = acc.normalized()
+	_thrust_dir = acc.normalized()
+
+
+## Missed (passed its target, or the target is gone): motor off, greyed out, disarmed; coasts and
+## self-destructs a few seconds later.
+func _miss() -> void:
+	if missed:
+		return
+	missed = true
+	thrusting = false
+	var mst: Dictionary = battle._team_stats(team)["missed"]
+	mst[def.id] = int(mst.get(def.id, 0)) + 1
+	evade_vel = Vector3.ZERO
+	_destruct_at = age + MISS_DESTRUCT_TIME
+	if _body:
+		_body.material_override = Fx.hull_material(Color(0.32, 0.32, 0.33))
+
+
+## Called every step by whatever is shooting at or homing on this missile (PD mounts,
+## interceptors): it evades for a moment after the last call.
+func mark_targeted() -> void:
+	_threat_until = battle.elapsed + 0.3
+
+
+## Sideways evasion velocity, perpendicular to the line of sight `los`:
+## - WEAVE: side to side in one plane (sine);
+## - JOLT: a new random sideways velocity every 0.3-0.6 s (sharp kinks);
+## - CORKSCREW: a rotating sideways velocity (a spiral around the flight path).
+## Amplitude: missile_evade_accel; position swing ~ accel / omega^2 (tens of metres), enough to
+## spoil a gun's constant-velocity lead. Fades out near its own target so it still hits.
+func _update_evasion(dt: float, los: Vector3, range_to_target: float) -> void:
+	var a := def.missile_evade_accel
+	var k := clampf((range_to_target - EVADE_STOP) / 1000.0, 0.0, 1.0)
+	if a <= 0.0 or battle.elapsed > _threat_until or k <= 0.0:
+		evade_vel = Vector3.ZERO
+		_jolt_left = 0.0
+		return
+	var u := los.cross(Vector3.UP)
+	if u.length_squared() < 0.01:
+		u = los.cross(Vector3.RIGHT)
+	u = u.normalized()
+	var v := los.cross(u)
+	var w := 5.5 * _evade_rate  # rad/s
+	_evade_phase += w * dt
+	match _evade_style:
+		Evade.WEAVE:
+			evade_vel = u * (a / w) * sin(_evade_phase)
+		Evade.CORKSCREW:
+			evade_vel = (u * sin(_evade_phase) - v * cos(_evade_phase)) * (a / w)
+		Evade.JOLT:
+			_jolt_left -= dt
+			if _jolt_left <= 0.0:
+				_jolt_left = randf_range(0.3, 0.6)
+				var ang := randf() * TAU
+				_jolt_vel = (u * cos(ang) + v * sin(ang)) * (a / w)
+			evade_vel = _jolt_vel - los * _jolt_vel.dot(los)
+	evade_vel *= k
 
 
 ## Shot down by point defense (`by_team` = the defender, for the fight statistics).
@@ -298,7 +395,7 @@ func destroy_by_pd(by_team := -1) -> void:
 	if not alive:
 		return
 	if by_team >= 0:
-		battle._team_stats(by_team)["pd_kills"] += 1
+		battle.record_pd_kill(by_team, global_position)
 	battle.add_kill_flare(global_position, velocity, true, Color(1.0, 0.85, 0.6))
 	battle.spawn_flash(global_position, Color(1.0, 0.8, 0.55), maxf(0.5, Fx.pixel_world(global_position) * 1.5), 0.06, 5.0)
 	battle.spawn_debris(global_position, velocity, velocity, 14, Vector2(10, 40), 30.0, Vector2(1.0, 2.2), Color(1, 1, 1), 2.5, 0.1, true)

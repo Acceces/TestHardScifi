@@ -61,11 +61,11 @@ enum Size { S, M, L, XL }
 
 @export_group("Missile")
 @export var missile_accel := 200.0
-## Seconds of motor burn.
-@export var missile_fuel := 8.0
 ## Max sideways acceleration the seeker can command.
 @export var missile_max_lateral := 150.0
 @export var missile_launch_speed := 40.0
+## Sideways acceleration of its evasive weave / jolt / corkscrew while being targeted (0 = none).
+@export var missile_evade_accel := 0.0
 
 @export_group("Laser")
 ## Full damage up to this range, then linear falloff to zero at max_range.

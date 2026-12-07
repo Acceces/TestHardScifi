@@ -92,7 +92,9 @@ static func list_from_dicts(list: Array) -> Array[FireGroup]:
 		if out.size() < MAX:
 			out.append(from_dict(d))
 	if out.is_empty():
-		out.append(new_group(1))
+		var g := new_group(1)
+		g.fire_key = {"mouse": MOUSE_BUTTON_LEFT}
+		out.append(g)
 	return out
 
 
@@ -109,23 +111,17 @@ static func list_to_dicts(groups: Array[FireGroup]) -> Array:
 	return out
 
 
-## Test setup (--autostart only): one group per hardpoint `group` index, named after the
-## weapon, bound to LMB, RMB, R, F with fire at will on 6-9. Players start from one
-## unbound group instead.
+## Default groups (since auto-fire, 2026-12-07): every other weapon fires on its own, so one
+## group on LMB holds the manual weapons (charged ones: the railgun). Players start from one
+## LMB group (list_from_dicts([])); --autostart uses this.
 static func defaults(hull: HullDef, loadout: Dictionary) -> Array:
-	var fire_keys := [{"mouse": MOUSE_BUTTON_LEFT}, {"mouse": MOUSE_BUTTON_RIGHT}, {"key": KEY_R}, {"key": KEY_F}, {"key": KEY_G}, {"key": KEY_X}]
-	var faw_keys := [{"key": KEY_6}, {"key": KEY_7}, {"key": KEY_8}, {"key": KEY_9}, {"key": KEY_0}, {"key": KEY_MINUS}]
-	var groups: Array[FireGroup] = []
+	var g := new_group(1)
+	g.fire_key = {"mouse": MOUSE_BUTTON_LEFT}
 	for hp: Dictionary in hull.hardpoints:
-		var i := clampi(int(hp.get("group", 0)), 0, MAX - 1)
-		while groups.size() <= i:
-			var g := new_group(groups.size() + 1)
-			g.fire_key = fire_keys[groups.size()]
-			g.faw_key = faw_keys[groups.size()]
-			groups.append(g)
 		var hid := String(hp["id"])
-		groups[i].members.append(hid)
 		var w := GameDB.get_weapon(String(loadout.get(hid, "")))
-		if w and groups[i].members.size() == 1:
-			groups[i].name = w.display_name
-	return list_to_dicts(groups)
+		if w and w.charge_time > 0.0:
+			g.members.append(hid)
+			if g.members.size() == 1:
+				g.name = w.display_name
+	return list_to_dicts([g] as Array[FireGroup])
