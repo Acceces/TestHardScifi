@@ -21,6 +21,7 @@ const KEYS := {
 	"replay_focus": [KEY_TAB],
 	"replay_restart": [KEY_BACKSPACE],
 	"replay_freecam": [KEY_F],
+	"replay_tech": [KEY_V],
 	"ability_1": [KEY_1],
 	"ability_2": [KEY_2],
 	"ability_3": [KEY_3],
@@ -50,7 +51,7 @@ const LABELS := {
 	"hold_retro": "Hold retrograde",
 	"marker_mode": "Look around (FREE)", "camera_mode": "Camera mode", "watch_replay": "Watch replay", "replay_pause": "Replay pause",
 	"replay_faster": "Replay faster", "replay_slower": "Replay slower", "replay_focus": "Replay: next ship",
-	"replay_restart": "Replay: restart", "replay_freecam": "Replay: free camera", "pause": "Pause", "confirm": "Confirm",
+	"replay_restart": "Replay: restart", "replay_freecam": "Replay: free camera", "replay_tech": "Replay: technical mode", "pause": "Pause", "confirm": "Confirm",
 	"help": "Controls", "zoom_in": "Zoom in", "zoom_out": "Zoom out",
 	"ability_1": "Ability 1", "ability_2": "Ability 2", "ability_3": "Ability 3",
 }

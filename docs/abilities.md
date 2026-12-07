@@ -23,12 +23,15 @@ AI ships are unchanged (`ai_fire_all`).
 
 ## Abilities (`scripts/battle/ability.gd`, `Ship.abilities`, `Ship.ability_requests`)
 Three slots (`Ability.SLOTS`), chosen in the loadout menu (`config["abilities"]`, default
-flares / coolant / overclock), activated with **1 / 2 / 3**. A controller appends the slot index
+**interceptors / flares / swarm** since 2026-12-07; coolant and overclock remain options), activated with **1 / 2 / 3**. Charge abilities (`charges`, `recharge` in `Ability.DEFS`) spend one
+charge per use and refill one at a time; the HUD card shows `n / 5  +Ns`. A controller appends the slot index
 to `ability_requests`; `Ship._update_abilities` starts it if it's off cooldown (cooldown runs from
 activation and includes the duration). Requests are part of the replay frame.
 
 | Ability | Duration | Cooldown | Effect |
 |---|---|---|---|
+| **Interceptors** (2026-12-07) | — | 5 charges, one back every 9 s (0.3 s between uses) | Launches **one interceptor per charge** at the nearest unclaimed missile homing on the ship (no charge spent with nothing inbound). Moved here from the Missiles module's PD mode (user). The interceptor re-targets if its missile is destroyed first, fires its proximity warhead within 60 m, and kills 65% of the time |
+| **Missile Swarm** (2026-12-07) | 0.8 s | 35 s | Ripples out **14 small, fast missiles** (12 damage each, `data/weapons/swarm_missile.tres`, hidden) at the target in pairs 0.1 s apart: a burst that saturates APS, interceptors and flak |
 | **Flares** | 5 s | 20 s | Sprays ~44 decoys (`Decoy`): a burst of 8 on activation (the ones missiles get pulled onto), then 3 every 0.12 s for 1.4 s, fanned mostly backward and sideways at 120-300 m/s with a slight curl. Look (2026-12-07, like real flares): a hot point ~2 px across at any range (no bloom ball; they were far too bright in replays) with a thin fading trail drawn in the launching ship's frame, so the fan of arcs reads. Each missile homing on the ship has a 70% chance to re-target a decoy; it passes it and misses (greys out, self-destructs). While active, no missile launcher can fire at the ship (status `FLARES`); interceptors and guns ignore decoyed missiles |
 | **Coolant Ejection** | 1.5 s | 25 s | Removes 70% of heat capacity over 1.5 s (white coolant spray); brings an overheated ship back fast |
 | **Hardpoint Overclock** | 8 s | 30 s | Fire rate and railgun charge speed x1.6 (lasers: damage x1.6); heat per shot x1.5 plus 6% of heat capacity per second |

@@ -39,6 +39,7 @@ plays back exactly as it happened, from any camera, at any speed.
 | ← / → | Slower / faster: 0.25x, 0.5x, 1x, 2x, 4x, 8x |
 | Tab | Switch the point of view to the next ship: camera and HUD |
 | F | Free camera on / off |
+| V | Technical mode on / off (below) |
 | C | LOCK / FREE camera (mouse orbits in FREE) |
 | Wheel | Zoom (FREE: field of view) |
 | Backspace | Restart the replay |
@@ -63,6 +64,26 @@ looks, **Shift** 8x, **wheel** changes the base speed (20 m/s – 20 km/s, defau
 with the **centre of the fight** (the midpoint of the living ships; the fight travels at km/s),
 so you fly an offset around that point. When a ship dies the centre jumps to the survivor; the
 offset is re-based so the camera itself doesn't jump. Tab still switches the point of view (HUD) but not the free camera's anchor. F again returns to the ship camera.
+
+## Technical mode (V, 2026-12-07)
+A stylized, Tacview-like analysis overlay (`scripts/battle/tech_view.gd`, `TechView`, created
+for replays only; labels in `BattleHUD._draw_tech_labels`). **On by default** (V turns it off).
+Works in any camera; best in the free camera. Visual only. (A free-camera auto-zoom that scaled
+with the ships' separation was tried the same day and rolled back.)
+- **Grid:** six range rings on the horizontal plane through the fight centre, spacing a round
+  number (0.5-50 km) giving about four rings across the fight, spokes every 30°.
+- **Flight paths:** the last 40 s of every ship (team colours: blue / red) and every missile
+  (lighter; grey once missed), sampled every 0.1 s of battle time and drawn **relative to the
+  fight centre**, so they show the manoeuvring rather than the pair's shared km/s drift. Paths of
+  dead ships and gone missiles drain away.
+- **Drop lines** from each ship to the grid plane, with a cross at the foot (height above /
+  below the fight plane at a glance).
+- **Range line** (green) from the point-of-view ship to its target, with a box at its middle:
+  range and **aspect** like Tacview: the angle between the target's motion relative to you and
+  its line to you, side L/R, and Hot (≤35°) / Flanking (≤70°) / Beaming (≤110°) / Cold.
+- **Ship labels:** boxed name, speed in the fight's frame, Integrity (the spectator view's own
+  names and bars are hidden meanwhile).
+- The replay bar shows TECHNICAL while it's on. Lines draw through everything (no depth test).
 
 ## Spectator HUD (free camera)
 In the free camera there is no single cockpit, so the HUD switches to a neutral spectator view

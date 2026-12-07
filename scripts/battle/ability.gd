@@ -7,8 +7,30 @@ extends RefCounted
 ## Slots per ship.
 const SLOTS := 3
 
-## id -> definition. `cooldown` starts at activation (it includes `duration`).
+## id -> definition. `cooldown` starts at activation (it includes `duration`). Charge abilities
+## also have `charges` (max) and `recharge` (seconds per charge); each use spends one and
+## `cooldown` is only the gap between uses.
 const DEFS := {
+	"interceptors": {
+		"name": "Interceptors",
+		"short": "INTERCEPT",
+		"duration": 0.0,
+		"cooldown": 0.3,
+		"charges": 5,
+		"recharge": 9.0,
+		"desc": "Launches one interceptor missile at the nearest incoming missile.",
+		"pros": ["5 charges, one interceptor each", "Kills 65% of the missiles it reaches"],
+		"cons": ["One charge back every 9 s", "Does nothing with no missile inbound"],
+	},
+	"swarm": {
+		"name": "Missile Swarm",
+		"short": "SWARM",
+		"duration": 0.8,
+		"cooldown": 35.0,
+		"desc": "Ripples out a swarm of small missiles at the target.",
+		"pros": ["14 fast missiles in under a second: saturates APS, interceptors and flak"],
+		"cons": ["12 damage each", "35 s cooldown"],
+	},
 	"flares": {
 		"name": "Flares",
 		"short": "FLARES",
@@ -37,7 +59,10 @@ const DEFS := {
 		"cons": ["Heat per shot x1.5 plus 6% of heat capacity per second", "30 s cooldown"],
 	},
 }
-const DEFAULT_LOADOUT := ["flares", "coolant", "overclock"]
+const DEFAULT_LOADOUT := ["interceptors", "flares", "swarm"]
+## Missile Swarm: missiles per activation, launched SWARM_STEP s apart in pairs.
+const SWARM_COUNT := 14
+const SWARM_STEP := 0.1
 
 ## Flares: an initial burst (the decoys missiles get pulled onto), then a spray of
 ## FLARE_SPRAY_COUNT more every FLARE_SPRAY_STEP s for FLARE_SPRAY_TIME s (~44 in all); chance a
@@ -58,10 +83,14 @@ const OVERCLOCK_HEAT_PER_SEC := 0.06
 var id := ""
 var active_left := 0.0
 var cooldown_left := 0.0
+## Charge abilities: charges left (fractional while refilling); -1 = not a charge ability.
+var charges := -1.0
 
 
 func _init(p_id: String) -> void:
 	id = p_id
+	if def().has("charges"):
+		charges = float(def()["charges"])
 
 
 func def() -> Dictionary:
@@ -77,7 +106,11 @@ func short_name() -> String:
 
 
 func ready() -> bool:
-	return cooldown_left <= 0.0
+	return cooldown_left <= 0.0 and (charges < 0.0 or charges >= 1.0)
+
+
+func max_charges() -> int:
+	return int(def().get("charges", 0))
 
 
 func active() -> bool:
@@ -87,11 +120,15 @@ func active() -> bool:
 func start() -> void:
 	active_left = float(def().get("duration", 0.0))
 	cooldown_left = float(def().get("cooldown", 0.0))
+	if charges >= 0.0:
+		charges -= 1.0
 
 
 func tick(dt: float) -> void:
 	active_left = maxf(active_left - dt, 0.0)
 	cooldown_left = maxf(cooldown_left - dt, 0.0)
+	if charges >= 0.0 and charges < float(max_charges()):
+		charges = minf(charges + dt / float(def().get("recharge", 10.0)), float(max_charges()))
 
 
 static func list_from_ids(ids: Array) -> Array[Ability]:

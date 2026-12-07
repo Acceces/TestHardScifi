@@ -60,7 +60,7 @@ static func default_pd(hull: HullDef, loadout: Dictionary) -> Dictionary:
 	for hp: Dictionary in hull.hardpoints:
 		var w := GameDB.get_weapon(String(loadout.get(hp["id"], "")))
 		if w and w.pd_capable:
-			pd[hp["id"]] = w.pd_default
+			pd[hp["id"]] = bool(hull.default_pd_modes.get(hp["id"], w.pd_default))
 	return pd
 
 
@@ -448,7 +448,10 @@ func _refresh_pd(hid: String) -> void:
 		b.set_pressed_no_signal(false)
 		Tooltips.attach(b, Tooltips.compose("Point-defense mode.", [], [], ["This weapon cannot engage missiles" if w else "No weapon in this mount"]))
 	else:
-		Tooltips.attach(b, Tooltips.compose("Point-defense mode.", ["Engages incoming missiles automatically"], ["Falls back to the locked target when no missiles fly"]))
+		if w.pd_variant:
+			Tooltips.attach(b, Tooltips.compose("Point-defense mode.", ["Turns it into an %s launcher: fires at incoming missiles" % w.pd_variant.display_name.to_lower()], ["Off: it fires at the enemy ship"]))
+		else:
+			Tooltips.attach(b, Tooltips.compose("Point-defense mode.", ["Engages incoming missiles automatically"], ["Falls back to the locked target when no missiles fly"]))
 
 
 func _refresh_all() -> void:

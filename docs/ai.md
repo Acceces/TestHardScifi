@@ -41,7 +41,8 @@ RCS thrust, desired orientation, aim point); it has no extra powers.
    - the aim point wanders over the target hull by `aim_error` metres per 10 km of range.
 
 5. **Missiles and abilities** (2026-12-07, `abilities.md`): the missile launcher streams (salvo
-   stacking was removed); flares / coolant / overclock by `_use_abilities`.
+   stacking was removed); `_use_abilities`: flares, coolant, overclock, interceptors (one at
+   the nearest unclaimed inbound missile inside 30 km), missile swarm (target inside 30 km).
 
 ## Pilot profiles
 | Pilot | Range | Character | Used by |
@@ -55,7 +56,7 @@ RCS thrust, desired orientation, aim point); it has no extra powers.
 ## Opponents
 | Opponent | Hull | Loadout | Pilot |
 |---|---|---|---|
-| Rival | Harrow (160 Integrity, the player's model) | railgun, interceptors (PD), flak (PD), guided missiles | Versatile |
+| Rival | Harrow (160 Integrity, the player's model) | railgun, autocannon (PD), flak (PD), Missiles; abilities interceptors / flares / swarm | Versatile |
 
 One versatile opponent for now so combat can be balanced as a mirror match (2026-12-07). In 10
 duels against the average-pilot autopilot: 5 wins, 5 losses, 13–68 s, decided by the railgun

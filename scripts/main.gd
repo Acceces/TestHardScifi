@@ -18,7 +18,7 @@ extends Node
 ##   --show-help          open the controls drawer at battle start (UI checks)
 ##   --pause-at=SEC       pause the battle after SEC seconds (UI checks)
 ##   --sun-ahead          put the sun near the starting view direction (lens flare checks)
-##   --loadout=hp:w,...   override hardpoint weapons for --autostart (e.g. dorsal:laser)
+##   --loadout=hp:w,...   override hardpoint weapons for --autostart (e.g. dorsal:autocannon)
 ##   --pd=hp,...          switch point-defense mode on for these hardpoints (e.g. dorsal)
 
 var config: Dictionary = {}

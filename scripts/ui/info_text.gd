@@ -14,9 +14,6 @@ static func weapon(base: WeaponDef, hp_size := -1) -> String:
 	else:
 		notes.append("Size %s: fits %s hardpoints and larger" % [w.size_name(), w.size_name()])
 	match w.kind:
-		WeaponDef.Kind.LASER:
-			notes.append("Damage %s per second up to %.1f km" % [_num(w.damage), w.falloff_start / 1000.0])
-			notes.append("Heat %s per second while firing" % _num(w.heat_per_second))
 		WeaponDef.Kind.MISSILE:
 			notes.append("Warhead %s  |  about one every %s s (stream)" % [_num(w.damage), _num(snappedf(w.stream_interval(), 0.1))])
 			notes.append("Motor %s m/s², burns until it hits or misses" % _num(w.missile_accel))
@@ -27,7 +24,7 @@ static func weapon(base: WeaponDef, hp_size := -1) -> String:
 			notes.append("Damage %s per hit, one every %s s" % [_num(w.damage), _num(w.fire_interval)])
 			if w.charge_time > 0.0:
 				notes.append("Charges %s s before each shot" % _num(w.charge_time))
-	if w.kind != WeaponDef.Kind.LASER and w.kind != WeaponDef.Kind.MISSILE:
+	if w.kind != WeaponDef.Kind.MISSILE:
 		notes.append("Muzzle speed %s m/s" % UiStyle.fmt_int(w.muzzle_speed))
 	notes.append("Range %.1f km" % (w.max_range / 1000.0))
 	if w.magazine > 0:

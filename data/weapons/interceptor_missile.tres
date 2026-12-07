@@ -29,5 +29,6 @@ pd_default = true
 pd_range = 7500.0
 missile_evade_accel = 500.0
 pd_launch_delay = 0.5
+hidden = true
 pros = PackedStringArray("Point-defense mode assigns one per threat")
 cons = PackedStringArray("Tiny warhead against ships")

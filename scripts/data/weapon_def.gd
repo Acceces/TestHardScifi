@@ -3,6 +3,7 @@ extends Resource
 ## Static definition of a weapon type. One .tres per weapon in res://data/weapons/.
 ## See docs/weapons.md for what every field means in play.
 
+## LASER is unused (the pulse laser was removed 2026-12-07); kept so saved kinds keep their numbers.
 enum Kind { KINETIC, FLAK, LASER, MISSILE }
 
 @export var id: String = ""
@@ -19,20 +20,20 @@ enum Size { S, M, L, XL }
 @export var size: Size = Size.S
 
 @export_group("Fire")
-## Damage per hit. Lasers: damage per second at full power. Flak: damage at blast centre.
+## Damage per hit. Flak: damage at blast centre.
 @export var damage := 10.0
 ## Seconds between shots (or between salvos for missiles).
 @export var fire_interval := 0.5
 ## Missiles launched per trigger pull.
 @export var salvo := 1
-## Rounds per magazine. 0 = no magazine / unlimited (lasers).
+## Rounds per magazine. 0 = no magazine / unlimited.
 @export var magazine := 10
 @export var reload_time := 3.0
 ## Rounds carried outside the magazine for one battle. -1 = unlimited.
 @export var total_ammo := -1
 ## Seconds the weapon must hold a firing solution before it discharges (railgun).
 @export var charge_time := 0.0
-## Random dispersion cone (degrees). Pointing error for lasers.
+## Random dispersion cone (degrees).
 @export var spread_deg := 0.1
 @export var max_range := 5000.0
 @export var heat_per_shot := 2.0
@@ -67,15 +68,20 @@ enum Size { S, M, L, XL }
 ## Sideways acceleration of its evasive weave / jolt / corkscrew while being targeted (0 = none).
 @export var missile_evade_accel := 0.0
 
-@export_group("Laser")
-## Full damage up to this range, then linear falloff to zero at max_range.
-@export var falloff_start := 1500.0
-
 @export_group("Point defense")
 ## Can be switched into PD mode (engages incoming missiles automatically).
 @export var pd_capable := false
 @export var pd_default := false
 @export var pd_range := 2500.0
+## Merged modules (2026-12-07): with PD mode on, the mount uses this weapon instead (the Missiles
+## module becomes an interceptor launcher). Null = the weapon itself does point defense.
+@export var pd_variant: WeaponDef
+## If > 0: engage a missile only once it is within this share of the gap (the distance between
+## this ship and the missile's launcher) from this ship. Flak 0.75: with its fast shells the first
+## bursts meet missiles around the middle of the gap (user, 2026-12-07).
+@export var pd_gap_fraction := 0.0
+## Not offered in the loadout menu (a pd_variant only).
+@export var hidden := false
 ## Seconds to slew onto and track a new missile before the first PD round goes out. Missiles
 ## arriving together saturate a mount: the second one gets through while it re-acquires.
 @export var pd_acquire_time := 0.25

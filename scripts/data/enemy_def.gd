@@ -16,7 +16,7 @@ extends Resource
 ## `loadout` + these is picked at random per battle (pick_loadout).
 @export var loadout_variants: Array[Dictionary] = []
 ## Ability slots (docs/abilities.md), used by the AI.
-@export var abilities: Array[String] = ["flares", "coolant", "overclock"]
+@export var abilities: Array[String] = ["interceptors", "flares", "swarm"]
 ## How it flies and fights (docs/duels.md).
 @export var pilot: PilotProfile
 

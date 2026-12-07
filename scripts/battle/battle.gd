@@ -33,6 +33,8 @@ var ships: Array[Ship] = []
 var projectiles: Array[Projectile] = []
 ## Decoy flares in flight (Flares ability).
 var decoys: Array[Decoy] = []
+## Replay technical mode overlay (replays only).
+var tech: TechView
 ## `finished` was emitted (leaving for the menu): ignore further Enter presses while the
 ## screen transition plays.
 var _left := false
@@ -121,6 +123,11 @@ func _ready() -> void:
 	flares.battle = self
 	add_child(flares)
 	add_child(CameraGrade.new())
+	if replay:
+		# Technical mode (V): the Tacview-like analysis overlay (docs/replay.md).
+		tech = TechView.new()
+		tech.battle = self
+		add_child(tech)
 	hud = BattleHUD.new()
 	hud.battle = self
 	hud.show_help = debug_show_help
@@ -306,6 +313,8 @@ func _replay_input(event: InputEvent) -> void:
 		camera.free_rotate(event.relative)
 	elif event.is_action_pressed("replay_freecam"):
 		camera.set_freecam(not camera.freecam)
+	elif event.is_action_pressed("replay_tech") and tech:
+		tech.enabled = not tech.enabled
 	elif event.is_action_pressed("replay_pause"):
 		replay_paused = not replay_paused
 	elif event.is_action_pressed("replay_faster") or event.is_action_pressed("replay_slower"):
@@ -491,6 +500,9 @@ func find_pd_target(ship: Ship, mount: WeaponMount) -> Projectile:
 		var d := p.global_position.distance_to(ship.global_position)
 		if d > reach:
 			continue
+		if mount.def.pd_gap_fraction > 0.0 and is_instance_valid(p.source) \
+				and d > mount.def.pd_gap_fraction * p.source.global_position.distance_to(ship.global_position):
+			continue
 		var score := d if strike else d * 2.0
 		if score < best_score:
 			best_score = score
@@ -595,6 +607,49 @@ func spawn_aps_kill(ship: Ship, pos: Vector3, vel: Vector3) -> void:
 	spawn_debris(pos, vel, fwd, 30, Vector2(40, 180), 70.0, Vector2(0.8, 2.0), Color(1.0, 0.75, 0.45), 5.0, 0.25, false)
 	spawn_debris(pos, vel, fwd, 10, Vector2(20, 80), 40.0, Vector2(1.5, 3.0), Color(1, 1, 1), 2.5, 0.4, true)
 
+## Interceptors ability: the nearest hostile missile homing on `ship` that no interceptor has
+## claimed yet (decoyed and missed missiles don't count), or null.
+func interceptor_target(ship: Ship) -> Projectile:
+	var best: Projectile = null
+	var best_d := INF
+	for p in projectiles:
+		if not p.alive or not p.is_missile or p.missed or p.team == ship.team or p.target != ship or p.pd_claims >= 1:
+			continue
+		var d := p.global_position.distance_to(ship.global_position)
+		if d < best_d:
+			best_d = d
+			best = p
+	return best
+
+
+## Interceptors ability: one interceptor out of the ship toward `threat` (it claims it).
+func launch_interceptor(ship: Ship, threat: Projectile) -> void:
+	var def := GameDB.get_weapon("interceptor_missile")
+	var dir := ((threat.global_position - ship.global_position).normalized() + FireControl.random_unit() * 0.3).normalized()
+	var pos := ship.global_position + dir * ship.radius() * 0.6
+	spawn_projectile(def, ship, pos, ship.velocity + dir * def.missile_launch_speed, threat)
+	threat.pd_claims += 1
+	var st := _team_stats(ship.team)
+	st["shots"][def.id] = int(st["shots"].get(def.id, 0)) + 1
+	spawn_flash(pos, Color(1.0, 0.95, 0.85), maxf(0.4, Fx.pixel_world(pos) * 1.5), 0.08, 3.0, ship.velocity)
+
+
+## Missile Swarm ability: `n` swarm missiles out of the ship's cells at its target, thrown in
+## random directions first (they turn onto the target themselves).
+func launch_swarm(ship: Ship, n: int) -> void:
+	var t := ship.target
+	if t == null or not t.alive:
+		return
+	var def := GameDB.get_weapon("swarm_missile")
+	var st := _team_stats(ship.team)
+	for i in n:
+		var dir := (ship.global_basis.y * 0.6 + FireControl.random_unit()).normalized()
+		var pos := ship.global_position + dir * ship.radius() * 0.5
+		spawn_projectile(def, ship, pos, ship.velocity + dir * def.missile_launch_speed, t)
+		st["shots"][def.id] = int(st["shots"].get(def.id, 0)) + 1
+		spawn_flash(pos, Color(1.0, 0.95, 0.85), maxf(0.4, Fx.pixel_world(pos) * 1.2), 0.06, 3.0, ship.velocity)
+
+
 ## Flares ability: throws out decoys and pulls homing missiles onto them (docs/abilities.md).
 ## Gameplay randomness (directions, which missiles bite) uses the global RNG.
 func deploy_flares(ship: Ship) -> void:
@@ -638,8 +693,8 @@ func _team_stats(team: int) -> Dictionary:
 	return stats[team]
 
 
-## A hit by `team`'s weapon `wid` for `amount` damage (lasers report every frame they burn;
-## `count` = false keeps those out of the hit count).
+## A hit by `team`'s weapon `wid` for `amount` damage (`count` = false keeps a report out of the
+## hit count).
 func record_damage(team: int, wid: String, amount: float, count := true) -> void:
 	var st := _team_stats(team)
 	st["damage"][wid] = float(st["damage"].get(wid, 0.0)) + amount
@@ -694,8 +749,6 @@ func on_weapon_fired(mount: WeaponMount) -> void:
 	match mount.def.kind:
 		WeaponDef.Kind.MISSILE:
 			spawn_flash(m, Color(1.0, 0.95, 0.85), maxf(0.4, px * 1.5), 0.08, 3.0, v)
-		WeaponDef.Kind.LASER:
-			pass
 		_:
 			if mount.def.charge_time > 0.0:
 				# Railgun: a hard white flash and a spray of hot fragments off the rails.

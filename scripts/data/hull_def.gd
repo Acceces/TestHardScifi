@@ -42,6 +42,8 @@ extends Resource
 @export var hardpoints: Array = []
 ## hardpoint id -> weapon id
 @export var default_loadout: Dictionary = {}
+## hardpoint id -> PD mode for the default loadout, overriding the weapons' pd_default.
+@export var default_pd_modes: Dictionary = {}
 ## Array of Dictionaries describing primitive parts. See ShipModelBuilder.
 @export var model_parts: Array = []
 ## Local positions of drive nozzles (plumes extend toward +Z).

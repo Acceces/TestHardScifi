@@ -1,5 +1,14 @@
 # Roadmap, open questions, known issues
 
+## Missile rebalance (2026-12-07)
+Weaker flak / interceptor kills; interceptors became a 5-charge ability; new Missile Swarm
+ability. Duels 35-48 s; swarms are now the main missile threat.
+
+## Loadout merge, flak reach (2026-12-07)
+Laser removed; one Missiles module (PD toggle = interceptors); flak reaches 16 km with an
+acceleration-aware lead and a fragment cloud. Open: missiles now land rarely (APS + interceptors
++ flak); the railgun decides most duels.
+
 ## APS back, HUD in the overlay (2026-12-07)
 APS returned as a 3-charge refilling shield and replaced the CIWS (`aps.md`); every battle
 readout moved into the overlay around the target (`hud.md`). Duels 62-99 s; missiles now land

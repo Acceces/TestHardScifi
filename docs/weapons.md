@@ -8,7 +8,7 @@ Code: `scripts/battle/weapon_mount.gd` (`WeaponMount`, one per filled hardpoint)
 |---|---|
 | `KINETIC` | Unguided round with travel time. Inherits the ship's velocity. Optional `charge_time` (railgun): the weapon must hold a solution for that long before it fires; letting go bleeds the charge off. |
 | `FLAK` | Unguided shell with a **time fuse** set to the predicted intercept time plus a **proximity fuse** (`fuse_radius`). Blast damage falls off linearly to `blast_radius`. Also kills missiles in the blast (40%: `Projectile.FLAK_PD_KILL_CHANCE`). |
-| `LASER` | Continuous beam while firing. Cannot be intercepted. `damage` is per second; full up to `falloff_start`, linear to 0 at `max_range`. Uses `heat_per_second`. |
+| `LASER` | (Removed 2026-12-07 with the pulse laser; the enum value stays so saved kinds keep their numbers.) |
 | `MISSILE` | Launched from cells along the hardpoint axis, then self-guided. **Never misses** (2026-12-07): guidance (line-of-sight drift cancel whose gain rises as range closes, capped per step) and the motor run for the whole flight (**always full burn, no fuel limit**, 2026-12-07), with up to `missile_max_lateral` of sideways acceleration, and a **25 m proximity fuse** around the target hull's box (`MISSILE_FUSE_RADIUS`). Each missile approaches on its own bearing (offset point ~5° off the target, `APPROACH_OFFSET`) until 3 km out (`APPROACH_TERMINAL`), then homes straight in, so a salvo enters PD range spread out. **Misses** (it came within 800 m and the range is opening again, its target is gone, or its lifetime ran out): motor off, **greyed out** (dark body, grey HUD marker), disarmed (no hits, not a PD target or threat), coasts and **self-destructs 3 s later** (`MISS_DESTRUCT_TIME`). Strike launchers **stream** one missile at a time (`abilities.md`); PD launchers fire `salvo` missiles 0.18 s apart. The counter is point defense, not dodging. **Evasion** (2026-12-07): while a PD mount engages it or an interceptor homes on it (`Projectile.mark_targeted`, lasts 0.3 s after the last call), a missile flies a sideways pattern on top of its homing, picked at launch: **weave** (side to side), **jolt** (a new random sideways velocity every 0.3–0.6 s) or **corkscrew** (spiral); strength `missile_evade_accel`, position swing ≈ accel / ω² with ω ≈ 4.4–6.9 rad/s; off within 600 m of its own target so it still hits. |
 
 ## Module sizes (2026-12-06)
@@ -28,10 +28,10 @@ Every weapon and every hardpoint has a module size: **S**, **M**, **L** or **XL*
 
 | Weapon | Size |
 |---|---|
-| Autocannon, Pulse Laser | S |
+| Autocannon | S |
 | Flak Cannon | M |
 | Railgun | L |
-| Guided / Interceptor Missiles | any (scaled by hardpoint) |
+| Missiles | any (scaled by hardpoint) |
 
 Mount **type** (below) is now only geometry: it decides the firing arc, not what can be fitted.
 
@@ -68,8 +68,17 @@ the nearest hostile missile homing on its team within `pd_range` and engages it 
   is in range, and needs this long on each new missile before it fires (HUD: `PD TRACKING`). A
   missile arriving right behind the one just killed can get through: salvos saturate a mount.
 - **Autocannon** (PD on by default, reach 5 km): same kill rule, a third of the rate.
-- **Flak** (PD on by default, reach 8 km): time- and proximity-fused shells; blasts kill missiles
-  60% of the time (`Projectile.FLAK_PD_KILL_CHANCE`).
+- **Flak** (PD on by default, 2026-12-07): time- and proximity-fused shells at **8 km/s**.
+  It engages a missile once it is within **85% of the gap** (this ship to the missile's
+  launcher, `WeaponDef.pd_gap_fraction`; hard cap `pd_range` 30 km, separate from the 18 km
+  anti-ship range), so the first bursts meet missiles **around the middle of the gap** (user
+  request). Against missiles a burst kills out to 150 m (`FLAK_FRAG_RADIUS`), 35% at the centre
+  falling to 14% at the edge (60% / 24% until the missile rebalance); the closest approach of shell and missile over the step counts (an
+  end-of-step test made nearly every fused burst miss before). Its lead includes the missile's
+  acceleration (`FireControl.lead_accel`, scan + bisection: missiles always burn). Measured
+  (3 seeded duels): strike-missile kills mostly at 0.3-0.5 of the gap from the defender (mean
+  0.36; was 0.25 with 2.7 km/s shells and a fixed 16 km reach), plus enemy interceptors hunted
+  near the far ship and missiles caught leaving the enemy's cells by flak fired at the ship.
 - **Evading missiles** spoil the guns' constant-velocity lead (rounds kill only within 3 m).
   Measured with an autocannon + CIWS player vs the Rival (3 duels each): gun PD kills 5–10 with
   no evasion, 3–10 at 300 m/s² (kept: guided missiles 300, ~10 m swing; interceptors 500), 1–3 at
@@ -77,7 +86,7 @@ the nearest hostile missile homing on its team within `pd_range` and engages it 
 - **Gap targets** (frontline, 2026-12-07): gun PD (autocannon, flak) also engages the
   enemy's interceptors hunting our missiles, at half priority (distance counts double);
   interceptor launchers only take strike missiles. `Battle.find_pd_target`.
-- **Interceptor missiles** (PD on by default): **launch reaction** (`pd_launch_delay` 0.5 s,
+- **Interceptor missiles** (since 2026-12-07 an **ability** with 5 charges, `abilities.md`; before that briefly the Missiles module's PD mode, and before that their own launcher). Notes below are the old launcher behaviour: **launch reaction** (`pd_launch_delay` 0.5 s,
   2026-12-07): an interceptor goes out 0.5 s after an enemy missile homing on its team is
   launched, at any range, with no acquire time. One launcher fires every 0.5 s, so the second
   missile of a salvo gets its interceptor ~0.9 s after launch. Each interceptor "claims" a
@@ -92,10 +101,9 @@ dorsal autocannon off PD, and survived the full 3 minutes (one outright win) wit
 |---|---|---|---|---|---|---|---|---|
 | Railgun | L | 40 | 1 / 3.5 s + 1.5 s charge | 10 | 15000 m/s | 35 km | 25/shot | can't be shot down, only dodged; telegraphed |
 | Autocannon | S | 6 | 9/s | 80 | 4200 m/s | 15 km | 0.7/shot | PD on by default (5 km): gun cover over the gap |
-| Flak Cannon | M | 25 area | 2.2/s | 24 | 2700 m/s | 12.5 km | 2.5/shot | fuse 40 m, blast 55 m, PD on by default (8 km, 60% kill): the gap's area weapon |
-| Pulse Laser | S | 30/s | continuous | — | light | 12 km (full to 3) | 20/s | can't be dodged or shot down; short |
-| Guided Missiles | any (M stats) | 40 | **stream: one / 3.5 s** (from salvo 4 / 8 s, mag 8, 20 s reload) | stream | 120 + 3000 m/s², always full burn | 45 km | 3/missile | no fuel limit, 40 s life, 3000 m/s² steering, never misses; can't be outrun (5.5x a Harrow's thrust) |
-| Interceptor Missiles | any (M stats) | 6 | 1 / 0.5 s | 6 (24 total) | 180 + 6000 m/s², always full burn | 12.5 km | 1/missile | no fuel limit, 20 s life, 5000 m/s² steering, PD on by default: launches 0.5 s after an enemy missile, any range |
+| Flak Cannon | M | 25 area | 2.2/s | 24 | 8000 m/s | 18 km (PD: 85% of the gap, 30 km cap) | 2.5/shot | fuse 40 m, blast 55 m, PD on by default (16 km, frag cloud 150 m vs missiles): the gap's area weapon |
+| Missiles (strike only) | any (M stats) | 40 | **stream: one / 3.5 s** (from salvo 4 / 8 s, mag 8, 20 s reload) | stream | 120 + 3000 m/s², always full burn | 45 km | 3/missile | no fuel limit, 40 s life, 3000 m/s² steering, never misses; can't be outrun (5.5x a Harrow's thrust) |
+| Interceptors (ability) | — | 6 | 1 / 0.5 s | 6 (24 total) | 180 + 6000 m/s², always full burn | 12.5 km | 1/missile | no fuel limit, 20 s life, 5000 m/s² steering, PD on by default: launches 0.5 s after an enemy missile, any range |
 
 Glass cannon (2026-12-06, `glass_cannon.md`): damage raised, APS removed, guided missiles slowed
 (from 2000 m/s² for 5 s) so point defense and evasion get a ~5 s window.
@@ -107,6 +115,18 @@ got an acquire time. In Rival duels (both ships with one CIWS) about half the mi
 through (CIWS stops the first of each 2-missile salvo, the second often leaks); duels run
 13–24 s and missiles decide them. Before the acquire time a single CIWS stopped every missile,
 because rounds aimed at the first missile hit the second flying in the same lane.
+
+Missile rebalance (2026-12-07, user): flak's kill chance on missiles 60% -> 35% at the burst
+centre; interceptors moved to the Interceptors ability (5 charges) with a 65% kill chance (was
+80%), a 60 m proximity warhead (was 12 m) and re-targeting; a new Missile Swarm ability (14 x 12
+damage). The Missiles module is strike-only again (no PD mode); default dorsal mount is an
+autocannon (PD). Rival duels: 35-48 s; swarms land 3-10 of 14-28, guided missiles 0-2.
+
+Loadout merge (2026-12-07, user): the **pulse laser was removed**; Guided and Interceptor Missiles
+became one **Missiles** module (PD off: strike stream; PD on: interceptor launcher; Harrow default
+and Rival: dorsal Missiles in PD, cells Missiles strike, `HullDef.default_pd_modes`); flak reach
+16 km with acceleration-aware lead and a 150 m fragment cloud vs missiles. Duels 65-96 s; missiles
+now rarely land (0-3 per side), the railgun decides most fights.
 
 Frontline phase 1 (2026-12-07, `frontline.md`): missiles and interceptors **cruise** (hold a
 closing speed on their target; thrust only below it, propellant only while thrusting) so they

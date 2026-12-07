@@ -22,7 +22,7 @@ Pass after `--` (parsed in `scripts/main.gd`):
 | `--kill-at=SEC` | Destroy the player's target after SEC seconds (wreck / break-apart screenshots) |
 | `--show-help` | Open the F1 controls drawer at battle start (UI screenshots) |
 | `--pause-at=SEC` | Pause the battle after SEC seconds (UI screenshots of the pause panel) |
-| `--loadout=dorsal:laser,cells:interceptor_missile` | Override hardpoint weapons for `--autostart` |
+| `--loadout=dorsal:autocannon,cells:guided_missile` | Override hardpoint weapons for `--autostart` |
 | `--pd=dorsal,ventral` | Switch PD mode on for these hardpoints (with `--autostart`) |
 | `--sun-ahead` | Aim the sun just up-right of the starting camera view (lens flare checks) |
 

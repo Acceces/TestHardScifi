@@ -239,7 +239,9 @@ func _evaluate_threats(dir_to_target: Vector3) -> void:
 ## - Flares when a wave is close: 2+ missiles homing on it inside 6 km (1 when below half
 ##   Integrity), with dodge_chance;
 ## - Coolant at 75% heat or when overheated;
-## - Overclock while pressing a weak target with heat below 35%, with aggression.
+## - Overclock while pressing a weak target with heat below 35%, with aggression;
+## - Interceptors at the nearest unclaimed inbound missile inside 30 km;
+## - Missile Swarm when the target is inside 30 km (aggression x 0.5 per check).
 func _use_abilities(t: Ship) -> void:
 	var close := 0
 	for p in battle.projectiles:
@@ -252,6 +254,13 @@ func _use_abilities(t: Ship) -> void:
 		_request("flares")
 	if ship.overheated or ship.heat >= ship.hull.heat_capacity * 0.75:
 		_request("coolant")
+	# Interceptors: one at the nearest unclaimed inbound missile once it's inside 15 km.
+	var inbound := battle.interceptor_target(ship)
+	if inbound and inbound.global_position.distance_to(ship.global_position) < 30000.0:
+		_request("interceptors")
+	# Swarm: when the target is inside 30 km, with aggression.
+	if t.alive and t.global_position.distance_to(ship.global_position) < 30000.0 and rng.randf() < pilot.aggression * 0.5:
+		_request("swarm")
 	if (intent == "PRESS" or _target_weak(t)) and ship.heat < ship.hull.heat_capacity * 0.35 and rng.randf() < pilot.aggression:
 		_request("overclock")
 

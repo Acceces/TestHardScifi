@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="WeaponDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_def.gd" id="1_wd"]
+
+[resource]
+script = ExtResource("1_wd")
+id = "swarm_missile"
+display_name = "Swarm Missiles"
+description = "Small, fast missiles launched by the Missile Swarm ability."
+kind = 3
+damage = 12.0
+fire_interval = 1.0
+salvo = 1
+magazine = 0
+spread_deg = 0.0
+max_range = 45000.0
+heat_per_shot = 0.0
+lifetime = 30.0
+tracer_color = Color(1, 0.9, 0.75, 1)
+tracer_length = 8.0
+tracer_width = 0.6
+missile_accel = 3600.0
+missile_max_lateral = 3600.0
+missile_launch_speed = 160.0
+missile_evade_accel = 350.0
+hidden = true

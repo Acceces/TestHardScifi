@@ -54,6 +54,9 @@ var abilities: Array[Ability] = []
 var ability_requests: Array[int] = []
 ## Flares spray in progress (seconds left, time to the next handful).
 var _flare_spray_left := 0.0
+## Missile Swarm launch in progress: missiles left to launch, time to the next pair.
+var _swarm_left := 0
+var _swarm_t := 0.0
 var _flare_spray_t := 0.0
 ## Orientation the attitude controller steers toward.
 var desired_basis := Basis.IDENTITY
@@ -91,9 +94,11 @@ func setup(p_battle: Battle, p_hull: HullDef, loadout: Dictionary, pd_modes: Dic
 		if not w.fits(hsize):
 			push_warning("Weapon '%s' (%s) does not fit hardpoint '%s' (%s)" % [wid, w.size_name(), hp["id"], WeaponDef.SIZE_NAMES[hsize]])
 			continue
-		var m := WeaponMount.new(self, hp, w.for_hardpoint(hsize))
-		if w.pd_capable:
-			m.pd_mode = bool(pd_modes.get(hp["id"], w.pd_default))
+		var pd := w.pd_capable and bool(pd_modes.get(hp["id"], w.pd_default))
+		# Merged modules: PD on swaps in the PD variant (Missiles -> interceptor launcher).
+		var use: WeaponDef = w.pd_variant if pd and w.pd_variant != null else w
+		var m := WeaponMount.new(self, hp, use.for_hardpoint(hsize))
+		m.pd_mode = pd and use.pd_capable
 		mounts.append(m)
 	_model = ShipModelBuilder.build(hull, team)
 	add_child(_model)
@@ -138,9 +143,22 @@ func _update_abilities(dt: float) -> void:
 		if _flare_spray_t <= 0.0:
 			_flare_spray_t += Ability.FLARE_SPRAY_STEP
 			battle.eject_flares(self, Ability.FLARE_SPRAY_COUNT)
+	if _swarm_left > 0:
+		_swarm_t -= dt
+		if _swarm_t <= 0.0:
+			_swarm_t += Ability.SWARM_STEP
+			var n := mini(2, _swarm_left)
+			_swarm_left -= n
+			battle.launch_swarm(self, n)
 	for i in ability_requests:
 		if i >= 0 and i < abilities.size() and abilities[i].ready():
 			var a := abilities[i]
+			# Interceptors: only when a missile is inbound (the charge isn't spent otherwise).
+			var threat: Projectile = null
+			if a.id == "interceptors":
+				threat = battle.interceptor_target(self)
+				if threat == null:
+					continue
 			a.start()
 			var used: Dictionary = battle._team_stats(team)["abilities"]
 			used[a.id] = int(used.get(a.id, 0)) + 1
@@ -151,6 +169,12 @@ func _update_abilities(dt: float) -> void:
 					_flare_spray_t = Ability.FLARE_SPRAY_STEP
 				"coolant":
 					battle.spawn_coolant(self)
+				"interceptors":
+					battle.launch_interceptor(self, threat)
+				"swarm":
+					if target and target.alive:
+						_swarm_left = Ability.SWARM_COUNT
+						_swarm_t = 0.0
 	ability_requests.clear()
 
 

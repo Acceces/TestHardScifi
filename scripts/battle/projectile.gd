@@ -22,12 +22,18 @@ var prev_position := Vector3.ZERO
 ## How close a PD gun round must pass to a missile's centre to hit it (missile body ~3 m).
 const PD_HIT_RADIUS := 3.0
 ## Flak is a part-time point defense: a missile inside the blast survives more often than not.
-const FLAK_PD_KILL_CHANCE := 0.6
+const FLAK_PD_KILL_CHANCE := 0.35
+## Flak's fragment cloud against missiles (2026-12-07): kills out to this far from the burst, the
+## chance falling from FLAK_PD_KILL_CHANCE at the centre to 40% of it at the edge. (The 55 m
+## blast_radius still applies to ships.)
+const FLAK_FRAG_RADIUS := 150.0
 var alive := true
 var is_missile := false
 ## Motor thrusting this frame (plume on). Missiles always burn (no fuel limit, 2026-12-07)
 ## until they miss.
 var thrusting := false
+## Missile acceleration this step (point-defense lead, WeaponMount._compute_solution).
+var accel := Vector3.ZERO
 ## Missed its target (passed it, or the target is gone): grey, disarmed, coasting, and
 ## self-destructs at `_destruct_at` (docs/weapons.md). Not a threat to anything any more.
 var missed := false
@@ -64,9 +70,14 @@ var pd_claims := 0
 ## Multiplier on an interceptor launcher's reaction delay to this missile (pd_launch_delay x it).
 var pd_react := 1.0
 var _accel_mult := 1.0
+## Launched at a missile (an interceptor). Recorded at launch: the target may be freed later, and
+## when it is freed differs between live play and a full-speed replay (docs/replay.md).
+var _hunts_missiles := false
 ## Chance an interceptor reaching its missile kills it; otherwise the interceptor is a dud and the
 ## missile is free to be claimed again (2026-12-07: intercepts are no longer certain).
-const INTERCEPT_KILL_CHANCE := 0.8
+const INTERCEPT_KILL_CHANCE := 0.65
+## Interceptor proximity warhead: passing this close to its missile fires it (was 12 m).
+const INTERCEPT_FUSE_RADIUS := 60.0
 var _thrust_dir := Vector3.FORWARD
 var _plume: MeshInstance3D
 var _tracer: MeshInstance3D
@@ -80,6 +91,7 @@ func setup(p_battle: Battle, p_def: WeaponDef, p_source: Ship, vel: Vector3, p_t
 	team = p_source.team
 	velocity = vel
 	target = p_target
+	_hunts_missiles = p_target is Projectile
 	life = def.lifetime
 	is_missile = def.kind == WeaponDef.Kind.MISSILE
 	if is_missile:
@@ -233,7 +245,7 @@ func _check_hits(a: Vector3, b: Vector3, dt: float) -> bool:
 	# Interceptor vs. missile: proximity kill.
 	if is_missile and is_instance_valid(target) and target is Projectile:
 		var tp := target as Projectile
-		if tp.alive and not tp.missed and _swept_distance_to(tp, a, b) < 12.0:
+		if tp.alive and not tp.missed and _swept_distance_to(tp, a, b) < INTERCEPT_FUSE_RADIUS:
 			if randf() < INTERCEPT_KILL_CHANCE:
 				tp.destroy_by_pd(team)
 				_remove()
@@ -280,10 +292,15 @@ func _detonate() -> void:
 		if d < def.blast_radius:
 			s.take_damage(def.damage * (1.0 - d / def.blast_radius), pos)
 			battle.record_damage(team, def.id, def.damage * (1.0 - d / def.blast_radius))
+	# Missiles move hundreds of metres a step: test the closest approach of the shell and each
+	# missile over this step (both moving), not their end positions. (Before 2026-12-07 the
+	# end-position test let nearly every fused burst miss.)
 	for p in battle.projectiles:
-		if p.alive and p.is_missile and not p.missed and p.team != team and p.global_position.distance_to(pos) < def.blast_radius:
-			if randf() < FLAK_PD_KILL_CHANCE:
-				p.destroy_by_pd(team)
+		if not p.alive or not p.is_missile or p.missed or p.team == team:
+			continue
+		var md := _swept_distance_to(p, prev_position, global_position)
+		if md < FLAK_FRAG_RADIUS and randf() < FLAK_PD_KILL_CHANCE * (1.0 - 0.6 * md / FLAK_FRAG_RADIUS):
+			p.destroy_by_pd(team)
 	_remove()
 
 
@@ -307,6 +324,8 @@ func _guide(dt: float) -> void:
 			tpos = (target as Projectile).global_position
 			tvel = (target as Projectile).velocity
 			has_target = true
+	if not has_target and _retarget():
+		return
 	if not has_target:
 		_miss()
 		return
@@ -342,12 +361,28 @@ func _guide(dt: float) -> void:
 	var gain := minf(maxf(2.5, 4.0 * closing / maxf(r.length(), 1.0)), 0.8 / maxf(dt, 0.001))
 	var lat_cmd := (-lateral * gain).limit_length(def.missile_max_lateral)
 	# Full burn always: whatever thrust steering leaves goes down the line of sight.
-	var accel := def.missile_accel * _accel_mult
-	var along := sqrt(maxf(accel * accel - lat_cmd.length_squared(), 0.0))
+	var acc_mag := def.missile_accel * _accel_mult
+	var along := sqrt(maxf(acc_mag * acc_mag - lat_cmd.length_squared(), 0.0))
 	thrusting = true
 	var acc := lat_cmd + los * along
+	accel = acc
 	velocity += acc * dt
 	_thrust_dir = acc.normalized()
+
+
+## An interceptor whose missile was destroyed by something else takes the nearest unclaimed
+## missile still homing on its own ship instead of giving up (2026-12-07). True if it found one
+## (guidance resumes next step).
+func _retarget() -> bool:
+	if not _hunts_missiles or not source.alive:
+		return false
+	var next := battle.interceptor_target(source)
+	if next == null:
+		return false
+	target = next
+	next.pd_claims += 1
+	_min_range = INF
+	return true
 
 
 ## Missed (passed its target, or the target is gone): motor off, greyed out, disarmed; coasts and
@@ -357,6 +392,7 @@ func _miss() -> void:
 		return
 	missed = true
 	thrusting = false
+	accel = Vector3.ZERO
 	var mst: Dictionary = battle._team_stats(team)["missed"]
 	mst[def.id] = int(mst.get(def.id, 0)) + 1
 	evade_vel = Vector3.ZERO

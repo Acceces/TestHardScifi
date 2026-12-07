@@ -137,6 +137,18 @@ func _fight_centre() -> Vector3:
 	return sum / maxf(float(n), 1.0)
 
 
+## Largest distance of a living ship from the fight centre (0 with fewer than two alive).
+func _fight_span() -> float:
+	if _alive_count() < 2:
+		return 0.0
+	var c := _fight_centre()
+	var span := 0.0
+	for s in ship.battle.ships:
+		if s.alive:
+			span = maxf(span, s.global_position.distance_to(c))
+	return span
+
+
 func _alive_count() -> int:
 	var n := 0
 	for s in ship.battle.ships:

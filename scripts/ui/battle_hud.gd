@@ -367,6 +367,8 @@ func _draw_markers(c: Control) -> void:
 
 
 func _draw_markers_and_ring(c: Control) -> void:
+	if battle.tech != null and battle.tech.enabled:
+		_draw_tech_labels(c)
 	if spectator():
 		_draw_spectator(c)
 		return
@@ -466,6 +468,9 @@ func _draw_spectator(c: Control) -> void:
 		if edge != null:
 			r = maxf((edge as Vector2).distance_to(v), 12.0)
 		_bracket(c, v, r + 6.0, col)
+		# Technical mode draws its own boxed labels: no name / bar here then.
+		if battle.tech != null and battle.tech.enabled:
+			continue
 		_stext(c, v + Vector2(-80, -r - 14.0), s.display_name, col.lerp(UiStyle.TEXT_STRONG, 0.3), 11, true, HORIZONTAL_ALIGNMENT_CENTER, 160)
 		if s.alive:
 			UiStyle.draw_bar(c, Rect2(v + Vector2(-30, r + 10.0), Vector2(60, 3)), s.integrity / s.hull.max_integrity, UiStyle.health_color(s.integrity / s.hull.max_integrity))
@@ -511,7 +516,7 @@ func _spectator_card(c: Control, pos: Vector2, s: Ship, right: bool) -> void:
 	y += 8.0
 	for m in s.mounts:
 		var st := m.status_text()
-		var st_col := UiStyle.ACCENT_TEXT if (m.laser_active or m.charging or st == "PD ENGAGING") else (UiStyle.GOOD if st == "READY" else UiStyle.TEXT_FAINT)
+		var st_col := UiStyle.ACCENT_TEXT if (m.charging or st == "PD ENGAGING") else (UiStyle.GOOD if st == "READY" else UiStyle.TEXT_FAINT)
 		UiStyle.draw_text(c, Vector2(x, y + 12), m.def.display_name, UiStyle.TEXT, 12)
 		UiStyle.draw_label(c, Vector2(x, y + 11), st, st_col, HORIZONTAL_ALIGNMENT_RIGHT, w)
 		y += 18.0
@@ -523,7 +528,7 @@ func _draw_replay_bar(c: Control) -> void:
 	var rp := battle.replay
 	if rp == null:
 		return
-	var w := 620.0
+	var w := 780.0
 	# Bottom centre: the top is where warnings appear.
 	var r := Rect2(roundf((c.size.x - w) * 0.5), c.size.y - 52.0 - UiStyle.GAP * 2.0, w, 52.0)
 	c.draw_rect(r, UiStyle.BACKGROUND, true)
@@ -538,7 +543,51 @@ func _draw_replay_bar(c: Control) -> void:
 	var frac := clampf(battle.elapsed / maxf(rp.duration(), 0.01), 0.0, 1.0)
 	c.draw_rect(Rect2(r.position + Vector2(12, 28), Vector2(w - 24, 2)), UiStyle.BAR_TRACK, true)
 	c.draw_rect(Rect2(r.position + Vector2(12, 28), Vector2((w - 24) * frac, 2)), UiStyle.ACCENT, true)
-	UiStyle.draw_label(c, r.position + Vector2(12, 45), "Space pause  |  ← → speed  |  Tab ship  |  C camera  |  F free cam  |  Backspace restart  |  Esc exit", UiStyle.TEXT_MUTED)
+	var tech := battle.tech != null and battle.tech.enabled
+	if tech:
+		UiStyle.draw_label(c, r.position + Vector2(12, 20), "TECHNICAL", UiStyle.ACCENT_TEXT, HORIZONTAL_ALIGNMENT_RIGHT, w - 24)
+	UiStyle.draw_label(c, r.position + Vector2(12, 45), "Space pause  |  ← → speed  |  Tab ship  |  C camera  |  F free cam  |  V technical  |  Bksp restart  |  Esc exit", UiStyle.TEXT_MUTED)
+
+
+## Technical replay mode (TechView): Tacview-style boxed labels on each ship (name, speed in the
+## fight's frame, Integrity) and the range / aspect readout at the middle of the range line.
+func _draw_tech_labels(c: Control) -> void:
+	var cv := Vector3.ZERO
+	var n := 0
+	for s in battle.ships:
+		if s.alive:
+			cv += s.velocity
+			n += 1
+	cv /= maxf(float(n), 1.0)
+	for s in battle.ships:
+		if not s.alive:
+			continue
+		var sp: Variant = _project(s.global_position)
+		if sp == null:
+			continue
+		var col := TechView.FRIENDLY if s.team == Battle.PLAYER_TEAM else TechView.HOSTILE
+		var l1 := s.display_name
+		var l2 := "%d m/s   I %d" % [int((s.velocity - cv).length()), int(s.integrity)]
+		_tech_box(c, (sp as Vector2) + Vector2(14, -34), [l1, l2], col)
+		c.draw_line(sp, (sp as Vector2) + Vector2(14, -14), Color(col, 0.7), 1.0)
+	var p := battle.view()
+	if p.alive and p.target and p.target.alive:
+		var mid: Variant = _project((p.global_position + p.target.global_position) * 0.5)
+		if mid != null:
+			var d := p.global_position.distance_to(p.target.global_position)
+			_tech_box(c, (mid as Vector2) + Vector2(-60, -16), ["%.2f km" % (d / 1000.0), TechView.aspect(p, p.target)], TechView.RANGE_LINE)
+
+
+func _tech_box(c: Control, pos: Vector2, lines: Array, col: Color) -> void:
+	var font := UiStyle.body_font()
+	var w := 0.0
+	for l: String in lines:
+		w = maxf(w, font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x)
+	var r := Rect2(pos.round(), Vector2(w + 12.0, lines.size() * 14.0 + 6.0))
+	c.draw_rect(r, Color(0.02, 0.03, 0.05, 0.8), true)
+	c.draw_rect(r.grow(-0.5), Color(col, 0.9), false, 1.0)
+	for i in lines.size():
+		c.draw_string(font, r.position + Vector2(6, 15 + i * 14), String(lines[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col.lerp(Color.WHITE, 0.45 if i == 0 else 0.7))
 
 
 ## Text with a 1 px dark shadow so it reads over stars, plumes and hulls.
@@ -675,7 +724,9 @@ func _draw_enemy_block(c: Control, ctr: Vector2) -> void:
 		# Abilities.
 		var ab: Array = []
 		for a: Ability in t.abilities:
-			if a.active():
+			if a.charges >= 0.0:
+				ab.append([a.short_name() + " %d/%d" % [int(a.charges), a.max_charges()], UiStyle.WARNING if a.charges >= 1.0 else UiStyle.GOOD, true, 9])
+			elif a.active():
 				ab.append([a.short_name() + " ON", UiStyle.HOSTILE, true, 9])
 			elif a.ready():
 				ab.append([a.short_name() + " READY", UiStyle.WARNING, true, 9])
@@ -760,7 +811,15 @@ func _draw_abilities(c: Control, top_ctr: Vector2) -> void:
 			var state := "READY"
 			var col := UiStyle.GOOD
 			var ratio := 1.0
-			if a.active():
+			if a.charges >= 0.0:
+				# Charge ability: whole charges left, and time to the next one while refilling.
+				var whole := int(a.charges)
+				state = "%d / %d" % [whole, a.max_charges()]
+				if whole < a.max_charges():
+					state += "  +%.0fs" % ceilf((1.0 - (a.charges - float(whole))) * float(a.def().get("recharge", 10.0)))
+				col = UiStyle.GOOD if whole > 0 else UiStyle.TEXT_MUTED
+				ratio = a.charges / float(maxi(a.max_charges(), 1))
+			elif a.active():
 				state = "ACTIVE %.1fs" % a.active_left
 				col = UiStyle.ACCENT_TEXT
 				ratio = a.active_left / maxf(float(a.def().get("duration", 1.0)), 0.01)
@@ -789,7 +848,7 @@ func _draw_weapon_line(c: Control, pos: Vector2, m: WeaponMount) -> void:
 			col = UiStyle.TEXT_FAINT
 	if m.charging:
 		col = UiStyle.ACCENT_TEXT
-	var active := m.laser_active or m.charging or st == "PD ENGAGING"
+	var active := m.charging or st == "PD ENGAGING"
 	_stext(c, pos, "PD" if m.pd_mode else "", UiStyle.COVER, 9, true, HORIZONTAL_ALIGNMENT_LEFT, 40)
 	_stext(c, pos + Vector2(44, 0), m.def.display_name, UiStyle.ACCENT_TEXT if active else UiStyle.TEXT_STRONG, 12)
 	_stext(c, pos + Vector2(150, 0), m.ammo_text(), UiStyle.TEXT, 11, false, HORIZONTAL_ALIGNMENT_RIGHT, 48)

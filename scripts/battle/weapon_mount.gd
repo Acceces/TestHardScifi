@@ -55,13 +55,9 @@ var aim_dir := Vector3.FORWARD
 var lead_time := 0.0
 ## Targeting computer's hit-odds estimate for the current solution, 0..1.
 var confidence := 0.0
-var laser_active := false
 
 var _salvo_left := 0
 var _salvo_timer := 0.0
-var _beam: MeshInstance3D
-var _laser_end := Vector3.ZERO
-var _persist := false
 
 
 func _init(p_ship: Ship, p_hp: Dictionary, p_def: WeaponDef) -> void:
@@ -124,7 +120,6 @@ func update_solution(dt: float) -> void:
 		reload_left -= dt
 		if reload_left <= 0.0:
 			_finish_reload()
-	laser_active = false
 	_pick_target()
 	_pd_settle -= dt
 	if engaged_target is Projectile:
@@ -154,7 +149,6 @@ func update_fire(dt: float) -> void:
 	elif wants and can_fire():
 		_fire(dt)
 	_tick_salvo(dt)
-	_update_beam()
 
 
 ## Sideways (across the line of fire) acceleration of the engaged ship, m/s².
@@ -168,9 +162,7 @@ func _target_side_accel() -> float:
 
 
 func shutdown() -> void:
-	laser_active = false
 	charging = false
-	_update_beam()
 
 
 func status_text() -> String:
@@ -192,8 +184,6 @@ func status_text() -> String:
 		return "OUT OF RANGE"
 	if not in_arc:
 		return "NO ARC"
-	if laser_active:
-		return "FIRING"
 	if is_stream() and cooldown > 0.0:
 		return "NEXT %.1fs" % cooldown
 	if cooldown > 0.0:
@@ -240,6 +230,7 @@ func _compute_solution() -> void:
 		return
 	var tpos: Vector3
 	var tvel: Vector3
+	var tacc := Vector3.ZERO
 	if engaged_target is Ship:
 		var t := engaged_target as Ship
 		tpos = t.global_transform * (ship.aim_local if t == ship.target else Vector3.ZERO)
@@ -248,16 +239,20 @@ func _compute_solution() -> void:
 		var p := engaged_target as Projectile
 		tpos = p.global_position
 		tvel = p.velocity
+		tacc = p.accel
 	var m := muzzle()
-	in_range = m.distance_to(tpos) <= def.max_range
+	# Point defense reaches as far as pd_range (flak: across the whole gap), ships max_range.
+	var reach := maxf(def.max_range, def.pd_range) if (pd_mode and engaged_target is Projectile) else def.max_range
+	in_range = m.distance_to(tpos) <= reach
 	if def.pd_launch_delay >= 0.0 and engaged_target is Projectile:
 		in_range = true  # launch reaction: meet the missile wherever it is
 	match def.kind:
-		WeaponDef.Kind.LASER, WeaponDef.Kind.MISSILE:
+		WeaponDef.Kind.MISSILE:
 			aim_dir = (tpos - m).normalized()
 			lead_time = 0.0
 		_:
-			var sol := FireControl.lead(m, ship.velocity, tpos, tvel, def.muzzle_speed)
+			# Missiles always burn: point defense leads their acceleration too (2026-12-07).
+			var sol := FireControl.lead_accel(m, ship.velocity, tpos, tvel, tacc, def.muzzle_speed) if tacc != Vector3.ZERO else FireControl.lead(m, ship.velocity, tpos, tvel, def.muzzle_speed)
 			if sol.is_empty():
 				return
 			aim_dir = sol["dir"]
@@ -275,14 +270,12 @@ func _compute_solution() -> void:
 
 
 ## Hit odds: target size against the miss expected from dispersion at this range plus how
-## far the target could dodge (turn and burn) during the round's flight time. Missiles and
-## lasers use range bands instead. Point-defense targets always count as good odds.
+## far the target could dodge (turn and burn) during the round's flight time. Missiles use a
+## range band instead. Point-defense targets always count as good odds.
 func _estimate_confidence(dist: float) -> float:
 	if not (engaged_target is Ship):
 		return 1.0
 	match def.kind:
-		WeaponDef.Kind.LASER:
-			return 1.0 if dist <= def.falloff_start else 0.0
 		WeaponDef.Kind.MISSILE:
 			return 1.0 if dist <= def.max_range * MISSILE_ODDS_RANGE else 0.0
 	var t := engaged_target as Ship
@@ -310,8 +303,6 @@ func _tick_charge(dt: float, wants: bool) -> void:
 
 func _fire(dt: float) -> void:
 	match def.kind:
-		WeaponDef.Kind.LASER:
-			_fire_laser(dt)
 		WeaponDef.Kind.MISSILE:
 			_salvo_timer = 0.0
 			if is_stream():
@@ -364,33 +355,6 @@ func _shoot_projectile() -> void:
 	ship.battle.on_weapon_fired(self)
 
 
-func _fire_laser(dt: float) -> void:
-	laser_active = true
-	ship.add_shot_heat(def.heat_per_second * dt)
-	var m := muzzle()
-	var dir := FireControl.spread(aim_dir, def.spread_deg)
-	var end := m + dir * def.max_range
-	_laser_end = end
-	var t := engaged_target as Ship
-	if t == null:
-		return
-	var th := t.segment_hit_t(m, end)
-	if th < 0.0:
-		return
-	var hit := m.lerp(end, th)
-	_laser_end = hit
-	var dist := m.distance_to(hit)
-	var falloff := 1.0
-	if dist > def.falloff_start:
-		falloff = clampf(1.0 - (dist - def.falloff_start) / (def.max_range - def.falloff_start), 0.0, 1.0)
-	var dmg := def.damage * falloff * dt * ship.fire_rate_mult()
-	t.take_damage(dmg, hit)
-	ship.battle.record_damage(ship.team, def.id, dmg, false)
-	if Fx.vrandf() < dt * 10.0:
-		# Ablation: a few hot sparks boiling off the hull.
-		ship.battle.spawn_debris(hit, t.velocity, (m - hit).normalized(), 3, Vector2(10, 40), 50.0, Vector2(0.15, 0.4), Color(1.0, 0.6, 0.3), 4.0, 0.08, false)
-
-
 func _consume_round() -> void:
 	if def.magazine <= 0:
 		return
@@ -409,21 +373,3 @@ func _finish_reload() -> void:
 		reserve -= take
 
 
-func _update_beam() -> void:
-	if def.kind != WeaponDef.Kind.LASER:
-		return
-	if _beam == null:
-		if not laser_active:
-			return
-		# Dim and thin: lasers read as faint dark-red lines, not glowing beams.
-		_beam = ship.battle.make_beam(def.tracer_color, 1.3)
-	_beam.visible = laser_active
-	if laser_active:
-		var a := muzzle()
-		# The narrower of the two ends' screen widths: a hair-thin line along its whole length.
-		var w := minf(Fx.screen_width(def.tracer_width, a), Fx.screen_width(def.tracer_width, _laser_end))
-		_beam.global_transform = Fx.beam_transform(a, _laser_end, w)
-		# Persistence: faint fading copies draw the arc left as the beam sweeps.
-		_persist = not _persist
-		if _persist:
-			ship.battle.spawn_beam(a, _laser_end, def.tracer_color, w, 0.3, 0.15)
