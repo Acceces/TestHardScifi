@@ -1,9 +1,9 @@
 class_name BattleHUD
 extends CanvasLayer
-## In-battle HUD in the Field Console style (docs/ui_style.md, docs/hud.md). Since 2026-12-07
-## every in-battle readout lives in the overlay around the locked target (so the eyes never
-## leave it): warnings and the enemy's status above the ring, own status left, weapons right,
-## tags, abilities and the missile stack below. Separate: controls drawer (F1), pause/result
+## In-battle HUD in the Field Console style (docs/ui_style.md, docs/hud.md). Every in-battle
+## readout lives in the overlay around the locked target (so the eyes never leave it), in two
+## minimal mirrored halves (2026-12-07): your ship on the left, the target on the right, text
+## only for what needs a decision; range, warnings and active tags in the centre column. Separate: controls drawer (F1), pause/result
 ## panel, world markers, and the ribbon + side cards in the replay spectator view.
 ## Everything is immediate-mode drawn; panels open with sharp wipes (HudPanel).
 
@@ -11,23 +11,18 @@ const SHIP_W := 450.0
 ## Overlay ring around the locked target: gauge radius, column gap, text widths.
 const RING_R := 118.0
 const RING_GAP := 16.0
-const LEFT_W := 190.0
-const RIGHT_W := 300.0
 const LINE_H := 17.0
 const CENTER_W := 760.0
 ## Room the overlay needs above and below the ring (enemy block + warnings; tags + abilities).
-const TOP_H := 170.0
-const BOTTOM_H := 100.0
-const ABILITY_W := 124.0
-const ABILITY_H := 34.0
-const ENEMY_CELL_W := 270.0
+const TOP_H := 70.0
+const BOTTOM_H := 60.0
 const HELP_ROWS := [
 	["Shift", "Main drive: pushes along the nose"],
 	["W A S D", "RCS forward / left / back / right (camera relative)"],
 	["E / Q", "RCS up / down"],
 	["R (hold)", "Stop: turn and burn your own speed off"],
 	["Mouse", "Steer the nose"],
-	["LMB", "Face target: hold, or double-click to lock / unlock"],
+	["LMB (hold)", "Face target and charge the railgun; double-click locks facing"],
 	["RMB", "Match target velocity: hold, or double-click to lock (Shift unlocks)"],
 	["1 / 2 / 3", "Abilities (flares, coolant, overclock...)"],
 	["T", "Next target"],
@@ -52,6 +47,10 @@ var _help_panel: HudPanel
 var _center_panel: HudPanel
 ## key -> {text, color, p (0..1 appear progress), alive}
 var _warn_state: Dictionary = {}
+## Event lines seen recently (key -> {t0 msec, frame}) for their one-time accent flash.
+var _event_seen: Dictionary = {}
+## Last seen values (key -> {v, t0 msec}) for change flashes on Integrity, APS and ability chips.
+var _change_seen: Dictionary = {}
 var _last_target: Ship
 var _target_anim := 1.0
 
@@ -102,6 +101,10 @@ func _process(delta: float) -> void:
 		_target_anim = 0.0
 	_target_anim = minf(_target_anim + delta / UiStyle.DRAWER_TIME, 1.0)
 	_update_warnings(delta)
+	var fr := Engine.get_process_frames()
+	for k: String in _event_seen.keys():
+		if int(_event_seen[k]["frame"]) < fr - 2:
+			_event_seen.erase(k)
 	# The ribbon only in the spectator view (replay free camera: no single cockpit).
 	_ribbon.visible = spectator()
 	_markers.queue_redraw()
@@ -223,12 +226,13 @@ func _update_warnings(delta: float) -> void:
 	for w: Array in _current_warnings():
 		now[w[0]] = true
 		if not _warn_state.has(w[0]):
-			_warn_state[w[0]] = {"text": w[1], "color": w[2], "p": 0.0, "alive": true}
+			_warn_state[w[0]] = {"text": w[1], "color": w[2], "p": 0.0, "alive": true, "age": 0.0}
 		var st: Dictionary = _warn_state[w[0]]
 		st["text"] = w[1]
 		st["alive"] = true
 	for key: String in _warn_state.keys():
 		var st: Dictionary = _warn_state[key]
+		st["age"] = float(st.get("age", 0.0)) + delta
 		if not now.has(key):
 			st["alive"] = false
 		var rate := delta / (UiStyle.NOTIFY_TIME if st["alive"] else UiStyle.TOOLTIP_FADE)
@@ -385,8 +389,8 @@ func _draw_markers_and_ring(c: Control) -> void:
 func _update_ring_pos(delta: float, vs: Vector2) -> void:
 	var p := battle.view()
 	var want := vs * 0.5
-	var lo := Vector2(UiStyle.GAP + LEFT_W + RING_GAP + RING_R, UiStyle.GAP + TOP_H + RING_R)
-	var hi := Vector2(vs.x - UiStyle.GAP - RIGHT_W - RING_GAP - RING_R, vs.y - UiStyle.GAP - BOTTOM_H - RING_R)
+	var lo := Vector2(UiStyle.GAP + HALF_W + RING_GAP + RING_R, UiStyle.GAP + TOP_H + RING_R)
+	var hi := Vector2(vs.x - UiStyle.GAP - HALF_W - RING_GAP - RING_R, vs.y - UiStyle.GAP - BOTTOM_H - RING_R)
 	hi = hi.max(lo)
 	if p.target and p.target.alive:
 		var sp: Variant = _project(p.target.global_position)
@@ -605,87 +609,238 @@ func _gauge(c: Control, center: Vector2, radius: float, start: float, span: floa
 		c.draw_arc(center, radius, start, start + span * k, 32, color, 3.0, true)
 
 
-## Point-defense mounts (PD mode on) on ship `s`.
-func _pd_mounts(s: Ship) -> int:
-	var n := 0
-	for m in s.mounts:
-		if m.pd_mode:
-			n += 1
-	return n
-
-
-## "2 mounts" / "2 | 1 engaging" / "None".
-func _pd_status(s: Ship) -> String:
-	var n := _pd_mounts(s)
-	if n == 0:
-		return "None"
-	var busy := 0
-	for m in s.mounts:
-		if m.pd_mode and m.engaged_target is Projectile:
-			busy += 1
-	return "%d  |  %d engaging" % [n, busy] if busy > 0 else "%d mount%s" % [n, "" if n == 1 else "s"]
+## Minimal mirrored halves (2026-12-07): your ship left of the ring, the target right, each
+## the mirror of the other, and text only for what needs a decision. The ring arcs carry the
+## constant values (Integrity outer, heat inner, per side); each half shows a name, Integrity as
+## one number, APS pips, an event list that appears only when something happens, and a row of
+## ability chips. The centre shows range and closing, warnings above, tags only while on.
+const HALF_IN := RING_R + RING_GAP          # inner edge of a half's columns (134)
+const HALF_W := 300.0
+const CHIP_W := 68.0
+const CHIP_H := 22.0
+## Distance from the ring-side edge to the chip column (clears the name and Integrity number).
+const CHIP_GAP := 96.0
+## Seconds a new warning's accent flash takes to fade.
+const WARN_FLASH_TIME := 0.7
+## Seconds the key hint shows at the start of a battle.
+const HINT_TIME := 8.0
 
 
 func _draw_ring(c: Control) -> void:
 	var p := battle.view()
 	if not p.alive:
 		return
-	var h := p.hull
 	var ctr := _ring_pos.round()
 	var t := p.target
-	var int_r := p.integrity / h.max_integrity
-	var heat_r := p.heat / h.heat_capacity
-	var prop_r := p.propellant / h.propellant_dv
-	var int_col := UiStyle.health_color(int_r)
-	var heat_col := UiStyle.HOSTILE if p.overheated else UiStyle.WARNING
-	# Gauges fill bottom -> top. Left: integrity. Right: heat (outer), propellant (inner).
-	_gauge(c, ctr, RING_R, PI * 0.75, PI * 0.5, int_r, int_col)
-	_gauge(c, ctr, RING_R, PI * 0.25, -PI * 0.5, heat_r, heat_col)
-	_gauge(c, ctr, RING_R - 7.0, PI * 0.25, -PI * 0.5, prop_r, UiStyle.FRIENDLY)
+	var has_t := t != null and t.alive
+	_ship_arcs(c, ctr, p, -1.0)
+	if has_t:
+		_ship_arcs(c, ctr, t, 1.0)
+	_draw_shared(c, ctr, p, t if has_t else null)
+	_draw_half(c, ctr, p, -1.0)
+	if has_t:
+		_draw_half(c, ctr, t, 1.0)
 
-	# Top: warnings and the enemy block. Bottom: tags, abilities, missile stack, key hint.
-	_draw_enemy_block(c, ctr)
-	# DRIVE and FREE tags removed 2026-12-06 (user request): the plume and the camera show both.
+
+func _ship_arcs(c: Control, ctr: Vector2, s: Ship, side: float) -> void:
+	var int_r := s.integrity / s.hull.max_integrity
+	var heat_r := s.heat / s.hull.heat_capacity
+	var heat_col := UiStyle.HOSTILE if s.overheated else UiStyle.WARNING
+	if side < 0.0:
+		_gauge(c, ctr, RING_R, PI * 0.75, PI * 0.5, int_r, UiStyle.health_color(int_r))
+		_gauge(c, ctr, RING_R - 7.0, PI * 0.75, PI * 0.5, heat_r, heat_col)
+	else:
+		_gauge(c, ctr, RING_R, PI * 0.25, -PI * 0.5, int_r, UiStyle.health_color(int_r))
+		_gauge(c, ctr, RING_R - 7.0, PI * 0.25, -PI * 0.5, heat_r, heat_col)
+
+
+## Centre column: range and closing above the ring with warnings over them; below it, only the
+## tags that are on, and the key hint for the first seconds of a battle.
+func _draw_shared(c: Control, ctr: Vector2, p: Ship, t: Ship) -> void:
+	var y := ctr.y - RING_R - 14.0
+	if t:
+		var d := p.global_position.distance_to(t.global_position)
+		var closing := (p.velocity - t.velocity).dot((t.global_position - p.global_position).normalized())
+		_centred_row(c, ctr.x, y, [["%.2f km" % (d / 1000.0), UiStyle.TEXT_STRONG, false, 13], ["%+.0f m/s" % closing, UiStyle.TEXT_MUTED, false, 11]], 12.0)
+	else:
+		_stext(c, Vector2(ctr.x - 150, y), "No target", UiStyle.TEXT_FAINT, 10, true, HORIZONTAL_ALIGNMENT_CENTER, 300)
+	y -= 20.0
+	var keys := _warn_state.keys()
+	for i in range(keys.size() - 1, -1, -1):
+		var st: Dictionary = _warn_state[keys[i]]
+		var col: Color = st["color"]
+		# A new warning flashes the accent colour once (a bright backing band and accent text,
+		# fading over WARN_FLASH_TIME), then settles to its own colour.
+		var flash := clampf(1.0 - float(st.get("age", 0.0)) / WARN_FLASH_TIME, 0.0, 1.0) if st["alive"] else 0.0
+		flash = flash * flash
+		if flash > 0.0:
+			var tw := UiStyle.label_font().get_string_size(String(st["text"]).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			c.draw_rect(Rect2(ctr.x - tw * 0.5 - 8.0, y - 11.0, tw + 16.0, 15.0), Color(UiStyle.ACCENT, 0.35 * flash), true)
+		col = col.lerp(UiStyle.ACCENT_TEXT.lerp(Color.WHITE, 0.3), flash)
+		col.a *= UiStyle.ease_out(float(st["p"]))
+		_stext(c, Vector2(ctr.x - 200, y), String(st["text"]), col, 10, true, HORIZONTAL_ALIGNMENT_CENTER, 400)
+		y -= 14.0
 	var pc := battle.player_controller
-	var tags: Array = [["TRACK LOCK" if pc != null and pc.track_locked() else "TRACK", p.tracking],
-		["MATCH LOCK" if pc != null and pc.match_locked() else "MATCH", pc != null and pc.matching],
-		[_hold_tag(), battle.player_controller != null and battle.player_controller.attitude_hold != ""]]
-	var tw := 0.0
-	for tag: Array in tags:
-		tw += UiStyle.label_font().get_string_size(String(tag[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 12.0 + 4.0
-	var tx := ctr.x - (tw - 4.0) * 0.5
-	for tag: Array in tags:
-		tx += UiStyle.draw_tag(c, Vector2(tx, ctr.y + RING_R + 6.0), tag[0], tag[1]) + 4.0
-	_draw_abilities(c, Vector2(ctr.x, ctr.y + RING_R + 32.0))
+	var tags: Array = []
+	if p.tracking:
+		tags.append("TRACK LOCK" if pc != null and pc.track_locked() else "TRACK")
+	if pc != null and pc.matching:
+		tags.append("MATCH LOCK" if pc.match_locked() else "MATCH")
+	if pc != null and pc.attitude_hold != "":
+		tags.append(_hold_tag())
+	var ty := ctr.y + RING_R + 10.0
+	if not tags.is_empty():
+		var tw := 0.0
+		for tag: String in tags:
+			tw += UiStyle.label_font().get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 12.0 + 4.0
+		var tx := ctr.x - (tw - 4.0) * 0.5
+		for tag: String in tags:
+			tx += UiStyle.draw_tag(c, Vector2(tx, ty), tag, true) + 4.0
+	if battle.elapsed < HINT_TIME:
+		var hint_col := Color(UiStyle.TEXT_FAINT, clampf(HINT_TIME - battle.elapsed, 0.0, 1.0))
+		_stext(c, Vector2(ctr.x - 150, ty + 38.0), "F1 Controls    Esc Pause", hint_col, 9, true, HORIZONTAL_ALIGNMENT_CENTER, 300)
 
-	# Left column: ship status, right-aligned against the ring; colour ticks match the arcs.
-	var lx := ctr.x - RING_R - RING_GAP
-	var aps_full := int(p.aps)
-	var aps_txt := "%d / %d" % [aps_full, h.aps_charges]
-	if p.aps < float(h.aps_charges):
-		aps_txt += "  +%.0fs" % ceilf((1.0 - (p.aps - float(aps_full))) * h.aps_recharge)
-	var rows: Array = [
-		["APS", aps_txt, UiStyle.COVER, UiStyle.TEXT_STRONG if aps_full > 0 else UiStyle.HOSTILE],
-		["PD", _pd_status(p), UiStyle.COVER, UiStyle.TEXT_STRONG if _pd_mounts(p) > 0 else UiStyle.TEXT_FAINT],
-		["Integrity", "%s / %s" % [UiStyle.fmt_int(p.integrity), UiStyle.fmt_int(h.max_integrity)], int_col, UiStyle.TEXT_STRONG],
-		["Heat", "OVERHEAT" if p.overheated else "%d%%" % int(heat_r * 100.0), heat_col, UiStyle.HOSTILE if p.overheated else UiStyle.TEXT_STRONG],
-		["Propellant", "Unlimited" if Ship.UNLIMITED_PROPELLANT else "%s m/s" % UiStyle.fmt_int(p.propellant), UiStyle.FRIENDLY, UiStyle.TEXT_STRONG if prop_r > 0.15 else UiStyle.WARNING],
-	]
-	var ly := ctr.y - rows.size() * LINE_H * 0.5 + 12.0
-	for row: Array in rows:
-		_stext(c, Vector2(lx - LEFT_W, ly), row[1], row[3], 12, false, HORIZONTAL_ALIGNMENT_RIGHT, LEFT_W - 10.0)
-		var vw := UiStyle.body_font().get_string_size(String(row[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-		_stext(c, Vector2(lx - LEFT_W, ly - 1), row[0], UiStyle.TEXT_MUTED, 9, true, HORIZONTAL_ALIGNMENT_RIGHT, LEFT_W - 10.0 - vw - 8.0)
-		c.draw_rect(Rect2(lx - 6.0, ly - 9.0, 3.0, 9.0), row[2], true)
-		ly += LINE_H
 
-	# Right column: weapons.
-	var rx := ctr.x + RING_R + RING_GAP
-	var n := p.mounts.size()
-	var ry := ctr.y - n * LINE_H * 0.5 + 12.0
-	for m in p.mounts:
-		_draw_weapon_line(c, Vector2(rx, ry), m)
-		ry += LINE_H
+## One half (side -1 = you, aligned against the ring's left; +1 = the target, mirrored).
+func _draw_half(c: Control, ctr: Vector2, s: Ship, side: float) -> void:
+	var mine := side < 0.0
+	var edge := ctr.x + side * HALF_IN
+	var align := HORIZONTAL_ALIGNMENT_RIGHT if mine else HORIZONTAL_ALIGNMENT_LEFT
+	var x0 := edge - HALF_W if mine else edge
+	var name_col := UiStyle.FRIENDLY.lerp(UiStyle.TEXT, 0.3) if mine else UiStyle.ACCENT_TEXT
+	# Name, then Integrity as one number (colour follows health), then APS pips.
+	_stext(c, Vector2(x0, ctr.y - 34.0), s.display_name, name_col, 10, true, align, HALF_W)
+	var int_r := s.integrity / s.hull.max_integrity
+	var int_txt := UiStyle.fmt_int(s.integrity)
+	var int_col := UiStyle.health_color(int_r).lerp(UiStyle.TEXT_STRONG, 0.35)
+	# Integrity, APS and ability chips (both halves) flash the accent colour once when they
+	# change (a hit, a charge spent or back, an ability used or ready again). User, 2026-12-07.
+	var f_int := _flash_change("%s|int" % s.get_instance_id(), int(ceilf(s.integrity)))
+	if f_int > 0.0:
+		var iw := UiStyle.body_font().get_string_size(int_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		c.draw_rect(Rect2((edge - iw - 6.0) if mine else (edge - 2.0), ctr.y - 28.0, iw + 8.0, 24.0), Color(UiStyle.ACCENT, 0.35 * f_int), true)
+		int_col = int_col.lerp(UiStyle.ACCENT_TEXT.lerp(Color.WHITE, 0.3), f_int)
+	_stext(c, Vector2(x0, ctr.y - 10.0), int_txt, int_col, 20, false, align, HALF_W)
+	var n := s.hull.aps_charges
+	var f_aps := _flash_change("%s|aps" % s.get_instance_id(), int(s.aps))
+	if f_aps > 0.0:
+		var pw := n * 11.0 + 4.0
+		c.draw_rect(Rect2((edge - pw) if mine else (edge - 3.0), ctr.y - 1.0, pw, 13.0), Color(UiStyle.ACCENT, 0.35 * f_aps), true)
+	for i in n:
+		var k := i if not mine else n - 1 - i
+		var px := (edge - 8.0 - k * 11.0) if mine else (edge + 1.0 + k * 11.0)
+		var r := Rect2(px, ctr.y + 2.0, 7.0, 7.0)
+		if s.aps >= float(i + 1):
+			c.draw_rect(r, UiStyle.COVER.lerp(UiStyle.ACCENT_TEXT, f_aps), true)
+		else:
+			c.draw_rect(r, UiStyle.TEXT_FAINT.lerp(UiStyle.ACCENT_TEXT, f_aps), false, 1.0)
+	# Events: only what needs a decision (below the chip column). A new one flashes the accent
+	# colour once, like the warnings.
+	var y := ctr.y + 52.0
+	for ev: Array in _half_events(s, mine):
+		var flash := _flash_for("%s|%s" % [s.get_instance_id(), ev[2]])
+		var col: Color = ev[1]
+		if flash > 0.0:
+			var tw := UiStyle.label_font().get_string_size(String(ev[0]).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+			var bx := (x0 + HALF_W - tw - 6.0) if mine else (x0 - 6.0)
+			c.draw_rect(Rect2(bx, y - 10.0, tw + 12.0, 14.0), Color(UiStyle.ACCENT, 0.35 * flash), true)
+			col = col.lerp(UiStyle.ACCENT_TEXT.lerp(Color.WHITE, 0.3), flash)
+		_stext(c, Vector2(x0, y), ev[0], col, 9, true, align, HALF_W)
+		y += 14.0
+	# Ability chips in a vertical column just outside the name / Integrity block, key 1 on top
+	# (key numbers only on your side). User layout, 2026-12-07.
+	var cx := (edge - CHIP_GAP - CHIP_W) if mine else (edge + CHIP_GAP)
+	var cy := ctr.y - 44.0
+	for i in s.abilities.size():
+		_ability_chip(c, Rect2(cx, cy, CHIP_W, CHIP_H), s.abilities[i], ("%d " % (i + 1)) if mine else "", mine)
+		cy += CHIP_H + 4.0
+
+
+## Accent flash (1 -> 0 over WARN_FLASH_TIME) for an event line, by a stable key; a key not
+## drawn last frame counts as new. Real time, so it also flashes in a paused or slowed replay view.
+func _flash_for(key: String) -> float:
+	var now := Time.get_ticks_msec()
+	var frame := Engine.get_process_frames()
+	var st: Dictionary = _event_seen.get(key, {})
+	if st.is_empty() or int(st["frame"]) < frame - 1:
+		st = {"t0": now, "frame": frame}
+	st["frame"] = frame
+	_event_seen[key] = st
+	var f := clampf(1.0 - float(now - int(st["t0"])) / (WARN_FLASH_TIME * 1000.0), 0.0, 1.0)
+	return f * f
+
+
+## Accent flash (1 -> 0 over WARN_FLASH_TIME) when `value` differs from the last one seen
+## under `key`. The first sighting doesn't flash (no flashes at battle start).
+func _flash_change(key: String, value: Variant) -> float:
+	var now := Time.get_ticks_msec()
+	if not _change_seen.has(key):
+		_change_seen[key] = {"v": value, "t0": -100000}
+		return 0.0
+	var st: Dictionary = _change_seen[key]
+	if st["v"] != value:
+		st["v"] = value
+		st["t0"] = now
+	var f := clampf(1.0 - float(now - int(st["t0"])) / (WARN_FLASH_TIME * 1000.0), 0.0, 1.0)
+	return f * f
+
+
+## The event lines of one half, [text, colour, key] (the key names the event, not its countdown). Yours: weapons charging, reloading or empty,
+## and overheat. The target's: threats (railgun charging, ability active) in red, openings
+## (reloading, empty, overheated, launches blocked by your flares) in green.
+func _half_events(s: Ship, mine: bool) -> Array:
+	var out: Array = []
+	if s.overheated:
+		out.append(["Overheat", UiStyle.HOSTILE if mine else UiStyle.GOOD, "overheat"])
+	for m in s.mounts:
+		var st := m.status_text()
+		var nm := m.def.display_name
+		if m.charging:
+			out.append(["%s  %s" % [nm, st], UiStyle.ACCENT_TEXT if mine else UiStyle.HOSTILE, m.id + "|charge"])
+		elif st.begins_with("RELOAD") or st == "EMPTY":
+			out.append(["%s  %s" % [nm, st], UiStyle.WARNING if mine else UiStyle.GOOD, m.id + ("|empty" if st == "EMPTY" else "|reload")])
+		elif not mine and st == "FLARES":
+			out.append(["%s  blocked by flares" % nm, UiStyle.GOOD, m.id + "|flares"])
+	if not mine:
+		for a: Ability in s.abilities:
+			if a.active():
+				out.append(["%s  active" % a.display_name(), UiStyle.HOSTILE, "ability|" + a.id])
+	return out
+
+
+## Compact ability chip: key and short name, state at the right (READY, seconds, or charges),
+## a hairline progress bar. For the target, ready reads as a threat (amber), a cooldown as an
+## opening (green).
+func _ability_chip(c: Control, r: Rect2, a: Ability, key: String, mine: bool) -> void:
+	var state := "RDY"
+	var col := UiStyle.GOOD if mine else UiStyle.WARNING
+	var ratio := 1.0
+	if a.charges >= 0.0:
+		var whole := int(a.charges)
+		state = "%d/%d" % [whole, a.max_charges()]
+		col = (UiStyle.GOOD if whole > 0 else UiStyle.TEXT_MUTED) if mine else (UiStyle.WARNING if whole > 0 else UiStyle.GOOD)
+		ratio = a.charges / float(maxi(a.max_charges(), 1))
+	elif a.active():
+		state = "ON"
+		col = UiStyle.ACCENT_TEXT if mine else UiStyle.HOSTILE
+		ratio = a.active_left / maxf(float(a.def().get("duration", 1.0)), 0.01)
+	elif not a.ready():
+		state = "%.0fs" % ceilf(a.cooldown_left)
+		col = UiStyle.TEXT_MUTED if mine else UiStyle.GOOD
+		ratio = 1.0 - a.cooldown_left / maxf(float(a.def().get("cooldown", 1.0)), 0.01)
+	c.draw_rect(r, Color(0.06, 0.065, 0.06, 0.55), true)
+	c.draw_rect(r.grow(-0.5), Color(UiStyle.FRAME, 0.6), false, 1.0)
+	# Flash on a state change (both halves): used, ready again, a charge spent or back.
+	if a != null:
+		var phase := "c%d" % int(a.charges) if a.charges >= 0.0 else ("on" if a.active() else ("rdy" if a.ready() else "cd"))
+		var f := _flash_change("chip|%s|%s|%s" % ["mine" if mine else "target", key, a.id], phase)
+		if f > 0.0:
+			c.draw_rect(r, Color(UiStyle.ACCENT, 0.4 * f), true)
+			c.draw_rect(r.grow(-0.5), Color(UiStyle.ACCENT_TEXT, f), false, 1.0)
+			col = col.lerp(UiStyle.ACCENT_TEXT.lerp(Color.WHITE, 0.3), f)
+	_stext(c, r.position + Vector2(5, 14), key + a.abbr(), UiStyle.TEXT if a.ready() or a.active() else UiStyle.TEXT_MUTED, 8, true, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 30.0)
+	_stext(c, r.position + Vector2(5, 14), state, col, 10, false, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 9.0)
+	c.draw_rect(Rect2(r.position.x + 1, r.end.y - 2, (r.size.x - 2) * clampf(ratio, 0.0, 1.0), 1), col, true)
 
 
 ## Text pieces drawn in a row centred on `cx`: [text, colour, caps, size].
@@ -710,160 +865,6 @@ func _enemy_status_color(st: String) -> Color:
 	if st.begins_with("CHARGING") or st.begins_with("PD"):
 		return UiStyle.HOSTILE
 	return UiStyle.TEXT_MUTED
-
-
-## Above the ring, bottom-up: the enemy's abilities, its weapons (two per line), its vitals,
-## range / closing / time, its name, and the warnings on top. Openings to punish are green,
-## threats red (docs/abilities.md).
-func _draw_enemy_block(c: Control, ctr: Vector2) -> void:
-	var p := battle.view()
-	var t := p.target
-	var y := ctr.y - RING_R - 12.0
-	var secs := int(battle.elapsed)
-	if t and t.alive:
-		# Abilities.
-		var ab: Array = []
-		for a: Ability in t.abilities:
-			if a.charges >= 0.0:
-				ab.append([a.short_name() + " %d/%d" % [int(a.charges), a.max_charges()], UiStyle.WARNING if a.charges >= 1.0 else UiStyle.GOOD, true, 9])
-			elif a.active():
-				ab.append([a.short_name() + " ON", UiStyle.HOSTILE, true, 9])
-			elif a.ready():
-				ab.append([a.short_name() + " READY", UiStyle.WARNING, true, 9])
-			else:
-				ab.append([a.short_name() + " %.0fs" % ceilf(a.cooldown_left), UiStyle.GOOD, true, 9])
-		if not ab.is_empty():
-			_centred_row(c, ctr.x, y, ab, 14.0)
-			y -= 15.0
-		# Weapons, two per line.
-		var cells: Array = []
-		for m in t.mounts:
-			cells.append(m)
-		var lines := int(ceil(cells.size() / 2.0))
-		for li in range(lines - 1, -1, -1):
-			for k in 2:
-				var idx := li * 2 + k
-				if idx >= cells.size():
-					continue
-				var m: WeaponMount = cells[idx]
-				var st := m.status_text()
-				var x := ctr.x - ENEMY_CELL_W + k * ENEMY_CELL_W
-				_stext(c, Vector2(x + 8, y), m.def.display_name, UiStyle.TEXT_MUTED, 9, true, HORIZONTAL_ALIGNMENT_LEFT, 150)
-				_stext(c, Vector2(x + 162, y), st, _enemy_status_color(st), 9, true, HORIZONTAL_ALIGNMENT_LEFT, ENEMY_CELL_W - 166)
-			y -= 14.0
-		y -= 3.0
-		# Vitals: Integrity bar, APS pips, heat.
-		var ir := t.integrity / t.hull.max_integrity
-		var bw := 90.0
-		var vx := ctr.x - 150.0
-		_stext(c, Vector2(vx, y), "INT", UiStyle.TEXT_MUTED, 9, true)
-		c.draw_rect(Rect2(vx + 28, y - 6, bw, 3), Color(1, 1, 1, 0.08), true)
-		c.draw_rect(Rect2(vx + 28, y - 6, bw * clampf(ir, 0.0, 1.0), 3), UiStyle.health_color(ir), true)
-		_stext(c, Vector2(vx + 28 + bw + 6, y), UiStyle.fmt_int(t.integrity), UiStyle.TEXT_STRONG, 11)
-		var ax := ctr.x + 10.0
-		_stext(c, Vector2(ax, y), "APS", UiStyle.TEXT_MUTED, 9, true)
-		for i in t.hull.aps_charges:
-			var full := t.aps >= float(i + 1)
-			var r := Rect2(ax + 30 + i * 10, y - 8, 7, 7)
-			if full:
-				c.draw_rect(r, UiStyle.COVER, true)
-			else:
-				c.draw_rect(r, UiStyle.TEXT_FAINT, false, 1.0)
-		var hr := t.heat / t.hull.heat_capacity
-		_stext(c, Vector2(ctr.x + 80, y), "OVERHEAT" if t.overheated else "HEAT %d%%" % int(hr * 100.0), UiStyle.GOOD if t.overheated else UiStyle.TEXT_MUTED, 9, true)
-		y -= 17.0
-		# Range, closing, time.
-		var d := p.global_position.distance_to(t.global_position)
-		var closing := (p.velocity - t.velocity).dot((t.global_position - p.global_position).normalized())
-		_centred_row(c, ctr.x, y, [["%.2f km" % (d / 1000.0), UiStyle.TEXT_STRONG, false, 12], ["%+.0f m/s" % closing, UiStyle.TEXT, false, 11], ["%d:%02d" % [secs / 60, secs % 60], UiStyle.TEXT_MUTED, false, 11]], 14.0)
-		y -= 15.0
-		_stext(c, Vector2(ctr.x - 150, y), t.display_name, UiStyle.ACCENT_TEXT, 11, true, HORIZONTAL_ALIGNMENT_CENTER, 300)
-		y -= 17.0
-	else:
-		_stext(c, Vector2(ctr.x - 150, y), "NO TARGET  %d:%02d" % [secs / 60, secs % 60], UiStyle.TEXT_FAINT, 10, true, HORIZONTAL_ALIGNMENT_CENTER, 300)
-		y -= 17.0
-	# Warnings on top (newest last), fading in and out.
-	var keys := _warn_state.keys()
-	for i in range(keys.size() - 1, -1, -1):
-		var st: Dictionary = _warn_state[keys[i]]
-		var a := UiStyle.ease_out(float(st["p"]))
-		var col: Color = st["color"]
-		col.a *= a
-		_stext(c, Vector2(ctr.x - 200, y), String(st["text"]), col, 10, true, HORIZONTAL_ALIGNMENT_CENTER, 400)
-		y -= 15.0
-
-
-## Below the ring: one compact card per ability slot (key, name, state with a bar); then the
-## key hint.
-func _draw_abilities(c: Control, top_ctr: Vector2) -> void:
-	var p := battle.view()
-	var n := p.abilities.size()
-	var boxes := n
-	var y := top_ctr.y
-	if boxes > 0:
-		var total := boxes * ABILITY_W + (boxes - 1) * 6.0
-		var x := roundf(top_ctr.x - total * 0.5)
-		for i in n:
-			var a: Ability = p.abilities[i]
-			var stripe := UiStyle.ACCENT if a.active() else (UiStyle.GOOD if a.ready() else UiStyle.FRAME)
-			UiStyle.draw_card(c, Rect2(x, y, ABILITY_W, ABILITY_H), stripe)
-			_stext(c, Vector2(x + 9, y + 13), "%d  %s" % [i + 1, a.short_name()], UiStyle.TEXT_STRONG, 9, true)
-			var state := "READY"
-			var col := UiStyle.GOOD
-			var ratio := 1.0
-			if a.charges >= 0.0:
-				# Charge ability: whole charges left, and time to the next one while refilling.
-				var whole := int(a.charges)
-				state = "%d / %d" % [whole, a.max_charges()]
-				if whole < a.max_charges():
-					state += "  +%.0fs" % ceilf((1.0 - (a.charges - float(whole))) * float(a.def().get("recharge", 10.0)))
-				col = UiStyle.GOOD if whole > 0 else UiStyle.TEXT_MUTED
-				ratio = a.charges / float(maxi(a.max_charges(), 1))
-			elif a.active():
-				state = "ACTIVE %.1fs" % a.active_left
-				col = UiStyle.ACCENT_TEXT
-				ratio = a.active_left / maxf(float(a.def().get("duration", 1.0)), 0.01)
-			elif not a.ready():
-				state = "%.0fs" % ceilf(a.cooldown_left)
-				col = UiStyle.TEXT_MUTED
-				ratio = 1.0 - a.cooldown_left / maxf(float(a.def().get("cooldown", 1.0)), 0.01)
-			_stext(c, Vector2(x + 9, y + 26), state, col, 11)
-			UiStyle.draw_bar(c, Rect2(x + 9, y + ABILITY_H - 5, ABILITY_W - 18, 2), ratio, col)
-			x += ABILITY_W + 6.0
-		y += ABILITY_H + 14.0
-	_stext(c, Vector2(top_ctr.x - 150, y), "F1 Controls    Esc Pause", UiStyle.TEXT_FAINT, 9, true, HORIZONTAL_ALIGNMENT_CENTER, 300)
-
-
-func _draw_weapon_line(c: Control, pos: Vector2, m: WeaponMount) -> void:
-	var st := m.status_text()
-	var col := UiStyle.WARNING
-	match st:
-		"READY":
-			col = UiStyle.GOOD
-		"FIRING", "PD ENGAGING":
-			col = UiStyle.ACCENT_TEXT
-		"OVERHEAT", "EMPTY":
-			col = UiStyle.HOSTILE
-		"NO ARC", "OUT OF RANGE", "NO TARGET", "LOW ODDS":
-			col = UiStyle.TEXT_FAINT
-	if m.charging:
-		col = UiStyle.ACCENT_TEXT
-	var active := m.charging or st == "PD ENGAGING"
-	_stext(c, pos, "PD" if m.pd_mode else "", UiStyle.COVER, 9, true, HORIZONTAL_ALIGNMENT_LEFT, 40)
-	_stext(c, pos + Vector2(44, 0), m.def.display_name, UiStyle.ACCENT_TEXT if active else UiStyle.TEXT_STRONG, 12)
-	_stext(c, pos + Vector2(150, 0), m.ammo_text(), UiStyle.TEXT, 11, false, HORIZONTAL_ALIGNMENT_RIGHT, 48)
-	_stext(c, pos + Vector2(206, 0), st, col, 9, true)
-	# Reload / charge progress as a hairline under the weapon name.
-	var progress := -1.0
-	var pcol := UiStyle.WARNING
-	if m.reload_left > 0.0:
-		progress = 1.0 - m.reload_left / maxf(m.def.reload_time, 0.01)
-	elif m.charging:
-		progress = m.charge / m.def.charge_time
-		pcol = UiStyle.ACCENT
-	if progress >= 0.0:
-		c.draw_rect(Rect2(pos.x + 44, pos.y + 3, 150, 1), Color(1, 1, 1, 0.08), true)
-		c.draw_rect(Rect2(pos.x + 44, pos.y + 3, 150 * clampf(progress, 0.0, 1.0), 1), pcol, true)
 
 
 ## Locked-target bracket: four L-shaped corner ticks (the panels' signature detail).

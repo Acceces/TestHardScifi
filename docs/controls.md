@@ -19,7 +19,7 @@ All controls are fixed for now (fire groups and their per-group keys were remove
 | C | Camera mode: LOCK / FREE | LOCK (default): camera on the target, mouse steers the nose. FREE: mouse moves the camera, the ship turns toward where it points (mouse-aim); see camera.md |
 | Alt (FREE mode) | Look around without steering | the ship holds its heading; on release the view returns to the aim the ship was following |
 | Wheel (FREE mode) | Field of view 15–60° | instead of camera distance |
-| LMB | Face target (nose tracking) | **hold**, or **double-click to lock** (double-click again unlocks; HUD `TRACK LOCK`); keeps the nose on the target / railgun lead, mouse steering ignored while on (was a middle-mouse toggle until 2026-12-07) |
+| LMB | Face target + charge the railgun | **hold**: the nose tracks the target / railgun lead and the railgun charges (it fires when the charge completes; releasing bleeds the charge off). **Double-click** locks facing on without charging (double-click again unlocks; HUD `TRACK LOCK`). Mouse steering is ignored while facing. (Was a middle-mouse toggle; the railgun auto-fired for part of 2026-12-07.) |
 | T | Next target | (was Space until 2026-12-06) |
 | RMB | Match target velocity | **hold**, or **double-click to lock** (HUD `MATCH LOCK`; Shift or another double-click unlocks); station-keeping, see below (was a Space toggle until 2026-12-07) |
 | 1 / 2 / 3 | Ability slots | flares, coolant, overclock by default (`abilities.md`); the 1-5 aim presets were removed 2026-12-07 |

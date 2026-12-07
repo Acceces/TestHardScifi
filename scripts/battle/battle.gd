@@ -258,7 +258,7 @@ func _capture_player_frame() -> Array:
 	return [p.main_drive, p.throttle_cap, p.thrust_input, p.desired_basis,
 		p.tracking, ships.find(p.target), p.aim_local,
 		[p.ai_fire_all, p.ai_min_odds, p.ai_railgun_min_odds, p.ai_hold_fire],
-		p.ability_requests.duplicate()]
+		p.ability_requests.duplicate(), p.manual_fire]
 
 
 func _apply_player_frame(f: Array) -> void:
@@ -277,6 +277,7 @@ func _apply_player_frame(f: Array) -> void:
 	p.ai_railgun_min_odds = a[2]
 	p.ai_hold_fire = a[3]
 	p.ability_requests.assign(f[8])
+	p.manual_fire = f[9]
 
 
 func _step_fingerprint() -> Array:
@@ -540,6 +541,7 @@ func _end(r: String) -> void:
 	for s in ships:
 		if s.is_player:
 			s.main_drive = false
+			s.manual_fire = false
 	if replay:
 		print("[Battle] replay reached the result: %s at %.1fs" % [r, elapsed])
 		return

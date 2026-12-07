@@ -15,17 +15,34 @@ warning cards, ability bar and enemy status panel were folded into it.
 | **Pause / result panel** | centre | Title (Paused / Targets destroyed / Ship lost / Aborted), readouts TIME, INTEGRITY, HOSTILES DOWN, key prompts as equal-width buttons |
 
 ## Ship overlay ring
-Layout (2026-12-07), top to bottom:
-- **Above the ring:** warnings (red / amber caps: RAIL CHARGE | ship, MISSILES INBOUND | n,
-  OVERHEAT, fading in and out); the target's **name**; **range, closing speed, battle time**; its
-  **Integrity** bar, **APS** pips and **heat**; its **weapons** two per line with live status
-  (openings green: reloading, empty, overheated, flares blocking; threats red: charging,
-  PD engaging); its **abilities** (READY amber, ON red, cooldown green).
-- **Left column:** own APS (`n / 3  +Ns`), PD, Integrity, heat, propellant.
-- **Right column:** own weapons (`PD` tag for point-defense mounts, name, ammo or stream interval, status).
-- **Below the ring:** TRACK / MATCH / HOLD tags (`TRACK LOCK` / `MATCH LOCK` when double-click-locked); one compact card per **ability** (key, name,
-  READY / ACTIVE / cooldown with a bar) ; a faint
-  `F1 Controls  Esc Pause` hint.
+**Minimal mirrored halves** (2026-12-07; the full mirrored version came first, from the HUD
+Workbench artifact, then the user asked for a minimalist take): your ship on the left of the
+ring, the target on the right, each half the mirror of the other (`_draw_half(ship, side)`),
+text only for what needs a decision.
+- **Ring arcs** carry the constant values: per side, Integrity on the outer arc and heat on the
+  inner arc (left = you, right = the target).
+- **Each half:** the ship's name; its Integrity as one large number (tinted by health); APS as
+  three pips; an **event list** that appears only when something happens (`_half_events`);
+  a **vertical column** of compact **ability chips** just outside the name / Integrity block
+  (key 1 on top; event lines start below the column), 68 px each (key and a three-letter code from
+  `Ability.abbr()`: INT, FLR, SWM, CLT, OVC; then RDY / seconds / charges; a hairline bar; your
+  chips carry the 1-3 keys). Narrowed from a 114 px row on user feedback, then stacked vertically.
+- **Events, yours:** a weapon charging (accent), reloading or empty (amber), overheat (red).
+  **The target's:** threats in red (railgun charging, an ability active), openings in green
+  (reloading, empty, overheated, launches blocked by your flares). On the target's chips a
+  ready ability is amber (threat) and a cooldown or empty charges green (opening).
+  A new event line flashes the accent colour once, like a new warning (`_flash_for`, keyed by
+  the event, not its countdown, so a ticking reload doesn't re-flash).
+  On both halves, the Integrity number, the APS pips and each ability chip also flash the accent
+  colour once when their value changes: a hit, a charge spent or back, an ability used, ready
+  again or a charge spent / regained (`_flash_change`; the first sighting doesn't flash).
+- **Centre:** range and closing speed above the ring, warnings stacking over them (a new
+  warning flashes the accent colour once: accent text on an accent band, fading to its own
+  colour over 0.7 s, `WARN_FLASH_TIME`); below it only
+  the tags that are on (TRACK / MATCH / HOLD, with LOCK); the key hint only for the first 8 s.
+- Dropped from the full version: PD, heat and propellant rows, weapon lines while nothing
+  happens, idle tags, the permanent key hint.
+- No target: only your half and `No target`.
 The ring is clamped so this whole block stays on screen (`TOP_H`, `BOTTOM_H`).
 
 Drawn without a panel, as shadowed text and arcs centred on the locked target's screen position
@@ -37,7 +54,7 @@ not make the text swim) and is clamped so both columns stay on screen.
 | **Arc gauges** (radius 118) | Left: Integrity (health colour; APS removed 2026-12-06). Right: Heat (outer, amber / red when overheated) and Propellant (inner, blue). All fill bottom to top; they sweep in when the target changes |
 | **Above** | Target name (accent) and range |
 | **Left column** | `PD` (point-defense mounts, and how many are engaging), `INTEGRITY`, `HEAT`, `PROPELLANT` (shows "Unlimited" for now) values, right-aligned against the ring, each with a colour tick matching its arc |
-| **Right column** | One line per weapon: `PD` tag for point-defense mounts, name (accent while firing/charging), ammo, status (+ `PD`), with a hairline progress bar for reload (amber) or railgun charge (accent). Then the groups: key, name, `AUTO`; accent while firing or latched |
+| **Weapon rows** (each half) | One line per weapon: `PD` tag for point-defense mounts, name (accent while firing/charging), ammo, status (+ `PD`), with a hairline progress bar for reload (amber) or railgun charge (accent). Then the groups: key, name, `AUTO`; accent while firing or latched |
 | **Below** | `DRIVE` and `TRACK` tags |
 
 Status colours: READY green; FIRING / PD ENGAGING / CHARGING accent; CYCLING / RELOAD amber;

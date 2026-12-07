@@ -9,7 +9,7 @@ var seed_value := 0
 ## 64-bit: the simulation's dt is a double, and a 32-bit copy would already diverge.
 var dts := PackedFloat64Array()
 ## Per step: [main_drive, throttle_cap, thrust_input, desired_basis, tracking, target_index,
-## aim_local, ai_fire, ability_requests]. Values are
+## aim_local, ai_fire, ability_requests, manual_fire]. Values are
 ## stored exactly as they were (a Basis, not a quaternion: the round trip is not bit-exact).
 var frames: Array = []
 ## Battle result and a state fingerprint at the last recorded step (replay self-check).

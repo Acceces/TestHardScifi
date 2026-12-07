@@ -142,6 +142,8 @@ func tick(dt: float) -> void:
 	ship.thrust_input = rcs.limit_length(1.0)
 	# Hold-or-lock: held button or double-click lock.
 	ship.tracking = Input.is_action_pressed("nose_track") or _track_locked
+	# LMB held also charges the railgun (the nose is on its lead meanwhile).
+	ship.manual_fire = Input.is_action_pressed("nose_track")
 	var want_match := (Input.is_action_pressed("match_velocity") or _match_locked) and t != null
 	if want_match != matching:
 		matching = want_match

@@ -47,7 +47,7 @@ const SHORT_KEYS := {
 
 const LABELS := {
 	"main_drive": "Main drive", "thrust_forward": "RCS forward", "thrust_back": "RCS back",
-	"thrust_left": "RCS left", "thrust_right": "RCS right", "thrust_up": "RCS up", "thrust_down": "RCS down", "nose_track": "Nose tracking", "cycle_target": "Next target", "match_velocity": "Match velocity",
+	"thrust_left": "RCS left", "thrust_right": "RCS right", "thrust_up": "RCS up", "thrust_down": "RCS down", "nose_track": "Face target / charge railgun", "cycle_target": "Next target", "match_velocity": "Match velocity",
 	"hold_retro": "Hold retrograde",
 	"marker_mode": "Look around (FREE)", "camera_mode": "Camera mode", "watch_replay": "Watch replay", "replay_pause": "Replay pause",
 	"replay_faster": "Replay faster", "replay_slower": "Replay slower", "replay_focus": "Replay: next ship",

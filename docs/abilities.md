@@ -15,9 +15,9 @@ Answer: the ship handles routine fire; the player handles **timing and resources
 
 ## Auto-fire (`Ship.auto_fire`, `Ship._resolve_fire`)
 The player ship has `auto_fire`: every mount fires at will on its own (level 1: only on good hit
-odds, `weapon_groups.md`). **The railgun auto-fires too since 2026-12-07** (user): it starts a
-charge at hit odds of 0.3 (`WeaponMount.RAIL_AUTO_CONFIDENCE`) and not while the target
-accelerates sideways faster than 12 m/s², like the AI's gate. LMB now holds / locks nose tracking
+odds, `weapon_groups.md`). **The railgun is manual again** (user, later 2026-12-07): it charges only while LMB is held
+(`Ship.manual_fire`, recorded in replays), on any solution; LMB also faces the target, so the
+spinal gun is on the lead while it charges. (For a while it auto-fired at hit odds 0.3.) LMB now holds / locks nose tracking
 (was middle mouse; `controls.md`). Fire groups and manual fire were removed the same day.
 AI ships are unchanged (`ai_fire_all`).
 

@@ -48,6 +48,8 @@ var ai_fire_all := false
 var ai_min_odds := 0.1
 var ai_railgun_min_odds := 0.1
 var ai_hold_fire := false
+## Manual fire (the player's LMB held): charges the railgun. Recorded for replays.
+var manual_fire := false
 ## Ability slots (docs/abilities.md) and this step's activation requests (slot indices), written by
 ## the controller and consumed in tick (recorded for replays).
 var abilities: Array[Ability] = []
@@ -212,6 +214,10 @@ func _resolve_fire() -> void:
 	for m in mounts:
 		if ai_fire_all:
 			m.fire_level = 2
+		elif m.def.charge_time > 0.0:
+			# The railgun is the player's manual shot again (2026-12-07): it charges only while
+			# LMB is held (manual_fire), on any solution.
+			m.fire_level = 2 if manual_fire else 0
 		else:
 			m.fire_level = 1 if auto_fire else 0
 

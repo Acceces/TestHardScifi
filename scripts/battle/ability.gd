@@ -14,6 +14,7 @@ const DEFS := {
 	"interceptors": {
 		"name": "Interceptors",
 		"short": "INTERCEPT",
+		"abbr": "INT",
 		"duration": 0.0,
 		"cooldown": 0.3,
 		"charges": 5,
@@ -25,6 +26,7 @@ const DEFS := {
 	"swarm": {
 		"name": "Missile Swarm",
 		"short": "SWARM",
+		"abbr": "SWM",
 		"duration": 0.8,
 		"cooldown": 35.0,
 		"desc": "Ripples out a swarm of small missiles at the target.",
@@ -34,6 +36,7 @@ const DEFS := {
 	"flares": {
 		"name": "Flares",
 		"short": "FLARES",
+		"abbr": "FLR",
 		"duration": 5.0,
 		"cooldown": 20.0,
 		"desc": "Fires a spread of decoy flares.",
@@ -43,6 +46,7 @@ const DEFS := {
 	"coolant": {
 		"name": "Coolant Ejection",
 		"short": "COOLANT",
+		"abbr": "CLT",
 		"duration": 1.5,
 		"cooldown": 25.0,
 		"desc": "Vents coolant into space.",
@@ -52,6 +56,7 @@ const DEFS := {
 	"overclock": {
 		"name": "Hardpoint Overclock",
 		"short": "OVERCLOCK",
+		"abbr": "OVC",
 		"duration": 8.0,
 		"cooldown": 30.0,
 		"desc": "Runs every hardpoint past its limits.",
@@ -99,6 +104,11 @@ func def() -> Dictionary:
 
 func display_name() -> String:
 	return String(def().get("name", id))
+
+
+## Three-letter code for compact HUD chips.
+func abbr() -> String:
+	return String(def().get("abbr", short_name().left(3)))
 
 
 func short_name() -> String:

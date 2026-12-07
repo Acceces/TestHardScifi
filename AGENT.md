@@ -44,7 +44,7 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
   physics bodies are used — hit tests are custom swept segment-vs-box.
 - Input actions are registered in `scripts/autoload/controls.gd`, mirrored in `docs/controls.md`.
 - Firing: mounts never read keys. `Ship._resolve_fire` sets each mount's fire level (auto-fire,
-  `ai_fire_all`; the railgun auto-fires too); fire groups were removed 2026-12-07.
+  `manual_fire` (LMB) for the railgun, `ai_fire_all`); fire groups were removed 2026-12-07.
 - Placeholder art is primitive meshes declared in `HullDef.model_parts`.
 - **3D effects follow `docs/visual_style.md`** (thin lines, tiny points, fragments not
   fireballs, colour only as accents).
@@ -60,7 +60,7 @@ Combat vertical slice: 1 hull (Harrow), one duel opponent (the Rival: a Harrow w
 Integrity (fragile, glass cannon), point defense, APS, heat, propellant, Shift main drive only (no RCS), break-apart wrecks, nose tracking, telescope
 auto-fire (railgun included), ability slots (flares / coolant / overclock), all battle readouts in the overlay around the target (`docs/hud.md`; telescope removed), Expanse-style long-lens camera, AI, HUD.
 UI restyled to the Field Console style with structured tooltips and transitions.
-All weapons auto-fire by hit odds, the railgun included; LMB / RMB = face target / match velocity, hold or double-click to lock (fire groups removed 2026-12-07).
+Weapons auto-fire by hit odds; the railgun charges while LMB is held (LMB also faces the target; double-click locks facing); RMB = match velocity (hold or double-click to lock) (fire groups removed 2026-12-07).
 Not built yet: system damage, utility slot, map, meta progression, audio. See `docs/roadmap.md`.
 
 ## Determinism (replays depend on it)
