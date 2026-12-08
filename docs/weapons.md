@@ -121,7 +121,12 @@ as a whole** with a **fixed (time) fuze**, a second counter to mass-missile tact
   2 damage (was 9/s at 6; same damage and heat per second, magazine 250 for the same seconds of
   fire). Guns may now fire several rounds per simulation step (`WeaponMount.update_fire`): the
   cooldown keeps its leftover time, and a round that came due earlier in the step starts where it
-  would be by now, so a frame's rounds string out instead of clumping. Kinetic guns only.
+  would be by now, so a frame's rounds string out instead of clumping. Kinetic guns only. The
+  shift uses the round's velocity **relative to the ship** (the muzzle has already moved with
+  it): the full velocity put rounds up to a step of ship travel (~100 m at km/s) ahead of the
+  gun, so streams seemed to come from beside the ship (user, fixed 2026-12-08). The same day the
+  flak burst flash and the missile-kill flash started riding with their source (0.6x the shell's
+  velocity, the missile's velocity) instead of staying put in absolute space.
 - `STATS=1 tools/duel_batch.sh` totals PD kills and damage by weapon over the batch.
 - PD kills are counted per weapon in the battle summary (`pd kills N {"autocannon": ...}`,
   `Battle.record_pd_kill`).

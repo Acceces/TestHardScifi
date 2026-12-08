@@ -8,6 +8,8 @@ extends Node
 ## simulation, never writes it, never uses the gameplay RNG.
 
 var battle: Battle
+## Autocannon stream and tail level (dB).
+const AUTOCANNON_DB := -14.0
 ## Edge detection: key -> last value.
 var _prev: Dictionary = {}
 var _listener: Ship
@@ -72,10 +74,11 @@ func _process(delta: float) -> void:
 	Sfx.loop("rail_charge", "railgun_charge", charge >= 0.0, "Ship", -4.0, 0.7 + 0.9 * maxf(charge, 0.0))
 	# Stream loop while firing (gaps up to 0.35 s, e.g. settling onto the next missile, count as
 	# continuous); the burst's tail when it stops.
+	# Level AUTOCANNON_DB: -14 dB (was -5, then -9; user 2026-12-08: "reduce ... by a bit", "quieter").
 	if not stream and bool(_prev.get("stream", false)):
-		Sfx.play("autocannon_tail", "Ship", -5.0, 1.0, 0.02)
+		Sfx.play("autocannon_tail", "Ship", AUTOCANNON_DB, 1.0, 0.02)
 	_prev["stream"] = stream
-	Sfx.loop("autocannon", "autocannon_loop", stream, "Ship", -5.0, 1.0, 0.0, 0.05)
+	Sfx.loop("autocannon", "autocannon_loop", stream, "Ship", AUTOCANNON_DB, 1.0, 0.0, 0.05)
 	# Abilities with a running sound.
 	Sfx.loop("jammer", "jammer_loop", alive and v.ability_active("jammer"), "Ship", -12.0)
 	Sfx.loop("overclock", "overclock_loop", alive and v.ability_active("overclock"), "Ship", -14.0)

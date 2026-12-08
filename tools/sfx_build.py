@@ -93,6 +93,54 @@ def loop(s, xf=0.2):
 	return body
 
 
+def _best_match(ref, s, lo, hi, w):
+	"""Index p in [lo, hi) where s[p-w:p] best matches `ref` (last w samples to continue from):
+	maximum normalised correlation, so a splice there doesn't phase."""
+	best, best_c = lo, -2.0
+	rr = math.sqrt(sum(x * x for x in ref)) or 1.0
+	for p in range(max(lo, w), hi, 2):
+		seg = s[p - w:p]
+		ss = math.sqrt(sum(x * x for x in seg)) or 1.0
+		c = sum(a * b for a, b in zip(ref, seg)) / (rr * ss)
+		if c > best_c:
+			best, best_c = p, c
+	return best
+
+
+def stitch_loop(s, total, slice_len=(0.22, 0.4), w=0.012, xf=0.006, seed=3):
+	"""A long seamless loop from random slices of `s` (all steady material), each spliced where
+	the waveform matches best (so a 6 ms crossfade is enough and nothing phases), and the end
+	spliced into the start the same way. Hides the repetition of a short loop."""
+	r = random.Random(seed)
+	W, X = int(w * SR), int(xf * SR)
+	out = list(s[: int(r.uniform(*slice_len) * SR)])
+	while len(out) < total * SR:
+		want = r.randint(W + X, len(s) - int(slice_len[1] * SR) - 1)
+		p = _best_match(out[-W:], s, want - int(0.02 * SR), want + int(0.02 * SR), W)
+		n = int(r.uniform(*slice_len) * SR)
+		seg = s[p - X: p + n]
+		for i in range(X):  # crossfade the overlap
+			k = i / X
+			out[len(out) - X + i] = out[len(out) - X + i] * (1 - k) + seg[i] * k
+		out += seg[X:]
+	# Close: cut the tail where it best leads back into the start.
+	start = out[:W]
+	lo = int((total - 0.3) * SR)
+	best, best_c = lo, -2.0
+	for e in range(lo, len(out) - W, 2):
+		seg = out[e:e + W]
+		c = sum(a * b for a, b in zip(start, seg)) / ((math.sqrt(sum(x * x for x in seg)) or 1.0) * (math.sqrt(sum(x * x for x in start)) or 1.0))
+		if c > best_c:
+			best, best_c = e, c
+	body = out[:best]
+	# Playback wraps from body[-1] to body[0]: begin with what naturally follows the cut
+	# (out[best:]) and fade into the real start, so the wrap is continuous.
+	for i in range(X):
+		k = i / X
+		body[i] = out[best + i] * (1 - k) + body[i] * k
+	return body
+
+
 def mix(*parts):
 	n = max(len(p) for p in parts)
 	out = [0.0] * n
@@ -194,11 +242,16 @@ def build():
 	sub = tone(55, 0.6, 1.0, decay=0.18, f_end=38)
 	save("railgun_shot", fade(mix(src(162260, 0.0, 2.6, hull), gain(sub, -4)), 0.001, 0.9))
 	save("railgun_charge", loop(src(785400, 0.0, None, "lowpass=f=5000"), 0.12))
-	# The Phalanx recording is one burst: steady fire 0.15-1.9 s, then only echo. The loop is the
-	# steady part (it was 1.0-3.2 s, half echo: the gun seemed to cut out every 2 s, fixed
-	# 2026-12-08); the burst's end and echo is the tail played when firing stops.
-	save("autocannon_loop", loop(src(163119, 0.2, 1.55, "lowpass=f=5000"), 0.15))
-	save("autocannon_tail", fade(src(163119, 1.75, 2.0, "lowpass=f=5000"), 0.01, 0.6))
+	# The Phalanx recording is one burst. Measured per band (low / mid / high): steady fire only
+	# 0.20-1.30 s; the treble collapses at 1.35 s and the mids at 1.5 s (the gun stopping), then
+	# only the echo's low boom. The loop is 0.25-1.30 s; the tail (wind-down and echo) starts at
+	# 1.30 s. (History, 2026-12-08: 1.0-3.2 s was half echo, so it cut out every 2 s; 0.2-1.75 s
+	# still ended with the gun winding down, so the burst seemed to restart every 1.5 s.)
+	# Stitched from random slices of the steady fire into a 3 s loop, splices at the best waveform
+	# match (user: "a wave sound pattern" in continuous fire: the 0.93 s crossfaded loop's
+	# phasing seam / audible repetition, 2026-12-08).
+	save("autocannon_loop", stitch_loop(src(163119, 0.25, 1.05, "lowpass=f=5000"), 3.0))
+	save("autocannon_tail", fade(src(163119, 1.30, 2.2, "lowpass=f=5000"), 0.005, 0.7))
 	# Flak (user's pick, 2026-12-08): qubodup's "Cannon Shot" (187767): the report at 0.1 s and its
 	# body; cut at 1.6 s with a long fade so shots 0.45 s apart blend instead of stacking tails.
 	save("flak_shot", fade(src(187767, 0.05, 1.55, "lowpass=f=5000"), 0.001, 0.9))
@@ -250,11 +303,11 @@ def build():
 	save("overclock_loop", loop(lowpass(whine, 2500), 0.3))
 	# Warnings and HUD
 	save("missile_warning_loop", loop(src(882940, 0.0, None), 0.05))
-	pulses = []
-	for k in range(9):  # rising pulsed tone: an enemy railgun is charging at us
-		f = 700 + k * 90
-		pulses += fade(tone(f, 0.09, 0.8), 0.004, 0.02) + [0.0] * int(0.075 * SR)
-	save("rail_warning", pulses)
+	# Enemy railgun charging at us (user, 2026-12-08): the missile warning's sound, heavier:
+	# pitched down to 0.72x, bass lifted, a little saturation; 1.6 s (the railgun charges in 1.5
+	# s). It was rising synthesised sine pulses ("too arcade").
+	heavy = src(882940, 0.0, 1.6 / 0.72, "asetrate=%d,aresample=%d,bass=g=8:f=150,lowpass=f=4000" % (int(SR * 0.72), SR))
+	save("rail_warning", fade(saturate(norm(heavy[: int(1.6 * SR)]), 1.6), 0.005, 0.15))
 	save("overheat_alarm", fade(src(832414, 0.0, 1.6), 0.002, 0.2))
 	save("ability_ready", fade(src(238995, 0.0, None), 0.001, 0.2), peak_db=-4.0)
 	save("blip", fade(src(140773, 0.0, None), 0.001, 0.01), peak_db=-6.0)

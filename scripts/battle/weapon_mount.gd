@@ -467,12 +467,17 @@ func _shoot_projectile() -> void:
 		spread *= lerpf(1.0, PD_WALK_MIN, walk)
 	var dir := FireControl.spread(aim_dir, spread)
 	var p := ship.battle.spawn_projectile(def, ship, muzzle(), ship.velocity + dir * def.muzzle_speed, engaged_target)
-	var stream := def.kind == WeaponDef.Kind.KINETIC
+	# Stream fire: rapid kinetic guns only (not the charged railgun, which always fires from the
+	# muzzle at the moment its charge completes).
+	var stream := def.kind == WeaponDef.Kind.KINETIC and def.charge_time <= 0.0
 	if stream:
 		# A round that came due earlier in this step starts where it would be by now, so rounds
-		# fired in the same step string out along the line of fire instead of clumping.
+		# fired in the same step string out along the line of fire instead of clumping. Only its
+		# motion RELATIVE to the ship: the muzzle has already moved with the ship. (Using the
+		# full velocity put rounds up to a step of ship travel, ~100 m, ahead of the gun, so
+		# streams seemed to come from beside the ship; fixed 2026-12-08.)
 		var late := clampf(-cooldown, 0.0, _step_dt)
-		p.global_position += p.velocity * late
+		p.global_position += (p.velocity - ship.velocity) * late
 	p.pd_shot = engaged_target is Projectile
 	last_fire = ship.battle.elapsed
 	p.pd_radius = Projectile.PD_HIT_RADIUS + Projectile.PD_WALK_RADIUS * walk

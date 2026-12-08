@@ -288,7 +288,7 @@ func _detonate() -> void:
 	var pos := global_position
 	# Flak burst: a quick flash, a small flare, and a shell of fragments along the shell's path.
 	battle.add_flare(pos, Color(1.0, 0.85, 0.6), 0.35, 0.2, velocity * 0.6)
-	battle.spawn_flash(pos, Color(1.0, 0.85, 0.6), maxf(def.blast_radius * 0.05, Fx.pixel_world(pos) * 1.8), 0.08, 5.0)
+	battle.spawn_flash(pos, Color(1.0, 0.85, 0.6), maxf(def.blast_radius * 0.05, Fx.pixel_world(pos) * 1.8), 0.08, 5.0, velocity * 0.6)
 	battle.spawn_debris(pos, velocity * 0.6, Vector3.ZERO, 26, Vector2(30, def.blast_radius * 3.0), 180.0, Vector2(0.6, 1.6), Color(1, 1, 1), 2.2, 0.1, true)
 	for s in battle.ships:
 		if not s.alive or s.team == team:
@@ -460,7 +460,7 @@ func destroy_by_pd(by_team := -1, by := "") -> void:
 	if battle.audio and by != "aps":
 		battle.audio.pd_kill(global_position)
 	battle.add_kill_flare(global_position, velocity, true, Color(1.0, 0.85, 0.6))
-	battle.spawn_flash(global_position, Color(1.0, 0.8, 0.55), maxf(0.5, Fx.pixel_world(global_position) * 1.5), 0.06, 5.0)
+	battle.spawn_flash(global_position, Color(1.0, 0.8, 0.55), maxf(0.5, Fx.pixel_world(global_position) * 1.5), 0.06, 5.0, velocity)
 	battle.spawn_debris(global_position, velocity, velocity, 14, Vector2(10, 40), 30.0, Vector2(1.0, 2.2), Color(1, 1, 1), 2.5, 0.1, true)
 	_remove()
 

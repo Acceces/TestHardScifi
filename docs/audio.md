@@ -99,7 +99,7 @@ earlier `explosion_own` / `explosion_far`.
 |---|---|---|
 | Railgun charging (pitch rises with the charge) | `railgun_charge` loop | Ship |
 | Railgun shot | `railgun_shot` (recording + sub-bass thump) | Ship / External |
-| Autocannon firing (the ~29/s stream) | `autocannon_loop` (Phalanx CIWS recording, its steady 0.2-1.75 s) while firing, gaps up to 0.35 s counting as continuous; `autocannon_tail` (the burst's end and echo) when it stops. The loop was 1.0-3.2 s until 2026-12-08: half of it was echo, so the gun seemed to cut out every 2 s | Ship |
+| Autocannon firing (the ~29/s stream) | `autocannon_loop` (Phalanx CIWS recording, its steady 0.25-1.30 s, measured per band: the gun winds down from 1.35 s, so the earlier 0.2-1.75 s loop seemed to restart the burst every 1.5 s) while firing. Since 2026-12-08 that 1 s is **stitched** into a 2.85 s loop from random 0.22-0.4 s slices, each spliced where the waveform matches best (normalised correlation) with a 6 ms crossfade, the end spliced into the start the same way (`stitch_loop` in the build script): the 0.93 s loop's 0.12 s crossfade phased and its short cycle was audible as "a wave sound pattern", gaps up to 0.35 s counting as continuous; `autocannon_tail` (the burst's end and echo) when it stops. The loop was 1.0-3.2 s until 2026-12-08: half of it was echo, so the gun seemed to cut out every 2 s | Ship |
 | Flak shell | `flak_shot`: qubodup's "Cannon Shot" (187767, user's pick 2026-12-08), 0.05-1.6 s with a 0.9 s fade so shots 0.45 s apart blend | Ship / External |
 | Missile launch | `missile_launch` | Ship / External |
 | Main drive | `drive_ignite` when it lights, `drive_loop` fading in under it (louder with the throttle), `drive_shutdown` when it stops; the ignition is cut short if the burn ends first, so taps don't stack | Ship |
@@ -113,7 +113,7 @@ earlier `explosion_own` / `explosion_far`.
 | APS kill | `aps_zap`: qubodup's "120mm Mortar Shell Shot 2" (854478, user's pick 2026-12-08), its first 80 ms then a fast decay (0.07 s, 0.4 s in all; the recording's outdoor echo is cut, user 2026-12-08): a real launcher for the hard-kill countermeasure (before: a layered explosion bang, and before that a thin spark) | Ship / External |
 | Ship destroyed | `ship_explosion` (user's recording, 2026-12-08; the ship stays crippled until its blast at 0.51 s, `docs/ships.md`). Since the same day on its own **Explosion** bus (light: EQ +2/+3/+1/0/0/-3, low-pass 7 kHz, reverb 0.6/0.5/0.25, +3 dB; no distance fade, the enemy's -3 dB) while Ship and External **duck** 8 dB for 2.5 s and recover over 1 s (`Sfx.duck`): it was muffled and fading under the gunfire (user: "cannot hear the ship explosion clearly") | Explosion |
 | Missiles homing on us | `missile_warning_loop` | Ui |
-| An enemy railgun starts charging at us | `rail_warning` (rising pulses) | Ui |
+| An enemy railgun starts charging at us | `rail_warning`: the missile warning's sound made heavier (0.72x pitch, bass +8 dB, light saturation, 1.6 s; user 2026-12-08, was synthesised rising pulses) | Ui |
 | Overheat | `overheat_alarm` | Ui |
 | Ability ready again / a charge back | `ability_ready` / `charge_tick` | Ui |
 | Ability key pressed while not ready | `denied` | Ui |
