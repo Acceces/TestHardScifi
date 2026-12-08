@@ -119,6 +119,15 @@ func _process(delta: float) -> void:
 		if Rect2(Vector2.ZERO, vs).has_point(mp):
 			_sources.append({"screen": mp, "color": pr.def.tracer_color, "strength": 0.22, "ghosts": false})
 
+	# Decoy flares: a small orange flare each, flickering, fading out with the pellet.
+	for d in battle.decoys:
+		if not is_instance_valid(d) or not d.alive or cam.is_position_behind(d.global_position):
+			continue
+		var dp := cam.unproject_position(d.global_position)
+		if Rect2(Vector2.ZERO, vs).grow(50).has_point(dp):
+			var fade := clampf(Decoy.LIFE - d.age, 0.0, 1.0)
+			_sources.append({"screen": dp, "color": Decoy.COLOR, "strength": Decoy.FLARE_STRENGTH * fade * Fx.vrand_range(0.7, 1.1), "ghosts": false})
+
 	# Transients (explosions, railgun shots).
 	for i in range(_transients.size() - 1, -1, -1):
 		var t: Dictionary = _transients[i]

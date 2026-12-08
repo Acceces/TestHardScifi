@@ -49,7 +49,7 @@ There is no rewinding: Backspace restarts and → fast-forwards.
 
 ## Point of view (2026-12-06)
 `Battle.view_ship` / `Battle.view()`: the ship whose point of view is shown (the player, or in a
-replay the ship Tab switched to). The HUD (ribbon, target ring, gauges, weapon list, warnings,
+replay the ship Tab switched to). The HUD (target ring, gauges, weapon list, warnings,
 markers, flight aids, ability bar, enemy status panel), camera shake and tracer orientation all read it, so
 following the opponent shows the duel from its cockpit: your ship becomes the hostile target.
 Visual only: the simulation never
@@ -65,9 +65,24 @@ with the **centre of the fight** (the midpoint of the living ships; the fight tr
 so you fly an offset around that point. When a ship dies the centre jumps to the survivor; the
 offset is re-based so the camera itself doesn't jump. Tab still switches the point of view (HUD) but not the free camera's anchor. F again returns to the ship camera.
 
+## View modes (V, 2026-12-08)
+V cycles three modes (`TechView.Mode`, user): **Off** (no overlays at all: no HUD markers, ring or
+technical lines; only the replay bar), **Technical** (default, below), **Schematic**. The replay
+bar's right tag names the mode (PAUSED wins while paused).
+
+**Schematic** (user: "a very graphically stripped down mode ... simple to read geometric shapes
+like tacview"): the camera renders only `TechView.LAYER` (render layer 20), so ship models,
+plumes, effects, dust, stars and lens flares vanish; the background is flat dark
+(`SCHEMATIC_BG`), glow off. The grid, trails, drop lines and ship labels stay, and every object
+is drawn as a wireframe shape at least a few pixels across (`TechView._draw_schematic`): ships as
+a team-coloured dart along the nose (with a fin on top) plus a 4 s velocity line in the fight's
+frame, destroyed ships as a grey X, missiles as small diamonds (grey once missed), rounds as short
+streaks, decoy flares as small orange crosses. Leaving schematic restores the camera mask,
+background, glow and lens flares.
+
 ## Technical mode (V, 2026-12-07)
 A stylized, Tacview-like analysis overlay (`scripts/battle/tech_view.gd`, `TechView`, created
-for replays only; labels in `BattleHUD._draw_tech_labels`). **On by default** (V turns it off).
+for replays only; labels in `BattleHUD._draw_tech_labels`). **On by default**; V cycles the view modes above.
 Works in any camera; best in the free camera. Visual only. (A free-camera auto-zoom that scaled
 with the ships' separation was tried the same day and rolled back.)
 - **Grid:** six range rings on the horizontal plane through the fight centre, spacing a round
@@ -82,18 +97,18 @@ with the ships' separation was tried the same day and rolled back.)
   dead ships and gone missiles drain away.
 - **Drop lines** from each ship to the grid plane, with a cross at the foot (height above /
   below the fight plane at a glance).
-- **Range line** (green) from the point-of-view ship to its target, with a box at its middle:
-  range and **aspect** like Tacview: the angle between the target's motion relative to you and
-  its line to you, side L/R, and Hot (≤35°) / Flanking (≤70°) / Beaming (≤110°) / Cold.
+- **Range line** (green) from the point-of-view ship to its target. (Its range / aspect box at
+  the middle was removed 2026-12-08, user; `TechView.aspect()` is kept but unused.)
 - **Ship labels:** boxed name, speed in the fight's frame, Integrity (the spectator view's own
   names and bars are hidden meanwhile).
-- The replay bar shows TECHNICAL while it's on. Lines draw through everything (no depth test).
+- The replay bar shows TECHNICAL while it's on (PAUSED wins while paused); its key hint reads
+  `V mode` (renamed from `V technical` 2026-12-08, user). Lines draw through everything (no depth test).
 
 ## Spectator HUD (free camera)
 In the free camera there is no single cockpit, so the HUD switches to a neutral spectator view
-(`BattleHUD.spectator()`): the top bar reads `SPECTATOR <player> vs <opponent>` with range,
-closing speed and time; a card per side (player top-left, opponent top-right, in side colours)
-with hull class, Integrity / heat bars and each weapon's live status; both ships marked the
+(`BattleHUD.spectator()`). Its top bar (`SPECTATOR <player> vs <opponent>`, range, closing,
+time) and the two side cards (hull class, Integrity / heat bars, weapon status) were removed
+2026-12-08 (user). It shows both ships marked the
 same way in the world (bracket, name, Integrity bar, edge arrow when off screen) and
 both sides' missiles. The POV-only parts (target ring, weapon list, ability bar, enemy status panel, warnings) are
 hidden.

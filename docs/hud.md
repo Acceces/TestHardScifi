@@ -10,7 +10,7 @@ warning cards, ability bar and enemy status panel were folded into it.
 | Element | Where | Contents |
 |---|---|---|
 | **Ship overlay ring** | around the locked target (so nothing needs a glance away from it) | Everything in battle; see below |
-| **Ribbon** | top, full width, 30 px | Replay spectator view only (`replay.md`) |
+| ~~Ribbon~~ | — | Removed 2026-12-08 (user); it was the replay spectator view's top bar (sides, range, closing, time). The help panel now starts at the top edge (spectator side cards removed too) |
 | **Controls drawer** | top-left | F1. Key captions + actions |
 | **Pause / result panel** | centre | Title (Paused / Targets destroyed / Ship lost / Aborted), readouts TIME, INTEGRITY, HOSTILES DOWN, key prompts as equal-width buttons |
 
@@ -100,8 +100,10 @@ Velocity markers hide below 1 m/s. Enemy brackets, edge arrows and the
 target ring work as in LOCK mode. The railgun lead diamond shows in both modes.
 
 ## Replay bar (2026-12-06)
-During a replay a bar at the bottom centre shows REPLAY, time / total, speed (or PAUSED / END),
-the followed ship, a progress line and the keys; the end/pause panel is hidden (`replay.md`). The
+During a replay a bar at the bottom centre shows REPLAY, time / total, a progress line, a PAUSED
+or TECHNICAL tag and the keys (`Space pause | Tab ship | C camera | F free cam | V mode | Bksp
+restart | Esc exit`; the speed and followed-ship readouts and the `← → speed` hint were removed
+2026-12-08, user, though ← → still change speed); the end/pause panel is hidden (`replay.md`). The
 end panel of a live battle has two prompts: R Watch replay, Enter Return to setup.
 
 ## Point of view (2026-12-06)

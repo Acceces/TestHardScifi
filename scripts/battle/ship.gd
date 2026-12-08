@@ -173,7 +173,16 @@ func _update_abilities(dt: float) -> void:
 				"coolant":
 					battle.spawn_coolant(self)
 				"interceptors":
+					# Salvo (2026-12-08, user): one interceptor at EVERY incoming missile no
+					# interceptor has claimed yet, all at once, while charges last.
 					battle.launch_interceptor(self, threat)
+					while a.charges >= 1.0:
+						var more := battle.interceptor_target(self)
+						if more == null:
+							break
+						a.charges -= 1.0
+						used[a.id] = int(used.get(a.id, 0)) + 1
+						battle.launch_interceptor(self, more)
 				"swarm":
 					_swarm_left = Ability.SWARM_COUNT
 					_swarm_t = 0.0

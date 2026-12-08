@@ -3,6 +3,7 @@
 # tally (docs/ai.md, "Measuring the AI"). Extra arguments go to the game.
 #   tools/duel_batch.sh                 # seeds 1-12, 6 at a time, vs the Rival
 #   SEEDS=20 JOBS=8 tools/duel_batch.sh --max-time=120
+#   STATS=1 tools/duel_batch.sh         # also totals PD kills and damage by weapon
 SEEDS=${SEEDS:-12}
 JOBS=${JOBS:-6}
 DUEL=${DUEL:-rival}
@@ -24,4 +25,20 @@ for s in $(seq 1 "$SEEDS"); do
 	[ -n "$kit" ] && echo "    $kit"
 done
 echo "player (autopilot) won $wins / $SEEDS"
+if [ -n "$STATS" ]; then
+	cat "$OUT"/*.txt | python3 -c '
+import sys, re, collections
+pd = collections.Counter(); dmg = collections.Counter(); hits = collections.Counter(); shots = collections.Counter()
+for line in sys.stdin:
+	m = re.search(r"pd kills \d+ (\{[^}]*\})", line)
+	if m:
+		for w, n in re.findall(r"\"(\w+)\": (\d+)", m.group(1)):
+			pd[w] += int(n)
+	for w, h, s, d in re.findall(r"(\w+) (\d+)/(\d+) (\d+)dmg", line):
+		hits[w] += int(h); shots[w] += int(s); dmg[w] += int(d)
+print("PD kills (both sides):", dict(pd))
+for w in sorted(shots):
+	print("  %s: %d/%d hits, %d damage" % (w, hits[w], shots[w], dmg[w]))
+'
+fi
 rm -rf "$OUT"

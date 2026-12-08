@@ -12,7 +12,7 @@ extends Node3D
 ##   (fixed 2026-12-07);
 ## - drop lines from each ship to the grid plane with a foot tick;
 ## - a range line from the point-of-view ship to its target.
-## Labels and the range / aspect readout are drawn by BattleHUD (_draw_tech_labels).
+## Ship labels are drawn by BattleHUD (_draw_tech_labels).
 ## Visual only: reads the simulation, never writes it.
 
 const SAMPLE_STEP := 0.1
@@ -23,8 +23,23 @@ const GRID := Color(0.35, 0.75, 0.9)
 const RANGE_LINE := Color(0.35, 1.0, 0.5)
 
 var battle: Battle
-## On by default in replays (user, 2026-12-07); V toggles it.
-var enabled := true
+## Replay view mode, cycled by V (2026-12-08, user): OFF = no overlays at all, TECHNICAL = the
+## overlay below over the normal picture (default, user 2026-12-07), SCHEMATIC = the normal 3D
+## visuals hidden and replaced by simple wireframe shapes on a plain background (Tacview-like),
+## with the grid, trails and labels kept.
+enum Mode { OFF, TECHNICAL, SCHEMATIC }
+const MODE_NAMES := ["", "TECHNICAL", "SCHEMATIC"]
+var mode := Mode.TECHNICAL
+## Overlay drawn (technical or schematic).
+var enabled: bool:
+	get:
+		return mode != Mode.OFF
+## Render layer only this view's meshes use: schematic mode limits the camera to it.
+const LAYER := 1 << 19
+const SCHEMATIC_BG := Color(0.035, 0.045, 0.06)
+const ROUND_COLOR := Color(0.85, 0.8, 0.65)
+var _saved_cull := 0
+var _saved_flare_strength := 1.0
 var _mesh: ImmediateMesh
 var _last_sample := -1.0
 ## Reference frame for the paths: a point moving with the fight's smoothed average velocity.
@@ -50,9 +65,34 @@ func _ready() -> void:
 	m.no_depth_test = true
 	m.render_priority = 10
 	mi.material_override = m
+	mi.layers = LAYER
 	add_child(mi)
 	# Frustum culling would drop the mesh whenever its origin is off screen.
 	mi.custom_aabb = AABB(Vector3(-1e7, -1e7, -1e7), Vector3(2e7, 2e7, 2e7))
+
+
+func set_mode(m: int) -> void:
+	var was := mode
+	mode = m as Mode
+	if (was == Mode.SCHEMATIC) == (mode == Mode.SCHEMATIC):
+		return
+	var schematic := mode == Mode.SCHEMATIC
+	var cam := battle.camera
+	var env := battle.world_env
+	if schematic:
+		_saved_cull = cam.cull_mask
+		cam.cull_mask = LAYER
+		if battle.flares:
+			_saved_flare_strength = battle.flares.strength
+			battle.flares.strength = 0.0
+	else:
+		cam.cull_mask = _saved_cull
+		if battle.flares:
+			battle.flares.strength = _saved_flare_strength
+	if env:
+		env.background_mode = Environment.BG_COLOR if schematic else Environment.BG_SKY
+		env.background_color = SCHEMATIC_BG
+		env.glow_enabled = not schematic
 
 
 func centre() -> Vector3:
@@ -96,6 +136,8 @@ func _process(_delta: float) -> void:
 	var p := battle.view()
 	if p.alive and p.target and p.target.alive:
 		_line(p.global_position, p.target.global_position, RANGE_LINE * Color(1, 1, 1, 0.8), RANGE_LINE * Color(1, 1, 1, 0.8))
+	if mode == Mode.SCHEMATIC:
+		_draw_schematic()
 	_mesh.surface_end()
 
 
@@ -156,6 +198,63 @@ func _draw_trail(c: Vector3, pts: Array, col: Color, alpha: float) -> void:
 		var k0 := float(i - 1) / float(n)
 		var k1 := float(i) / float(n)
 		_line(c + (pts[i - 1] as Vector3), c + (pts[i] as Vector3), Color(col, alpha * k0 * k0), Color(col, alpha * k1 * k1))
+
+
+## Schematic mode: every object as a simple wireframe shape, at least a few pixels across so
+## it reads at any zoom (Fx.pixel_world).
+func _draw_schematic() -> void:
+	var cv := _avg_velocity()
+	for s in battle.ships:
+		var col := FRIENDLY if s.team == Battle.PLAYER_TEAM else HOSTILE
+		var px := Fx.pixel_world(s.global_position)
+		if not s.alive:
+			# Destroyed: a grey X where it died (it keeps drifting).
+			var k := px * 8.0
+			var g := Color(0.6, 0.6, 0.6, 0.7)
+			var bx := battle.camera.global_basis
+			_line(s.global_position - (bx.x + bx.y) * k, s.global_position + (bx.x + bx.y) * k, g, g)
+			_line(s.global_position - (bx.x - bx.y) * k, s.global_position + (bx.x - bx.y) * k, g, g)
+			continue
+		var L := maxf(s.hull.half_extents.z, px * 24.0)
+		var f := s.forward()
+		var r := s.global_basis.x
+		var u := s.global_basis.y
+		var c := s.global_position
+		var nose := c + f * L
+		var lt := c - f * L * 0.6 - r * L * 0.5
+		var rt := c - f * L * 0.6 + r * L * 0.5
+		var notch := c - f * L * 0.3
+		var fin := c - f * L * 0.6 + u * L * 0.35
+		for seg: Array in [[nose, lt], [nose, rt], [lt, notch], [rt, notch], [nose, fin], [fin, notch]]:
+			_line(seg[0], seg[1], col, col)
+		# Velocity in the fight's frame: where it is heading over the next 4 s.
+		var rv := s.velocity - cv
+		_line(c, c + rv * 4.0, Color(col, 0.7), Color(col, 0.0))
+	for pr in battle.projectiles:
+		if not pr.alive:
+			continue
+		var pos := pr.global_position
+		var px := Fx.pixel_world(pos)
+		var tcol := FRIENDLY if pr.team == Battle.PLAYER_TEAM else HOSTILE
+		if pr.is_missile:
+			var mc := Color(0.55, 0.55, 0.55) if pr.missed else tcol.lerp(Color.WHITE, 0.2)
+			var k := px * 4.5
+			var pts := [pos + Vector3(k, 0, 0), pos + Vector3(0, k, 0), pos + Vector3(-k, 0, 0), pos + Vector3(0, -k, 0)]
+			for i in 4:
+				_line(pts[i], pts[(i + 1) % 4], mc, mc)
+			_line(pos + Vector3(0, 0, k), pos - Vector3(0, 0, k), mc, mc)
+		else:
+			# A short streak along its motion (relative to the fight's frame).
+			var dir := (pr.velocity - cv).normalized()
+			var rc := ROUND_COLOR.lerp(tcol, 0.35)
+			_line(pos - dir * px * 6.0, pos, Color(rc, 0.0), Color(rc, 0.9))
+	for d in battle.decoys:
+		if not is_instance_valid(d) or not d.alive:
+			continue
+		var k := Fx.pixel_world(d.global_position) * 3.0
+		var oc := Decoy.COLOR
+		_line(d.global_position - Vector3(k, 0, 0), d.global_position + Vector3(k, 0, 0), oc, oc)
+		_line(d.global_position - Vector3(0, k, 0), d.global_position + Vector3(0, k, 0), oc, oc)
 
 
 ## Ring spacing: a round number giving about four rings across the fight.

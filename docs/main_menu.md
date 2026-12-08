@@ -20,7 +20,7 @@ Field Console style (`ui_style.md`).
 
 ## Flow (`Main`)
 `show_main_menu()` → SKIRMISH → `show_skirmish()` ⇄ battle. The skirmish screen's
-`< MAIN MENU (ESC)` button in the ribbon (or Esc) returns here, keeping the current loadout,
+Esc returns here (the `< MAIN MENU (ESC)` ribbon button was removed with the ribbon, 2026-12-08), keeping the current loadout,
 groups and opposition in `Main.config`. When the campaign exists, NEW GAME / LOAD GAME will
 start the map layer from here.
 

@@ -41,15 +41,18 @@ var _pd_track: Projectile
 var _pd_settle := 0.0
 ## Seconds this mount has stayed on its current PD missile (autocannon walk-in, below).
 var _pd_track_time := 0.0
+## Length of the current step (stream fire: caps how far a late round's timing carries).
+var _step_dt := 0.0
 ## Autocannon PD walk-in: the spread shrinks to this share once a missile has been tracked for
 ## PD_WALK_TIME s (sustained fire walked onto one missile: reliable one at a time).
 const PD_WALK_MIN := 0.15
 const PD_WALK_TIME := 0.4
 ## Flak barrage: missiles whose predicted positions at the burst lie within this of the chosen
 ## burst point count toward its cluster; flak only fires at missiles for a cluster weighing at
-## least BARRAGE_MIN (lone missiles are the autocannon's job; it shells the ship instead).
+## least BARRAGE_MIN. (Until 2026-12-08 that was 2: lone missiles were left to the autocannon;
+## now flak engages every missile and aims at a cluster when there is one.)
 const BARRAGE_RADIUS := 200.0
-const BARRAGE_MIN := 2.0
+const BARRAGE_MIN := 0.5
 ## This frame's barrage plan (_barrage_plan): cluster weight, anchor missile, burst point, time.
 var _bar_w := 0.0
 var _bar_anchor: Projectile
@@ -136,6 +139,7 @@ func update_solution(dt: float) -> void:
 		reload_left -= dt
 		if reload_left <= 0.0:
 			_finish_reload()
+	_tactical_reload()
 	_pick_target()
 	_pd_settle -= dt
 	if engaged_target is Projectile:
@@ -150,6 +154,23 @@ func update_solution(dt: float) -> void:
 	elif engaged_target is Projectile:
 		_pd_track_time += dt
 	_compute_solution()
+
+
+## Point-defense guns top up during a lull (2026-12-07): under half a magazine and no missile
+## homing on the ship within twice the gun's PD reach, reload now rather than run dry in the
+## middle of the next wave. (Missiles are nearly always in flight somewhere, so "none at all"
+## almost never happened.)
+func _tactical_reload() -> void:
+	if not pd_mode or def.kind == WeaponDef.Kind.MISSILE or def.magazine <= 0 or reload_left > 0.0:
+		return
+	if mag * 2 >= def.magazine or reserve == 0:
+		return
+	var lull := minf(def.pd_range, 15000.0) * 2.0
+	for p in ship.battle.projectiles:
+		if p.alive and p.is_missile and not p.missed and p.target == ship \
+				and p.global_position.distance_to(ship.global_position) < lull:
+			return
+	reload_left = def.reload_time
 
 
 ## Phase 2 (after Ship._resolve_fire): decide and fire.
@@ -171,7 +192,14 @@ func update_fire(dt: float) -> void:
 	if def.charge_time > 0.0:
 		_tick_charge(dt, wants)
 	elif wants and can_fire():
+		_step_dt = dt
 		_fire(dt)
+		# Stream fire (2026-12-08): a gun whose interval is shorter than the step fires every
+		# round that came due during it (the autocannon at ~29/s), not one per step.
+		var extra := 0
+		while def.kind == WeaponDef.Kind.KINETIC and extra < 8 and can_fire():
+			_fire(dt)
+			extra += 1
 	_tick_salvo(dt)
 
 
@@ -239,7 +267,7 @@ func _pick_target() -> void:
 		# Guns stay on the tracked missile while it is still a threat in range (launchers don't:
 		# each interceptor claims its own missile, see Battle.find_pd_target).
 		if def.kind != WeaponDef.Kind.MISSILE and is_instance_valid(_pd_track) and _pd_track.alive \
-				and _pd_track.global_position.distance_to(ship.global_position) < def.pd_range:
+				and ship.battle.pd_candidates(ship, self, false).any(func(c: Array) -> bool: return c[0] == _pd_track):
 			engaged_target = _pd_track
 			return
 		var m := ship.battle.find_pd_target(ship, self)
@@ -272,6 +300,8 @@ func _compute_solution() -> void:
 	# Point defense reaches as far as pd_range (flak: across the whole gap), ships max_range.
 	var reach := maxf(def.max_range, def.pd_range) if (pd_mode and engaged_target is Projectile) else def.max_range
 	in_range = m.distance_to(tpos) <= reach
+	if pd_mode and engaged_target is Projectile:
+		in_range = true  # PD guns fire at any range (2026-12-08, user)
 	if def.pd_launch_delay >= 0.0 and engaged_target is Projectile:
 		in_range = true  # launch reaction: meet the missile wherever it is
 	match def.kind:
@@ -315,9 +345,15 @@ func _barrage_plan(m: Vector3) -> void:
 	if cands.size() < 2:
 		return
 	var best_t := INF
+	# Anchors: untaken missiles if there are any, else any (never idle with a cluster coming).
+	var any_free := false
+	for c: Array in cands:
+		if not ship.battle.pd_taken(ship, c[0] as Projectile, self):
+			any_free = true
+			break
 	for c: Array in cands:
 		var a := c[0] as Projectile
-		if ship.battle.pd_taken(ship, a, self):
+		if any_free and ship.battle.pd_taken(ship, a, self):
 			continue
 		var sol := FireControl.lead_accel(m, ship.velocity, a.global_position, a.velocity, a.accel, def.muzzle_speed)
 		if sol.is_empty():
@@ -429,11 +465,21 @@ func _shoot_projectile() -> void:
 		spread *= lerpf(1.0, PD_WALK_MIN, walk)
 	var dir := FireControl.spread(aim_dir, spread)
 	var p := ship.battle.spawn_projectile(def, ship, muzzle(), ship.velocity + dir * def.muzzle_speed, engaged_target)
+	var stream := def.kind == WeaponDef.Kind.KINETIC
+	if stream:
+		# A round that came due earlier in this step starts where it would be by now, so rounds
+		# fired in the same step string out along the line of fire instead of clumping.
+		var late := clampf(-cooldown, 0.0, _step_dt)
+		p.global_position += p.velocity * late
 	p.pd_shot = engaged_target is Projectile
 	p.pd_radius = Projectile.PD_HIT_RADIUS + Projectile.PD_WALK_RADIUS * walk
 	if def.kind == WeaponDef.Kind.FLAK:
 		p.fuse_time = lead_time if lead_time > 0.0 else def.lifetime
-	cooldown = def.fire_interval / ship.fire_rate_mult()
+	if stream:
+		# Keep the leftover time (capped at one step after an idle spell) so the rate is exact.
+		cooldown = maxf(cooldown, -_step_dt) + def.fire_interval / ship.fire_rate_mult()
+	else:
+		cooldown = def.fire_interval / ship.fire_rate_mult()
 	ship.add_shot_heat(def.heat_per_shot)
 	_consume_round()
 	ship.battle.on_weapon_fired(self)

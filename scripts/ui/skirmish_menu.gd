@@ -31,7 +31,6 @@ var _opp_cards: Dictionary = {}    # enemy id -> ConsoleCard
 var _opp_tags: Dictionary = {}     # enemy id -> Label
 var _hardpoint_section: ConsoleSection
 var _ship_section: ConsoleSection
-var _ribbon: Control
 var _launch: Button
 var _viewer: ShipViewer
 var _picker: PopupMenu
@@ -80,32 +79,9 @@ func _ready() -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
-	_ribbon = Control.new()
-	_ribbon.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_ribbon.custom_minimum_size = Vector2(0, UiStyle.HEADER_HEIGHT)
-	_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ribbon.draw.connect(_draw_ribbon)
-	add_child(_ribbon)
-	var back := Button.new()
-	back.text = "<  MAIN MENU  (ESC)"
-	back.flat = true
-	back.add_theme_font_override("font", UiStyle.caps_font())
-	back.add_theme_font_size_override("font_size", 10)
-	back.add_theme_color_override("font_color", UiStyle.TEXT_MUTED)
-	back.add_theme_color_override("font_hover_color", UiStyle.ACCENT_TEXT)
-	back.add_theme_color_override("font_pressed_color", UiStyle.ACCENT_TEXT)
-	back.add_theme_color_override("font_focus_color", UiStyle.TEXT_MUTED)
-	back.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	back.position = Vector2(314, 0)
-	back.size = Vector2(170, UiStyle.HEADER_HEIGHT - 4)
-	back.focus_mode = Control.FOCUS_NONE
-	back.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	back.pressed.connect(func() -> void: back_requested.emit(_current_config()))
-	add_child(back)
-
+	# No top ribbon (removed 2026-12-08, user); Esc still goes back to the main menu.
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.offset_top = UiStyle.HEADER_HEIGHT
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, int(MARGIN))
 	add_child(margin)
@@ -517,21 +493,6 @@ func _refresh_all() -> void:
 		if filled == 0:
 			cons.append("No weapons fitted")
 		Tooltips.attach(_launch, Tooltips.compose("Start the duel.", [], ["Against %s, %d of %d mounts filled" % [GameDB.get_enemy(_opponent).display_name, filled, _weapon_opts.size()]], cons))
-	_ribbon.queue_redraw()
-
-
-func _draw_ribbon() -> void:
-	var r := _ribbon
-	var w := r.size.x
-	r.draw_rect(Rect2(0, 0, w, UiStyle.HEADER_HEIGHT), UiStyle.RIBBON, true)
-	r.draw_rect(Rect2(0, UiStyle.HEADER_HEIGHT - 1.0, w, 1.0), UiStyle.FRAME, true)
-	UiStyle.draw_title(r, Vector2(14, 20), "TestHardScifi")
-	var x := 14.0 + UiStyle.caps_font().get_string_size("TESTHARDSCIFI", HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 14.0
-	UiStyle.draw_vbar(r, x, 8, 14)
-	UiStyle.draw_label(r, Vector2(x + 14.0, 19), "Duel test bench")
-	UiStyle.draw_vbar(r, 306.0, 8, 14)
-	var opp := GameDB.get_enemy(_opponent).display_name if _opponent != "" else "None"
-	UiStyle.draw_readouts_right(r, w - 14.0, 19, [["Hull", _hull.display_name], ["Opponent", opp]])
 
 
 func _unhandled_input(event: InputEvent) -> void:

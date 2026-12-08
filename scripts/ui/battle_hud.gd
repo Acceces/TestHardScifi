@@ -4,7 +4,7 @@ extends CanvasLayer
 ## readout lives in the overlay around the locked target (so the eyes never leave it), in two
 ## minimal mirrored halves (2026-12-07): your ship on the left, the target on the right, text
 ## only for what needs a decision; range, warnings and active tags in the centre column. Separate: controls drawer (F1), pause/result
-## panel, world markers, and the ribbon + side cards in the replay spectator view.
+## panel, world markers, and the side cards in the replay spectator view.
 ## Everything is immediate-mode drawn; panels open with sharp wipes (HudPanel).
 
 const SHIP_W := 450.0
@@ -38,8 +38,6 @@ var show_help := false
 var _root: Control
 var _markers: Control
 var _replay_bar: Control
-## Top ribbon: replay spectator view only (2026-12-07).
-var _ribbon: Control
 ## Smoothed screen centre of the overlay ring (follows the locked target).
 var _ring_pos := Vector2.ZERO
 var _ring_placed := false
@@ -64,7 +62,6 @@ func _ready() -> void:
 
 	_markers = _full_rect_canvas(_draw_markers_and_ring)
 	_replay_bar = _full_rect_canvas(_draw_replay_bar)
-	_ribbon = _full_rect_canvas(_draw_ribbon)
 
 	_help_panel = HudPanel.new()
 	_help_panel.draw_fn = _draw_help_panel
@@ -91,7 +88,7 @@ func _process(delta: float) -> void:
 	_update_ring_pos(delta, vs)
 	_help_panel.open = show_help
 	_help_panel.full_size = Vector2(SHIP_W, UiStyle.HEADER_HEIGHT + UiStyle.PADDING * 2.0 + HELP_ROWS.size() * 20.0)
-	_help_panel.anchor_point = Vector2(UiStyle.GAP, (UiStyle.HEADER_HEIGHT if spectator() else 0.0) + UiStyle.GAP)
+	_help_panel.anchor_point = Vector2(UiStyle.GAP, UiStyle.GAP)
 	_center_panel.open = (battle.paused or battle.result != "") and battle.replay == null
 	_center_panel.full_size = Vector2(CENTER_W, 150)
 	_center_panel.anchor_point = Vector2(roundf((vs.x - CENTER_W) * 0.5), roundf(vs.y * 0.18))
@@ -105,50 +102,17 @@ func _process(delta: float) -> void:
 	for k: String in _event_seen.keys():
 		if int(_event_seen[k]["frame"]) < fr - 2:
 			_event_seen.erase(k)
-	# The ribbon only in the spectator view (replay free camera: no single cockpit).
-	_ribbon.visible = spectator()
 	_markers.queue_redraw()
-	_ribbon.queue_redraw()
 	if _replay_bar:
 		_replay_bar.visible = battle.replay != null
 		_replay_bar.queue_redraw()
 
 
-# ------------------------------------------------------------------ ribbon
+# ------------------------------------------------------------------ spectator
 
 ## Replay free camera: a neutral spectator view of both sides instead of one ship's cockpit.
 func spectator() -> bool:
 	return battle.replay != null and battle.camera.freecam
-
-
-func _draw_ribbon(c: Control) -> void:
-	var w := c.size.x
-	var h := UiStyle.HEADER_HEIGHT
-	c.draw_rect(Rect2(0, 0, w, h), UiStyle.RIBBON, true)
-	c.draw_rect(Rect2(0, h - 1.0, w, 1.0), UiStyle.FRAME, true)
-	if spectator():
-		_draw_spectator_ribbon(c)
-		return
-	var p := battle.view()
-	var x := 14.0
-	var t := p.target
-	if t and t.alive:
-		var d := p.global_position.distance_to(t.global_position)
-		var closing := (p.velocity - t.velocity).dot((t.global_position - p.global_position).normalized())
-		x = UiStyle.draw_readouts_left(c, x, 19, [["Target", t.display_name, UiStyle.ACCENT_TEXT], ["Range", "%.2f km" % (d / 1000.0)], ["Closing", "%+.0f m/s" % closing]])
-	else:
-		x = UiStyle.draw_readouts_left(c, x, 19, [["Target", "None", UiStyle.TEXT_FAINT]])
-	x += 14.0
-	UiStyle.draw_vbar(c, x, 8, 14)
-	x += 14.0
-	var alive := battle.enemies_of(p).size()
-	x = UiStyle.draw_readouts_left(c, x, 19, [["Hostiles", str(alive)]])
-	x += 14.0
-	UiStyle.draw_vbar(c, x, 8, 14)
-	x += 14.0
-	var secs := int(battle.elapsed)
-	UiStyle.draw_readouts_left(c, x, 19, [["Time", "%d:%02d" % [secs / 60, secs % 60]]])
-	UiStyle.draw_readouts_right(c, w - 14.0, 19, [["F1", "Controls"], ["Esc", "Pause"]], UiStyle.TEXT)
 
 
 # ------------------------------------------------------------------ ship panel
@@ -373,8 +337,13 @@ func _draw_markers(c: Control) -> void:
 
 
 func _draw_markers_and_ring(c: Control) -> void:
-	if battle.tech != null and battle.tech.enabled:
+	if battle.tech != null:
+		# Replay view modes (V): off = no overlays at all, schematic = its labels only.
+		if battle.tech.mode == TechView.Mode.OFF:
+			return
 		_draw_tech_labels(c)
+		if battle.tech.mode == TechView.Mode.SCHEMATIC:
+			return
 	if spectator():
 		_draw_spectator(c)
 		return
@@ -424,7 +393,6 @@ func _hold_tag() -> String:
 
 # ------------------------------------------------------------------ spectator (replay free cam)
 
-const SPEC_CARD_W := 330.0
 
 
 ## The two sides of the duel: the player and the first opponent (first other-team ship).
@@ -440,19 +408,6 @@ func _sides() -> Array:
 
 func _side_color(s: Ship) -> Color:
 	return UiStyle.FRIENDLY if s.team == battle.player.team else UiStyle.HOSTILE
-
-
-func _draw_spectator_ribbon(c: Control) -> void:
-	var sides := _sides()
-	var a: Ship = sides[0]
-	var b: Ship = sides[1]
-	var x := UiStyle.draw_readouts_left(c, 14.0, 19, [["Spectator", "%s vs %s" % [a.display_name, b.display_name if b else "-"]]])
-	if b:
-		var d := a.global_position.distance_to(b.global_position)
-		var closing := (a.velocity - b.velocity).dot((b.global_position - a.global_position).normalized())
-		UiStyle.draw_readouts_left(c, x + 14.0, 19, [["Range", "%.2f km" % (d / 1000.0)], ["Closing", "%+.0f m/s" % closing]])
-	var secs := int(battle.elapsed)
-	UiStyle.draw_readouts_right(c, c.size.x - 14.0, 19, [["Time", "%d:%02d" % [secs / 60, secs % 60]]])
 
 
 func _draw_spectator(c: Control) -> void:
@@ -491,41 +446,7 @@ func _draw_spectator(c: Control) -> void:
 			mc = UiStyle.TEXT_FAINT
 		var mv := mp as Vector2
 		c.draw_polyline(PackedVector2Array([mv + Vector2(0, -4), mv + Vector2(4, 3), mv + Vector2(-4, 3), mv + Vector2(0, -4)]), mc, 1.0)
-	# Side cards: left = player side, right = opponent.
-	var top := UiStyle.HEADER_HEIGHT + UiStyle.GAP
-	if sides[0]:
-		_spectator_card(c, Vector2(UiStyle.GAP, top), sides[0], false)
-	if sides[1]:
-		_spectator_card(c, Vector2(vs.x - UiStyle.GAP - SPEC_CARD_W, top), sides[1], true)
-
-
-## One side's card: name, hull, Integrity / heat bars, weapons with live status.
-func _spectator_card(c: Control, pos: Vector2, s: Ship, right: bool) -> void:
-	var col := _side_color(s)
-	var h := 80.0 + s.mounts.size() * 18.0
-	var r := Rect2(pos, Vector2(SPEC_CARD_W, h))
-	c.draw_rect(r, Color(UiStyle.PANEL, 0.9), true)
-	UiStyle.draw_frame(c, r)
-	c.draw_rect(Rect2(r.position, Vector2(3, r.size.y)) if not right else Rect2(Vector2(r.end.x - 3, r.position.y), Vector2(3, r.size.y)), col, true)
-	var x := r.position.x + 14.0
-	var w := SPEC_CARD_W - 28.0
-	var state := "" if s.alive else "  DESTROYED"
-	UiStyle.draw_title(c, Vector2(x, r.position.y + 22), s.display_name.to_upper() + state, col.lerp(UiStyle.TEXT_STRONG, 0.35))
-	UiStyle.draw_label(c, Vector2(x, r.position.y + 38), s.hull.class_label, UiStyle.TEXT_MUTED)
-	var y := r.position.y + 50.0
-	for row: Array in [["Integrity", s.integrity, s.hull.max_integrity, UiStyle.health_color(s.integrity / s.hull.max_integrity)],
-			["Heat", s.heat, s.hull.heat_capacity, UiStyle.HOSTILE if s.overheated else UiStyle.WARNING]]:
-		UiStyle.draw_label(c, Vector2(x, y + 7), String(row[0]), UiStyle.TEXT_MUTED)
-		UiStyle.draw_bar(c, Rect2(x + 70, y + 2, w - 130, 4), float(row[1]) / maxf(float(row[2]), 1.0), row[3])
-		UiStyle.draw_text(c, Vector2(x + w - 52, y + 8), "%d / %d" % [int(row[1]), int(row[2])], UiStyle.TEXT, 11)
-		y += 12.0
-	y += 8.0
-	for m in s.mounts:
-		var st := m.status_text()
-		var st_col := UiStyle.ACCENT_TEXT if (m.charging or st == "PD ENGAGING") else (UiStyle.GOOD if st == "READY" else UiStyle.TEXT_FAINT)
-		UiStyle.draw_text(c, Vector2(x, y + 12), m.def.display_name, UiStyle.TEXT, 12)
-		UiStyle.draw_label(c, Vector2(x, y + 11), st, st_col, HORIZONTAL_ALIGNMENT_RIGHT, w)
-		y += 18.0
+	# (The two side cards were removed 2026-12-08, user.)
 
 
 ## Replay status (docs/replay.md): a panel at the bottom centre with time, speed, pause, the
@@ -541,22 +462,21 @@ func _draw_replay_bar(c: Control) -> void:
 	UiStyle.draw_frame(c, r)
 	var cur := int(battle.elapsed)
 	var tot := int(rp.duration())
-	var state := "PAUSED" if battle.replay_paused else ("END" if battle._replay_done else "%sx" % ("%.2f" % battle.replay_speed).rstrip("0").rstrip("."))
-	var follow := "Fight centre  (free cam)" if battle.camera.freecam else battle.view().display_name
+	# Speed and Follow readouts removed 2026-12-08 (user); only a PAUSED tag remains.
 	UiStyle.draw_title(c, r.position + Vector2(12, 20), "REPLAY", UiStyle.ACCENT_TEXT)
-	UiStyle.draw_readouts_left(c, r.position.x + 92, r.position.y + 20, [["Time", "%d:%02d / %d:%02d" % [cur / 60, cur % 60, tot / 60, tot % 60]], ["Speed", state], ["Follow", follow]])
+	UiStyle.draw_readouts_left(c, r.position.x + 92, r.position.y + 20, [["Time", "%d:%02d / %d:%02d" % [cur / 60, cur % 60, tot / 60, tot % 60]]])
 	# Progress bar.
 	var frac := clampf(battle.elapsed / maxf(rp.duration(), 0.01), 0.0, 1.0)
 	c.draw_rect(Rect2(r.position + Vector2(12, 28), Vector2(w - 24, 2)), UiStyle.BAR_TRACK, true)
 	c.draw_rect(Rect2(r.position + Vector2(12, 28), Vector2((w - 24) * frac, 2)), UiStyle.ACCENT, true)
-	var tech := battle.tech != null and battle.tech.enabled
-	if tech:
-		UiStyle.draw_label(c, r.position + Vector2(12, 20), "TECHNICAL", UiStyle.ACCENT_TEXT, HORIZONTAL_ALIGNMENT_RIGHT, w - 24)
-	UiStyle.draw_label(c, r.position + Vector2(12, 45), "Space pause  |  ← → speed  |  Tab ship  |  C camera  |  F free cam  |  V technical  |  Bksp restart  |  Esc exit", UiStyle.TEXT_MUTED)
+	var tag: String = "PAUSED" if battle.replay_paused else (TechView.MODE_NAMES[battle.tech.mode] if battle.tech != null else "")
+	if tag != "":
+		UiStyle.draw_label(c, r.position + Vector2(12, 20), tag, UiStyle.ACCENT_TEXT, HORIZONTAL_ALIGNMENT_RIGHT, w - 24)
+	UiStyle.draw_label(c, r.position + Vector2(12, 45), "Space pause  |  Tab ship  |  C camera  |  F free cam  |  V mode  |  Bksp restart  |  Esc exit", UiStyle.TEXT_MUTED)
 
 
 ## Technical replay mode (TechView): Tacview-style boxed labels on each ship (name, speed in the
-## fight's frame, Integrity) and the range / aspect readout at the middle of the range line.
+## fight's frame, Integrity). (The range / aspect box on the range line was removed 2026-12-08.)
 func _draw_tech_labels(c: Control) -> void:
 	var cv := Vector3.ZERO
 	var n := 0
@@ -576,12 +496,6 @@ func _draw_tech_labels(c: Control) -> void:
 		var l2 := "%d m/s   I %d" % [int((s.velocity - cv).length()), int(s.integrity)]
 		_tech_box(c, (sp as Vector2) + Vector2(14, -34), [l1, l2], col)
 		c.draw_line(sp, (sp as Vector2) + Vector2(14, -14), Color(col, 0.7), 1.0)
-	var p := battle.view()
-	if p.alive and p.target and p.target.alive:
-		var mid: Variant = _project((p.global_position + p.target.global_position) * 0.5)
-		if mid != null:
-			var d := p.global_position.distance_to(p.target.global_position)
-			_tech_box(c, (mid as Vector2) + Vector2(-60, -16), ["%.2f km" % (d / 1000.0), TechView.aspect(p, p.target)], TechView.RANGE_LINE)
 
 
 func _tech_box(c: Control, pos: Vector2, lines: Array, col: Color) -> void:

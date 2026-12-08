@@ -35,6 +35,8 @@ var projectiles: Array[Projectile] = []
 var decoys: Array[Decoy] = []
 ## Replay technical mode overlay (replays only).
 var tech: TechView
+## The world environment (TechView's schematic mode swaps the background).
+var world_env: Environment
 ## `finished` was emitted (leaving for the menu): ignore further Enter presses while the
 ## screen transition plays.
 var _left := false
@@ -315,7 +317,7 @@ func _replay_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("replay_freecam"):
 		camera.set_freecam(not camera.freecam)
 	elif event.is_action_pressed("replay_tech") and tech:
-		tech.enabled = not tech.enabled
+		tech.set_mode((tech.mode + 1) % 3)
 	elif event.is_action_pressed("replay_pause"):
 		replay_paused = not replay_paused
 	elif event.is_action_pressed("replay_faster") or event.is_action_pressed("replay_slower"):
@@ -361,6 +363,7 @@ func _replay_input(event: InputEvent) -> void:
 
 func _build_environment() -> void:
 	var env := Environment.new()
+	world_env = env
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var mat := ShaderMaterial.new()
@@ -485,7 +488,12 @@ func nearest_enemy(ship: Ship) -> Ship:
 func find_pd_target(ship: Ship, mount: WeaponMount) -> Projectile:
 	var best: Projectile = null
 	var best_score := INF
-	for c: Array in pd_candidates(ship, mount):
+	var cands := pd_candidates(ship, mount)
+	# Unique targets are a preference: with every missile in reach taken, a gun helps on one
+	# instead of sitting idle (it was idle ~a quarter of the time with missiles in reach).
+	if cands.is_empty() and mount.def.kind != WeaponDef.Kind.MISSILE:
+		cands = pd_candidates(ship, mount, false)
+	for c: Array in cands:
 		if float(c[1]) < best_score:
 			best_score = float(c[1])
 			best = c[0]
@@ -494,6 +502,10 @@ func find_pd_target(ship: Ship, mount: WeaponMount) -> Projectile:
 
 ## Every missile `mount` may engage as [projectile, score] (lower score = more urgent: distance,
 ## doubled for the other side's gap units). Used by find_pd_target and by flak's barrage aim.
+## PD guns (autocannon, flak) open up on a missile this long after it is launched, at any range.
+const PD_GUN_REACT := 0.5
+
+
 func pd_candidates(ship: Ship, mount: WeaponMount, skip_taken := true) -> Array:
 	var out: Array = []
 	var delay := mount.def.pd_launch_delay
@@ -520,11 +532,17 @@ func pd_candidates(ship: Ship, mount: WeaponMount, skip_taken := true) -> Array:
 		if delay >= 0.0 and p.age < delay * p.pd_react:
 			continue
 		var d := p.global_position.distance_to(ship.global_position)
-		if d > reach:
-			continue
-		if mount.def.pd_gap_fraction > 0.0 and is_instance_valid(p.source) \
-				and d > mount.def.pd_gap_fraction * p.source.global_position.distance_to(ship.global_position):
-			continue
+		if not use_claims:
+			# PD guns (2026-12-08, user): every incoming missile from PD_GUN_REACT s after its
+			# launch, at any range (no pd_range / gap-fraction gate any more).
+			if p.age < PD_GUN_REACT:
+				continue
+		else:
+			if d > reach:
+				continue
+			if mount.def.pd_gap_fraction > 0.0 and is_instance_valid(p.source) \
+					and d > mount.def.pd_gap_fraction * p.source.global_position.distance_to(ship.global_position):
+				continue
 		out.append([p, d if strike else d * 2.0])
 	return out
 
@@ -532,7 +550,8 @@ func pd_candidates(ship: Ship, mount: WeaponMount, skip_taken := true) -> Array:
 ## Point-defense target distribution (2026-12-07, user: "distribute unique targets to each PD
 ## system"): a missile is taken for `ship` if an interceptor already claims it (pd_claims) or
 ## another of its PD guns (autocannon, flak's cluster anchor) is engaging it. Every PD choice
-## (gun picks, flak clusters, the Interceptors ability) skips taken missiles. APS is exempt.
+## (gun picks, flak clusters, the Interceptors ability) prefers untaken missiles; guns fall back
+## to taken ones rather than idle (find_pd_target, WeaponMount._barrage_plan). APS is exempt.
 func pd_taken(ship: Ship, p: Projectile, except: WeaponMount = null) -> bool:
 	if p.pd_claims >= 1:
 		return true
@@ -646,7 +665,9 @@ func interceptor_target(ship: Ship) -> Projectile:
 	var best: Projectile = null
 	var best_d := INF
 	for p in projectiles:
-		if not p.alive or not p.is_missile or p.missed or p.team == ship.team or p.target != ship or pd_taken(ship, p):
+		# Only an interceptor's claim blocks another (2026-12-08): a missile the guns are shooting
+		# at still gets one, so a salvo covers every incoming missile at once.
+		if not p.alive or not p.is_missile or p.missed or p.team == ship.team or p.target != ship or p.pd_claims >= 1:
 			continue
 		var d := p.global_position.distance_to(ship.global_position)
 		if d < best_d:
@@ -687,7 +708,7 @@ func launch_swarm(ship: Ship, n: int) -> void:
 ## Gameplay randomness (directions, which missiles bite) uses the global RNG.
 func deploy_flares(ship: Ship) -> void:
 	var made := eject_flares(ship, Ability.FLARE_COUNT)
-	add_flare(ship.global_position, Color(1.0, 0.93, 0.8), 0.8, 0.4, ship.velocity)
+	add_flare(ship.global_position, Decoy.COLOR.lerp(Color.WHITE, 0.3), 0.8, 0.4, ship.velocity)
 	for p in projectiles:
 		if p.alive and p.is_missile and not p.missed and p.target == ship:
 			if randf() < Ability.FLARE_DECOY_CHANCE:

@@ -81,9 +81,6 @@ var _accel_mult := 1.0
 ## Launched at a missile (an interceptor). Recorded at launch: the target may be freed later, and
 ## when it is freed differs between live play and a full-speed replay (docs/replay.md).
 var _hunts_missiles := false
-## Chance an interceptor reaching its missile kills it; otherwise the interceptor is a dud and the
-## missile is free to be claimed again (2026-12-07: intercepts are no longer certain).
-const INTERCEPT_KILL_CHANCE := 0.65
 ## Interceptor proximity warhead: passing this close to its missile fires it (was 12 m).
 const INTERCEPT_FUSE_RADIUS := 60.0
 ## Jammed (its target's Jammer is on): steering with only Ability.JAM_LATERAL_MULT of its
@@ -258,13 +255,9 @@ func _check_hits(a: Vector3, b: Vector3, dt: float) -> bool:
 	if is_missile and is_instance_valid(target) and target is Projectile:
 		var tp := target as Projectile
 		if tp.alive and not tp.missed and _swept_distance_to(tp, a, b) < INTERCEPT_FUSE_RADIUS:
-			if randf() < INTERCEPT_KILL_CHANCE:
-				tp.destroy_by_pd(team, def.id)
-				_remove()
-			else:
-				tp.pd_claims = maxi(tp.pd_claims - 1, 0)
-				battle.spawn_flash(global_position, Color(1.0, 0.8, 0.5), maxf(0.4, Fx.pixel_world(global_position) * 1.2), 0.06, 3.0, velocity)
-				_miss()
+			# Guaranteed kill (2026-12-08, user; was 65%, a dud let the missile be claimed again).
+			tp.destroy_by_pd(team, def.id)
+			_remove()
 			return true
 	return false
 

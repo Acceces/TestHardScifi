@@ -93,12 +93,36 @@ as a whole** with a **fixed (time) fuze**, a second counter to mass-missile tact
   defense (`Battle.pd_taken`). A missile is taken if an interceptor claims it or another PD gun
   of the same ship (autocannon, flak's cluster anchor) is engaging it; gun picks
   (`pd_candidates`), flak's cluster anchors and the Interceptors ability
-  (`interceptor_target`, and the AI's count of unclaimed missiles) all skip taken missiles.
+  (`interceptor_target`, and the AI's count of unclaimed missiles) prefer untaken missiles.
+  **Guns fall back to a taken missile rather than idle** (2026-12-08, user: "PD seems to not be
+  firing at all sometimes"): with strict exclusion an autocannon sat idle about a quarter of the
+  time missiles were in reach, usually because an interceptor had claimed the only missile and
+  was still on its way.
   Flak still counts every missile toward a cluster's size (a burst hits them all); only its
   anchor must be free. APS is exempt (last-ditch, anything inside 1.5 km). Effect: two
   autocannons now cover two missiles at once (before, both locked the nearest). Measured, the
   Rival's swarm vs the player's ventral mount: flak 43/322 hit (13%), a second autocannon
   10-22% across two 12-seed runs (noisy: the Rival's own flak changes each fight).
+- **Tactical reload** (2026-12-08): a PD gun under half a magazine reloads when no missile
+  homing on its ship is within twice its PD reach (`WeaponMount._tactical_reload`), so it
+  doesn't run dry mid-wave. Autocannon time with missiles in reach (4 seeds), before -> after
+  both fixes: firing 42% -> 59%, idle with every missile taken 24% -> 0, reloading 9-16% -> 11%,
+  settling onto a new missile (0.25 s acquire) ~25% either way.
+- **Engage on launch, no reloads** (2026-12-08, user: "make PD auto fire on any incoming
+  missiles 0.5 seconds after they are launched"): PD guns (autocannon, flak) engage every
+  hostile missile from 0.5 s after its launch (`Battle.PD_GUN_REACT`) at **any range**, firing
+  even when the shells expire short of it (user: "fire regardless"). The autocannon's 9 km
+  `pd_range` and flak's 85%-of-the-gap gate no longer apply to guns (interceptor launch logic
+  unchanged). Flak **lost its barrage-only rule** (user choice): it engages lone missiles too,
+  still aiming at a cluster's centroid when there is one (`BARRAGE_MIN` 0.5). Both guns have **no
+  magazine** any more (`magazine = 0`): they fire continuously, limited only by heat; the
+  tactical reload no longer applies to them.
+- **Stream fire** (2026-12-08, user: make the autocannon look like a stream): ~29 rounds/s at
+  2 damage (was 9/s at 6; same damage and heat per second, magazine 250 for the same seconds of
+  fire). Guns may now fire several rounds per simulation step (`WeaponMount.update_fire`): the
+  cooldown keeps its leftover time, and a round that came due earlier in the step starts where it
+  would be by now, so a frame's rounds string out instead of clumping. Kinetic guns only.
+- `STATS=1 tools/duel_batch.sh` totals PD kills and damage by weapon over the batch.
 - PD kills are counted per weapon in the battle summary (`pd kills N {"autocannon": ...}`,
   `Battle.record_pd_kill`).
 
@@ -145,7 +169,7 @@ dorsal autocannon off PD, and survived the full 3 minutes (one outright win) wit
 | Weapon | Size | Dmg | Rate | Mag | Speed | Range | Heat | Notes |
 |---|---|---|---|---|---|---|---|---|
 | Railgun | L | 40 | 1 / 3.5 s + 1.5 s charge | 10 | 15000 m/s | 35 km | 25/shot | can't be shot down, only dodged; telegraphed |
-| Autocannon | S | 6 | 9/s | 80 | 4200 m/s | 15 km | 0.7/shot | PD on by default (9 km): walks onto one missile at a time, reliable single-missile defence |
+| Autocannon | S | 2 | ~29/s (a stream; was 6 dmg at 9/s until 2026-12-08) | 250 | 4200 m/s | 15 km | 0.22/shot | PD on by default (9 km): walks onto one missile at a time, reliable single-missile defence |
 | Flak Cannon | M | 2 area | 2.2/s | 24 | 8000 m/s | 24 km (PD: 85% of the gap, 30 km cap) | 2.5/shot | ships: fuse 40 m, blast 55 m, steady chip damage; PD on by default: barrage fire into clusters of 2+ missiles, time fuse, frag cloud 220 m |
 | Missiles (strike only) | any (M stats) | 40 | **stream: one / 3.5 s** (from salvo 4 / 8 s, mag 8, 20 s reload) | stream | 120 + 3000 m/s², always full burn | 45 km | 3/missile | no fuel limit, 40 s life, 3000 m/s² steering, never misses; can't be outrun (5.5x a Harrow's thrust) |
 | Interceptors (ability) | — | 6 | 1 / 0.5 s | 6 (24 total) | 180 + 6000 m/s², always full burn | 12.5 km | 1/missile | no fuel limit, 20 s life, 5000 m/s² steering, PD on by default: launches 0.5 s after an enemy missile, any range |

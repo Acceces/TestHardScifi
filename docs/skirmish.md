@@ -5,10 +5,10 @@ layer exists (decision N). It will be replaced by the map layer's station refits
 Field Console style (`ui_style.md`).
 
 ## Layout (re-designed 2026-12-06: the ship is the centrepiece)
-Full screen under the ribbon, 16 px margins, three columns:
+Full screen, 16 px margins, three columns. **No top ribbon** (removed 2026-12-08, user; it held
+the title, a `< MAIN MENU (ESC)` button and HULL / OPPONENT readouts): **Esc** returns to the
+main menu and keeps the configuration (`main_menu.md`).
 
-- **Ribbon** (top): `TESTHARDSCIFI | COMBAT TEST BENCH | < MAIN MENU (ESC)` (button; Esc does the
-  same and keeps the configuration, `main_menu.md`), right: `HULL`, `HOSTILES`.
 - **Specification panel** (left, 400 px, full height), tag `PLAYER`: description, PROFILE
   field grid in two columns (integrity, main drive, turn accel, turn
   rate, radiators, heat sink), each value with a tooltip. HARDPOINTS section (`FILLED n / 4`)
@@ -26,8 +26,7 @@ Full screen under the ribbon, 16 px margins, three columns:
   opponent: name, `PILOT | HULL CLASS`, its weapons (variants as "A or B"), and the pilot's
   one-line style; tooltip with range band, durability, armament and traits. Click a card to pick
   it (again to unpick): accent stripe and `SELECTED`. Footer: equal-size **CLEAR LOADOUT** and
-  **LAUNCH** (disabled with "Pick an opponent first" until one is picked). The ribbon shows
-  `HULL` and `OPPONENT`. Multi-enemy fights remain only as a debug option (`--enemies=`).
+  **LAUNCH** (disabled with "Pick an opponent first" until one is picked). Multi-enemy fights remain only as a debug option (`--enemies=`).
 
 ### Ship viewer stage (`scripts/ui/ship_viewer.gd`, `ShipViewer`)
 - The hull in 3D (own `World3D` in a native-resolution SubViewport, shadowed key light + cool

@@ -4,8 +4,8 @@ extends Node3D
 ## the ship that missile seekers may take for the ship. Moved by Battle._sim_step
 ## (deterministic); a missile homing on it passes it and misses.
 ##
-## Look (2026-12-07, like real flares): a small hot point, not a bloom ball, with a fading
-## trail behind it. The trail is drawn in the frame of the ship that launched it (`base_velocity`)
+## Look (2026-12-07, like real flares): a small hot point with a fading trail behind it; orange,
+## blooming, with a small lens flare each since 2026-12-08 (user). The trail is drawn in the frame of the ship that launched it (`base_velocity`)
 ## so it shows the ejection arc rather than a streak along the ship's own km/s motion.
 
 const LIFE := 5.0
@@ -14,6 +14,11 @@ const TRAIL_STEP := 0.05
 const TRAIL_POINTS := 28
 ## Pellets slow against the launch frame (burning mass loss, purely for the look of the arc).
 const DRAG := 0.45
+## Orange burn with bloom and a small lens flare each (2026-12-08, user; LensFlares draws the
+## flares). Energy high enough for the environment glow to bloom around the point.
+const COLOR := Color(1.0, 0.5, 0.12)
+const GLOW_ENERGY := 7.0
+const FLARE_STRENGTH := 0.28
 
 var battle: Battle
 var velocity := Vector3.ZERO
@@ -39,7 +44,7 @@ func setup(p_battle: Battle, pos: Vector3, vel: Vector3, p_base: Vector3, p_curl
 	position = pos
 	_glow = MeshInstance3D.new()
 	_glow.mesh = Fx.make_sphere_mesh()
-	_glow.material_override = Fx.glow_material(Color(1.0, 0.95, 0.85), 2.6)
+	_glow.material_override = Fx.glow_material(COLOR, GLOW_ENERGY)
 	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_glow)
 	_trail_mesh = ImmediateMesh.new()
@@ -80,8 +85,8 @@ func _process(_delta: float) -> void:
 		return
 	var px := Fx.pixel_world(global_position)
 	var fade := clampf(LIFE - age, 0.0, 1.0)
-	# A hot point ~2 px across at any range, flickering; never a big bloom ball.
-	_glow.scale = Vector3.ONE * maxf(px * 1.1 * Fx.vrand_range(0.75, 1.15) * fade, 0.15)
+	# A hot orange point ~3 px across at any range, flickering; the bloom does the rest.
+	_glow.scale = Vector3.ONE * maxf(px * 1.6 * Fx.vrand_range(0.75, 1.15) * fade, 0.2)
 	_draw_trail(fade)
 
 
@@ -98,8 +103,8 @@ func _draw_trail(fade: float) -> void:
 		var p: Vector3 = s[0] + base_velocity * (now - float(s[1]))
 		var k := float(i) / float(n - 1)  # 0 = oldest, 1 = newest
 		var a := k * k * 0.55 * fade
-		_trail_mesh.surface_set_color(Color(0.95 * a, 0.85 * a, 0.7 * a, a))
+		_trail_mesh.surface_set_color(Color(COLOR.r * a, COLOR.g * a, COLOR.b * a, a))
 		_trail_mesh.surface_add_vertex(p)
-	_trail_mesh.surface_set_color(Color(1, 0.95, 0.85, fade))
+	_trail_mesh.surface_set_color(Color(COLOR, fade))
 	_trail_mesh.surface_add_vertex(global_position)
 	_trail_mesh.surface_end()
