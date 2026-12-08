@@ -7,6 +7,8 @@ extends Node
 ##   --skirmish           open the skirmish setup instead of the main menu
 ##   --duel=ID            --autostart against exactly one opponent ID (prints a fight summary)
 ##   --replay-test        after the battle, replay it at full speed and report MATCH / MISMATCH
+##   --rewind-test        with --replay-test: then rewind to the middle snapshot and replay to
+##                        the end again (both ends must MATCH; docs/replay.md "Rewind")
 ##   --autopilot          the player ship is flown by the AI (unattended tests)
 ##   --seed=N             fixed battle seed (with --fixed-fps: the same battle every run)
 ##   --flee               with --autopilot: the player burns away from its target (missile pursuit test)
@@ -139,30 +141,11 @@ func start_replay(data: ReplayData, check := false) -> void:
 	b.name = "Replay"
 	b.replay = data
 	b.replay_check = check
+	b.debug_rewind_test = _args.has("rewind-test")
 	b.debug_log = _args.has("log")
 	b.finished.connect(_on_battle_finished)
 	b.replay_requested.connect(func(d: ReplayData) -> void: start_replay(d))
-	b.replay_seek_requested.connect(_seek_replay)
 	_swap(b)
-
-
-## Replay skip back: a fresh replay of the same recording, fast-forwarded to `t` on its first
-## frame, swapped in at once (no transition) with the view restored.
-func _seek_replay(data: ReplayData, t: float, view: Dictionary) -> void:
-	var b := Battle.new()
-	b.name = "Replay"
-	b.replay = data
-	b.replay_seek_to = t
-	b.replay_view = view
-	b.debug_log = _args.has("log")
-	b.finished.connect(_on_battle_finished)
-	b.replay_requested.connect(func(d: ReplayData) -> void: start_replay(d))
-	b.replay_seek_requested.connect(_seek_replay)
-	if is_instance_valid(_shown):
-		_shown.queue_free()
-	add_child(b)
-	_shown = b
-	_current = b
 
 
 func _on_battle_finished(result: String) -> void:

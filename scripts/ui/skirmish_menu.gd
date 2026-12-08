@@ -123,12 +123,10 @@ func _build_ship_panel() -> ConsolePanel:
 	vb.add_child(grid)
 	var h := _hull
 	_field(grid, "Integrity", UiStyle.fmt_int(h.max_integrity), Tooltips.compose("Hull strength. Thin: avoid hits, don't absorb them.", [], ["Carries over between battles", "No APS: fit point defense (PD toggle) to stop missiles"]))
-	_field(grid, "Main drive", "%s m/s²" % UiStyle.fmt_int(h.main_accel), Tooltips.compose("Thrust along the nose only, while lit.", [], ["Heat %s per second of burn" % UiStyle.fmt_int(h.drive_heat_per_second)]))
+	_field(grid, "Main drive", "%s m/s²" % UiStyle.fmt_int(h.main_accel), Tooltips.compose("Thrust along the nose only, while lit.", [], ["Unlimited propellant"]))
 	_field(grid, "RCS", "%s m/s²" % UiStyle.fmt_int(h.rcs_accel), Tooltips.compose("Translation thrusters in any direction.", [], ["W A S D, E up, Q down", "Adds to the main drive"]))
 	_field(grid, "Turn accel", "%s°/s²" % UiStyle.fmt_int(h.turn_accel), Tooltips.compose("How fast the hull starts and stops a turn.", [], ["To change course, turn the nose and burn"]))
 	_field(grid, "Turn rate", "%s°/s" % UiStyle.fmt_int(h.max_turn_rate), Tooltips.compose("Fastest rotation of the hull.", [], ["Angular acceleration %s°/s²" % UiStyle.fmt_int(h.turn_accel)]))
-	_field(grid, "Radiators", "%s/s" % UiStyle.fmt_int(h.heat_dissipation), Tooltips.compose("Heat shed every second.", [], ["Weapons and the main drive add heat"]))
-	_field(grid, "Heat sink", UiStyle.fmt_int(h.heat_capacity), Tooltips.compose("Heat stored before weapons shut down.", [], ["Radiators shed %s per second" % UiStyle.fmt_int(h.heat_dissipation)], ["Overheat locks weapons until 40%"]))
 
 	_hardpoint_section = ConsoleSection.new("Hardpoints")
 	vb.add_child(_hardpoint_section)

@@ -69,8 +69,8 @@ static func lead(shooter_pos: Vector3, shooter_vel: Vector3, target_pos: Vector3
 static func spread(dir: Vector3, deg: float) -> Vector3:
 	if deg <= 0.0:
 		return dir
-	var perp := perpendicular(dir).rotated(dir, randf() * TAU)
-	return dir.rotated(perp, deg_to_rad(deg) * sqrt(randf()))
+	var perp := perpendicular(dir).rotated(dir, Battle.rng.randf() * TAU)
+	return dir.rotated(perp, deg_to_rad(deg) * sqrt(Battle.rng.randf()))
 
 
 static func perpendicular(v: Vector3) -> Vector3:
@@ -90,9 +90,9 @@ static func look_basis(dir: Vector3, up_hint: Vector3) -> Basis:
 
 
 static func random_unit() -> Vector3:
-	var v := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1))
+	var v := Vector3(Battle.rng.randf_range(-1, 1), Battle.rng.randf_range(-1, 1), Battle.rng.randf_range(-1, 1))
 	while v.length_squared() < 0.01 or v.length_squared() > 1.0:
-		v = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1))
+		v = Vector3(Battle.rng.randf_range(-1, 1), Battle.rng.randf_range(-1, 1), Battle.rng.randf_range(-1, 1))
 	return v.normalized()
 
 

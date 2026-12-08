@@ -24,7 +24,7 @@ const HELP_ROWS := [
 	["Mouse", "Steer the nose"],
 	["LMB (hold)", "Face target and charge the railgun; double-click locks facing"],
 	["RMB", "Match target velocity: hold, or double-click to lock (Shift unlocks)"],
-	["1 / 2 / 3", "Abilities (flares, coolant, overclock...)"],
+	["1 / 2 / 3", "Abilities (interceptors, flares, swarm)"],
 	["T", "Next target"],
 	["C", "Camera mode: LOCK on target / FREE (mouse-aim)"],
 	["Alt (FREE)", "Look around without steering"],
@@ -177,13 +177,7 @@ func _current_warnings() -> Array:
 				out.append(["rail_%d" % s.get_instance_id(), "Rail charge  |  %s" % s.display_name, UiStyle.HOSTILE])
 	var inbound := battle.missiles_targeting(p)
 	if inbound > 0:
-		# Own Jammer on: they're guessing; the cue is to burn sideways (docs/abilities.md).
-		var txt := "Missiles inbound  |  %d" % inbound
-		if p.ability_active("jammer"):
-			txt += "  JAMMED: burn sideways"
-		out.append(["missiles", txt, UiStyle.HOSTILE])
-	if p.overheated:
-		out.append(["heat", "Overheat  |  weapons offline", UiStyle.HOSTILE])
+		out.append(["missiles", "Missiles inbound  |  %d" % inbound, UiStyle.HOSTILE])
 	return out
 
 
@@ -470,9 +464,13 @@ func _draw_replay_bar(c: Control) -> void:
 	c.draw_rect(Rect2(r.position + Vector2(12, 28), Vector2(w - 24, 2)), UiStyle.BAR_TRACK, true)
 	c.draw_rect(Rect2(r.position + Vector2(12, 28), Vector2((w - 24) * frac, 2)), UiStyle.ACCENT, true)
 	var tag: String = "PAUSED" if battle.replay_paused else (TechView.MODE_NAMES[battle.tech.mode] if battle.tech != null else "")
+	if battle.rewind_speed > 0.0:
+		tag = "<< %.0fx" % battle.rewind_speed
+	elif battle.replay_speed > 1.01 and not battle.replay_paused:
+		tag = ">> %.0fx" % battle.replay_speed
 	if tag != "":
 		UiStyle.draw_label(c, r.position + Vector2(12, 20), tag, UiStyle.ACCENT_TEXT, HORIZONTAL_ALIGNMENT_RIGHT, w - 24)
-	UiStyle.draw_label(c, r.position + Vector2(12, 45), "Space pause  |  ← → skip 10 s  |  Tab ship  |  C camera  |  F free cam  |  V mode  |  Bksp restart  |  Esc exit", UiStyle.TEXT_MUTED)
+	UiStyle.draw_label(c, r.position + Vector2(12, 45), "Space pause  |  hold ← → rewind / fast-forward  |  Tab ship  |  C camera  |  F free cam  |  V mode  |  Bksp restart  |  Esc exit", UiStyle.TEXT_MUTED)
 
 
 ## Technical replay mode (TechView): Tacview-style boxed labels on each ship (name, speed in the
@@ -527,7 +525,7 @@ func _gauge(c: Control, center: Vector2, radius: float, start: float, span: floa
 
 ## Minimal mirrored halves (2026-12-07): your ship left of the ring, the target right, each
 ## the mirror of the other, and text only for what needs a decision. The ring arcs carry the
-## constant values (Integrity outer, heat inner, per side); each half shows a name, Integrity as
+## constant values (Integrity, per side); each half shows a name, Integrity as
 ## one number, APS pips, an event list that appears only when something happens, and a row of
 ## ability chips. The centre shows range and closing, warnings above, tags only while on.
 const HALF_IN := RING_R + RING_GAP          # inner edge of a half's columns (134)
@@ -559,15 +557,12 @@ func _draw_ring(c: Control) -> void:
 
 
 func _ship_arcs(c: Control, ctr: Vector2, s: Ship, side: float) -> void:
+	# Integrity per side (the inner heat arc went with heat, 2026-12-08).
 	var int_r := s.integrity / s.hull.max_integrity
-	var heat_r := s.heat / s.hull.heat_capacity
-	var heat_col := UiStyle.HOSTILE if s.overheated else UiStyle.WARNING
 	if side < 0.0:
 		_gauge(c, ctr, RING_R, PI * 0.75, PI * 0.5, int_r, UiStyle.health_color(int_r))
-		_gauge(c, ctr, RING_R - 7.0, PI * 0.75, PI * 0.5, heat_r, heat_col)
 	else:
 		_gauge(c, ctr, RING_R, PI * 0.25, -PI * 0.5, int_r, UiStyle.health_color(int_r))
-		_gauge(c, ctr, RING_R - 7.0, PI * 0.25, -PI * 0.5, heat_r, heat_col)
 
 
 ## Centre column: range and closing above the ring with warnings over them; below it, only the
@@ -704,13 +699,11 @@ func _flash_change(key: String, value: Variant) -> float:
 	return f * f
 
 
-## The event lines of one half, [text, colour, key] (the key names the event, not its countdown). Yours: weapons charging, reloading or empty,
-## and overheat. The target's: threats (railgun charging, ability active) in red, openings
-## (reloading, empty, overheated) in green.
+## The event lines of one half, [text, colour, key] (the key names the event, not its countdown). Yours: weapons charging, reloading or empty.
+## The target's: threats (railgun charging, ability active) in red, openings (reloading,
+## empty) in green.
 func _half_events(s: Ship, mine: bool) -> Array:
 	var out: Array = []
-	if s.overheated:
-		out.append(["Overheat", UiStyle.HOSTILE if mine else UiStyle.GOOD, "overheat"])
 	for m in s.mounts:
 		var st := m.status_text()
 		var nm := m.def.display_name
@@ -807,7 +800,7 @@ func _centred_row(c: Control, cx: float, y: float, parts: Array, gap := 12.0) ->
 
 ## Colour for a mount's status as an enemy's: openings green, threats red, the rest muted.
 func _enemy_status_color(st: String) -> Color:
-	if st.begins_with("RELOAD") or st == "EMPTY" or st == "OVERHEAT":
+	if st.begins_with("RELOAD") or st == "EMPTY":
 		return UiStyle.GOOD
 	if st.begins_with("CHARGING") or st.begins_with("PD"):
 		return UiStyle.HOSTILE

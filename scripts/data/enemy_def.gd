@@ -29,7 +29,7 @@ func pick_loadout() -> Dictionary:
 	if loadout_variants.is_empty():
 		return loadout
 	var all: Array = [loadout] + loadout_variants
-	return all[randi() % all.size()]
+	return all[Battle.rng.randi() % all.size()]
 
 
 ## This battle's kit: {"loadout", "pd_modes", "abilities"}. Fixed opponents return their own

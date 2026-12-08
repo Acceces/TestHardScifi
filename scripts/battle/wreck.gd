@@ -10,6 +10,8 @@ extends Node3D
 const COOL_TIME := 3.0
 
 var battle: Battle
+## The ship it broke off (rewind removes the wreck when the ship is restored whole).
+var ship: Ship
 var velocity := Vector3.ZERO
 ## Axis * radians per second.
 var spin := Vector3.ZERO
@@ -58,7 +60,8 @@ func setup(p_battle: Battle, parts: Array, p_velocity: Vector3, p_spin: Vector3,
 	_apply_heat()
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
+	var delta := Fx.frame_dt  # sim time this frame (Fx.frame_dt): moves in step with the ships
 	if battle and battle.paused:
 		return
 	global_position += velocity * delta

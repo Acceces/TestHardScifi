@@ -40,6 +40,12 @@ static var camera: Camera3D
 ## Velocity of the observer (the player ship the camera rides with); set by Battle each frame.
 ## Tracer tails point along motion relative to this, i.e. how rounds actually move on screen.
 static var observer_velocity := Vector3.ZERO
+## Simulation time stepped this frame (Battle._process sets it, before any effect runs). Effects
+## advance by it instead of the frame delta, so they move exactly with the ships: a replay plays
+## recorded steps that don't line up with frames (some frames 0 steps, some 2), and effects
+## moving by delta drifted against the km/s ships and snapped back ("particle effects jitter",
+## fixed 2026-12-08). 0 while paused, so effects freeze with the battle.
+static var frame_dt := 0.0
 
 
 static var _dot: Texture2D
@@ -186,7 +192,8 @@ class FxFade extends MeshInstance3D:
 	## Moves with what spawned it (a ship's muzzle), so flashes aren't left behind at speed.
 	var velocity := Vector3.ZERO
 
-	func _process(delta: float) -> void:
+	func _process(_delta: float) -> void:
+		var delta := Fx.frame_dt
 		age += delta
 		global_position += velocity * delta
 		var k := clampf(age / life, 0.0, 1.0)
@@ -250,7 +257,8 @@ class Debris extends MultiMeshInstance3D:
 			_max_life = maxf(_max_life, l)
 			_phase.append(Fx.vrandf() * TAU)
 
-	func _process(delta: float) -> void:
+	func _process(_delta: float) -> void:
+		var delta := Fx.frame_dt
 		_age += delta
 		if _age >= _max_life:
 			queue_free()

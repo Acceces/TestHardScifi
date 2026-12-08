@@ -130,7 +130,7 @@ func out_of_ammo() -> bool:
 
 
 func can_fire() -> bool:
-	return ship.alive and not ship.overheated and cooldown <= 0.0 and reload_left <= 0.0 \
+	return ship.alive and cooldown <= 0.0 and reload_left <= 0.0 \
 		and (def.magazine <= 0 or mag > 0) and has_solution
 
 
@@ -185,9 +185,7 @@ func update_fire(dt: float) -> void:
 			wants = confidence >= RAIL_AUTO_CONFIDENCE and _target_side_accel() <= RAIL_AUTO_MAX_SIDE_ACCEL
 		if ship.ai_fire_all and not charging:
 			var min_odds := ship.ai_railgun_min_odds if def.charge_time > 0.0 else ship.ai_min_odds
-			if confidence < maxf(min_odds, AI_MIN_CONFIDENCE) or ship.ai_hold_fire:
-				wants = false
-			if def.kind == WeaponDef.Kind.MISSILE and ship.ai_hold_missiles:
+			if confidence < maxf(min_odds, AI_MIN_CONFIDENCE):
 				wants = false
 	if engaged_target is Projectile and _pd_settle > 0.0:
 		wants = false  # still acquiring the missile
@@ -220,8 +218,6 @@ func shutdown() -> void:
 
 
 func status_text() -> String:
-	if ship.overheated:
-		return "OVERHEAT"
 	if out_of_ammo():
 		return "EMPTY"
 	if reload_left > 0.0:
@@ -406,7 +402,7 @@ func _estimate_confidence(dist: float) -> float:
 func _tick_charge(dt: float, wants: bool) -> void:
 	if wants and can_fire():
 		charging = true
-		charge += dt * ship.fire_rate_mult()
+		charge += dt
 		if charge >= def.charge_time:
 			charge = 0.0
 			charging = false
@@ -424,12 +420,12 @@ func _fire(dt: float) -> void:
 				# Irregular stream (2026-12-07): the gap to the next launch varies 45-155% of the
 				# interval, and 1 in 5 launches is a pair (the gap after it doubles), so the
 				# average rate is unchanged. Gameplay RNG: deterministic in replays.
-				var pair := randf() < STREAM_PAIR_CHANCE
+				var pair := Battle.rng.randf() < STREAM_PAIR_CHANCE
 				_salvo_left = 2 if pair else 1
-				cooldown = stream_interval() * randf_range(0.45, 1.55) * (2.0 if pair else 1.0) / ship.fire_rate_mult()
+				cooldown = stream_interval() * Battle.rng.randf_range(0.45, 1.55) * (2.0 if pair else 1.0)
 			else:
 				_salvo_left = def.salvo
-				cooldown = def.fire_interval / ship.fire_rate_mult()
+				cooldown = def.fire_interval
 		_:
 			_shoot_projectile()
 
@@ -452,7 +448,6 @@ func _tick_salvo(dt: float) -> void:
 	ship.battle.spawn_projectile(def, ship, muzzle(), ship.velocity + dir * def.missile_launch_speed, tgt)
 	if tgt is Projectile:
 		(tgt as Projectile).pd_claims += 1
-	ship.add_shot_heat(def.heat_per_shot)
 	if not is_stream():
 		_consume_round()
 	ship.battle.on_weapon_fired(self)
@@ -485,10 +480,9 @@ func _shoot_projectile() -> void:
 		p.fuse_time = lead_time if lead_time > 0.0 else def.lifetime
 	if stream:
 		# Keep the leftover time (capped at one step after an idle spell) so the rate is exact.
-		cooldown = maxf(cooldown, -_step_dt) + def.fire_interval / ship.fire_rate_mult()
+		cooldown = maxf(cooldown, -_step_dt) + def.fire_interval
 	else:
-		cooldown = def.fire_interval / ship.fire_rate_mult()
-	ship.add_shot_heat(def.heat_per_shot)
+		cooldown = def.fire_interval
 	_consume_round()
 	ship.battle.on_weapon_fired(self)
 

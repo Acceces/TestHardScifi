@@ -8,7 +8,7 @@
 | [frontline.md](frontline.md) | Design: the duel as a battle in the gap between the ships (missiles, interceptors, flak, drones, mines, decoys); build order |
 | [main_menu.md](main_menu.md) | Title screen: NEW GAME / LOAD GAME (greyed out), SKIRMISH |
 | [combat.md](combat.md) | Battle loop, frame order, start/end conditions |
-| [ships.md](ships.md) | Ship physics: main drive, rotation, destruction/wrecks, nose tracking, heat, propellant (unlimited) |
+| [ships.md](ships.md) | Ship physics: main drive, rotation, destruction/wrecks, nose tracking, propellant (unlimited); heat removed 2026-12-08 |
 | [glass_cannon.md](glass_cannon.md) | Design: fragile ships, defense by not being hit (survivability onion), APS removed |
 | [aps.md](aps.md) | APS shield: 3 refilling charges, one per missile (back 2026-12-07; replaced the CIWS) |
 | [weapons.md](weapons.md) | Weapon kinds, mounts, ammo, PD mode, current stat table |

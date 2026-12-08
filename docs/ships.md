@@ -46,11 +46,13 @@ fire, and heat (`drive_heat_per_second`) is the only cost of burning. The old bu
 `UNLIMITED_PROPELLANT` switch, the "Propellant low" warning and the loadout's Propellant row
 were removed.
 
-## Heat
-`heat_capacity` and `heat_dissipation` (radiators). Weapons add `heat_per_shot` /
-`heat_per_second`; the main drive adds `drive_heat_per_second`. At 100% the ship is
-**overheated**: weapons go offline until heat drops below 40%.
-Radiator panels on the model glow orange as heat rises.
+## Heat (removed 2026-12-08, user)
+There is no heat any more: no `heat_capacity` / `heat_dissipation` / `drive_heat_per_second`
+(HullDef), no `heat_per_shot` / `heat_per_second` (WeaponDef), no overheating (weapons never go
+offline), no AI heat ceiling (`PilotProfile.heat_ceiling`), no HUD heat arc or overheat
+warnings, no Radiators / Heat sink rows in the loadout. (It was: weapons and the main drive added
+heat, radiators shed it, at 100% weapons went offline until 40%.) The radiator panels stay on the
+model as decoration with a fixed faint glow; wrecks still glow hot and cool (`Wreck`, visual).
 
 ## Hull fields (HullDef)
 See the comments in `scripts/data/hull_def.gd`. Layout fields:

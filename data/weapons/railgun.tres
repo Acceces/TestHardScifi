@@ -17,7 +17,6 @@ total_ammo = 20
 charge_time = 1.5
 spread_deg = 0.02
 max_range = 35000.0
-heat_per_shot = 25.0
 muzzle_speed = 15000.0
 lifetime = 3.5
 tracer_color = Color(0.3, 0.6, 1, 1)

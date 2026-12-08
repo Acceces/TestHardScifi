@@ -7,12 +7,12 @@ variants) + pilot. The AI writes exactly the same inputs as the player controlle
 RCS thrust, desired orientation, aim point); it has no extra powers.
 
 ## Layers (every frame)
-1. **Sensing:** range and direction to the target, relative velocity, own Integrity / heat, the
-   target's state (Integrity, overheated, main gun reloading, how long it has burned straight),
+1. **Sensing:** range and direction to the target, relative velocity, own Integrity, the
+   target's state (Integrity, main gun reloading, how long it has burned straight),
    threats (railgun charging at it, missiles homing on it).
 2. **Intent**, re-chosen every `reaction_time` with hysteresis (`intent`, shown in `--log`):
    - **HOLD:** stay inside the pilot's range band `range_min`–`range_max`.
-   - **PRESS:** the target is weak (Integrity < 35%, overheated, or its spinal gun reloading) and
+   - **PRESS:** the target is weak (Integrity < 35% or its spinal gun reloading) and
      a roll against `aggression` succeeds: close to 70% of `range_min` for 6–10 s.
    - **BREAK:** own Integrity below `0.25 + 0.3·caution` and a roll against `caution`: open to
      `max(1.8·range_max, 18 km)` for 15 s, or until the target turns weak (glass cannon: fire
@@ -37,7 +37,6 @@ RCS thrust, desired orientation, aim point); it has no extra powers.
    - fire only above `min_odds` (railgun: `railgun_min_odds`, ×0.6 while the target has burned
      in a straight line for 1.5 s, and **no new charge while the target accelerates sideways**
      faster than 12 m/s²: the lead assumes constant velocity and a slug takes ~1 s);
-   - hold fire (except point defense) above `heat_ceiling` of heat capacity;
    - the aim point wanders over the target hull by `aim_error` metres per 10 km of range.
 
 5. **Missiles and abilities** (2026-12-07, `abilities.md`): the missile launcher streams (salvo
@@ -45,12 +44,15 @@ RCS thrust, desired orientation, aim point); it has no extra powers.
    while it's on each missile dodge is a 2.8 s sideways main-drive burn (`_dodge_burn`); **interceptors** only when
    the unclaimed inbound wave inside 12 km is more than its APS can take (or when hurt, or a 15%
    gamble); **missile swarm** on an opening (the target's APS at 1 charge or less, interceptors
-   nearly out, flares on cooldown, or overheated), never before a random first moment (6-20 s,
+   nearly out, or flares on cooldown), never before a random first moment (6-20 s,
    rolled per battle) or into active flares, and after a random 25-45 s patience window anyway.
    (2026-12-07: it used to swarm within ~4 s of coming into range in nearly every battle; over
    six seeds the first swarm now came at 15-48 s and interceptors at 8-23 s.)
 
 ## Tactics (`PilotProfile.tactics`, 2026-12-07)
+(2026-12-08: heat, the Jammer, Coolant and Overclock were removed; the AI's heat ceiling,
+jammed-missile burn dodges, Jammer-aware missile holding and coolant / overclock use went with
+them. Mentions below are history.)
 User: "make the AI opponents as intelligent as possible, then dumb them down if needed". The
 Rival got the **Ace** profile (above) and a tactics layer that plays to the actual rules. Each
 piece is a dial for dumbing down later: `tactics` off returns to the older pilot; `dodge_chance`,
@@ -90,7 +92,7 @@ one fixed opponent. `variance` (0-100) re-rolls the pilot's **style** around its
 the battle starts (`PilotProfile.rolled`, called in `AIController._init` from the AI's own
 seeded RNG, so a replay rolls the same pilot). At 100: range band x0.5-2, closing speed and
 burn threshold x0.6-1.6, aggression and caution +-0.45, jink strength x0.4-1.6 and interval
-x0.6-1.6, minimum hit odds x0.5-2, heat ceiling +-0.15; the swing scales down linearly with the
+x0.6-1.6, minimum hit odds x0.5-2; the swing scales down linearly with the
 value. **Skill is never rolled** (reaction time, aim error, dodge chance, tactics), so the
 difficulty stays put while the way it fights changes. The rolled style prints at battle start
 (`[AI] RIVAL-1 (Ace, variance 50): range 4.1-8.9 km, ...`).

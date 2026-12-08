@@ -45,36 +45,6 @@ const DEFS := {
 		"pros": ["3 charges", "Each missile homing on you has a 70% chance to chase a flare and miss"],
 		"cons": ["One charge back every 20 s", "Only decoys missiles already in flight: wasted if fired before a wave is close"],
 	},
-	"jammer": {
-		"name": "Jammer",
-		"short": "JAMMER",
-		"abbr": "JAM",
-		"duration": 20.0,
-		"cooldown": 50.0,
-		"desc": "Jams the seekers of every missile homing on you: they can only turn sluggishly.",
-		"pros": ["20 s: missiles turn at 15% of their normal rate", "A hard sideways main-drive burn near impact makes them miss"],
-		"cons": ["Does nothing if you hold your course or only use thrusters", "50 s cooldown"],
-	},
-	"coolant": {
-		"name": "Coolant Ejection",
-		"short": "COOLANT",
-		"abbr": "CLT",
-		"duration": 1.5,
-		"cooldown": 25.0,
-		"desc": "Vents coolant into space.",
-		"pros": ["Dumps 70% of heat capacity in 1.5 s", "Brings an overheated ship back online fast"],
-		"cons": ["25 s cooldown"],
-	},
-	"overclock": {
-		"name": "Hardpoint Overclock",
-		"short": "OVERCLOCK",
-		"abbr": "OVC",
-		"duration": 8.0,
-		"cooldown": 30.0,
-		"desc": "Runs every hardpoint past its limits.",
-		"pros": ["Fire rate x1.6, railgun charge x1.6 faster, for 8 s"],
-		"cons": ["Heat per shot x1.5 plus 6% of heat capacity per second", "30 s cooldown"],
-	},
 }
 const DEFAULT_LOADOUT := ["interceptors", "flares", "swarm"]
 ## Missile Swarm: missiles per activation, launched SWARM_STEP s apart in pairs.
@@ -89,17 +59,7 @@ const FLARE_SPRAY_TIME := 1.4
 const FLARE_SPRAY_STEP := 0.12
 const FLARE_SPRAY_COUNT := 3
 const FLARE_DECOY_CHANCE := 0.7
-## Jammer: a missile homing on a jamming ship steers with only this share of its sideways
-## acceleration (guided 3000 -> 450 m/s^2, swarm 3600 -> 540). Enough to follow RCS jinks
-## (54 m/s^2), not a sideways main-drive burn (540 m/s^2).
-const JAM_LATERAL_MULT := 0.15
-## Coolant: share of heat capacity removed over the duration.
-const COOLANT_DUMP := 0.7
-## Overclock: fire-rate / charge-speed multiplier, heat-per-shot multiplier, extra heat per
-## second as a share of capacity.
-const OVERCLOCK_RATE := 1.6
-const OVERCLOCK_HEAT_MULT := 1.5
-const OVERCLOCK_HEAT_PER_SEC := 0.06
+## (Jammer, Coolant Ejection and Hardpoint Overclock were removed 2026-12-08, user, with heat.)
 
 var id := ""
 var active_left := 0.0

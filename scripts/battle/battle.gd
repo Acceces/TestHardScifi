@@ -9,9 +9,6 @@ extends Node3D
 signal finished(result: String)
 ## After the battle, R: watch the replay of this battle (Main starts it). Also used to restart.
 signal replay_requested(data: ReplayData)
-## Replay skip back (2026-12-08): Main starts a fresh replay that fast-forwards to `t` and
-## restores `view` (free camera, view mode, followed ship, pause).
-signal replay_seek_requested(data: ReplayData, t: float, view: Dictionary)
 
 const PLAYER_TEAM := 0
 const ENEMY_TEAM := 1
@@ -37,6 +34,8 @@ var projectiles: Array[Projectile] = []
 ## Decoy flares in flight (Flares ability).
 var decoys: Array[Decoy] = []
 ## Replay technical mode overlay (replays only).
+## The simulation's random generator (seeded per battle; saved in rewind snapshots).
+static var rng := RandomNumberGenerator.new()
 var tech: TechView
 ## Sound (docs/audio.md): presentation only, heard from view().
 var audio: BattleAudio
@@ -78,15 +77,26 @@ var replay_paused := false
 ## Debug (--replay-test): run the replay as fast as possible and report whether it matches.
 var replay_check := false
 const REPLAY_SPEEDS := [0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
-## Replay time controls (user, 2026-12-08): left / right skip this many seconds back / forward
-## (they changed the playback speed before; playback is 1x now).
-const REPLAY_SKIP := 10.0
-## Set by Main for a skip back: fast-forward to this time on the first replay frame, then apply
-## replay_view.
-var replay_seek_to := -1.0
-var replay_view: Dictionary = {}
-## True while fast-forwarding (sound is muted meanwhile).
+## True while rewinding (sound is muted meanwhile).
 var seeking := false
+## Replay rewind (user, 2026-12-08, docs/replay.md): a whole-simulation snapshot every
+## SNAP_EVERY s of battle time (SimSnapshot); holding left walks back through them (2x -> 8x),
+## releasing plays on from there. index -> snapshot.
+const SNAP_EVERY := 0.5
+var _snaps: Dictionary = {}
+var _rw_hold := 0.0
+## Battle time shown while rewinding (-1 = not rewinding); rewind_speed for the HUD (0 = off).
+var _rw_t := -1.0
+var rewind_speed := 0.0
+## Next projectile serial number (Projectile.uid; saved in snapshots).
+var _next_uid := 0
+## Debug (--rewind-test): replay to the end, rewind to the middle, replay to the end again; both
+## ends must MATCH the recording.
+var debug_rewind_test := false
+var _rewind_test_done := false
+## Hold-right fast-forward: top speed, and how long the key has been held.
+const REPLAY_FF_MAX := 8.0
+var _ff_hold := 0.0
 ## Seconds recorded after the result, so the replay shows the kill / wreck.
 const RECORD_AFTER_END := 4.0
 var _replay_i := 0
@@ -100,6 +110,8 @@ var _diverged := false
 
 
 func _ready() -> void:
+	# Before every effect node each frame, so they read this frame's Fx.frame_dt.
+	process_priority = -100
 	# Seed gameplay randomness first: spawns, loadout variants and AI seeds depend on it.
 	if replay:
 		config = replay.config.duplicate(true)
@@ -110,6 +122,9 @@ func _ready() -> void:
 		recording = ReplayData.new()
 		recording.config = config.duplicate(true)
 		recording.seed_value = seed_value
+	# Gameplay randomness uses this generator (its state can be saved: replay rewind snapshots,
+	# 2026-12-08); it used to be Godot's global one, whose state can't be read.
+	rng.seed = seed_value
 	seed(seed_value)
 	Fx.vrng.seed = seed_value ^ 0x5bd1e995
 	_build_environment()
@@ -157,6 +172,9 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var dt := minf(delta, 1.0 / 30.0)
+	# Effects advance by the simulation time stepped this frame (Fx.frame_dt, summed in
+	# _sim_step); this node processes before them (process_priority, _ready).
+	Fx.frame_dt = 0.0
 	if replay:
 		_replay_process(delta)
 	elif not paused:
@@ -174,11 +192,28 @@ func view() -> Ship:
 
 ## Play the recording back: whole recorded steps, as many as the playback speed allows.
 func _replay_process(delta: float) -> void:
-	if replay_seek_to >= 0.0:
-		var t := replay_seek_to
-		replay_seek_to = -1.0
-		_seek_forward(t)
-		_apply_replay_view()
+	# Hold right: fast-forward, ramping 2x -> 8x over ~1 s; release: 1x (user, 2026-12-08: the
+	# 10 s skip froze while it simulated). Steps still run frame by frame, so nothing freezes.
+	if not replay_check:
+		if Input.is_action_pressed("replay_faster"):
+			_ff_hold += delta
+			replay_speed = lerpf(2.0, REPLAY_FF_MAX, clampf(_ff_hold, 0.0, 1.0))
+		else:
+			_ff_hold = 0.0
+			replay_speed = 1.0
+	var snapping := not replay_check or debug_rewind_test
+	if snapping and _snaps.is_empty():
+		_snaps[0] = SimSnapshot.capture(self)
+	# Hold left: rewind through the snapshots, 2x -> 8x; release: play on from there.
+	if not replay_check:
+		if Input.is_action_pressed("replay_slower"):
+			_rewind(delta)
+			return
+		if _rw_t >= 0.0:
+			_rw_t = -1.0
+			_rw_hold = 0.0
+			rewind_speed = 0.0
+			seeking = false
 	if replay_paused or _replay_done:
 		return
 	_replay_acc += delta * (1.0e6 if replay_check else replay_speed)
@@ -186,6 +221,10 @@ func _replay_process(delta: float) -> void:
 	while _replay_i < replay.dts.size() and _replay_acc >= replay.dts[_replay_i]:
 		_replay_acc -= replay.dts[_replay_i]
 		_sim_step(replay.dts[_replay_i])
+		if snapping:
+			var idx := int(floor(elapsed / SNAP_EVERY + 1e-6))
+			if not _snaps.has(idx):
+				_snaps[idx] = SimSnapshot.capture(self)
 		steps += 1
 		if steps > (100000 if replay_check else 600):
 			break
@@ -193,42 +232,37 @@ func _replay_process(delta: float) -> void:
 		_replay_done = true
 		var ok := _snapshot() == replay.end_snapshot
 		print("[Replay] finished at %.1fs: %s" % [elapsed, "MATCH" if ok else "MISMATCH\n  recorded: %s\n  replayed: %s" % [replay.end_snapshot, _snapshot()]])
+		if debug_rewind_test and not _rewind_test_done:
+			# Rewind to the middle and play to the end again: must MATCH too.
+			_rewind_test_done = true
+			var mid: int = _snaps.keys()[_snaps.size() / 2]
+			SimSnapshot.restore(self, _snaps[mid])
+			print("[Replay] rewind test: restored the snapshot at %.1fs, playing on" % elapsed)
+			return
 		if replay_check:
 			get_tree().quit()
 
 
-## Replay: run recorded steps at once until battle time `t` (or the end of the recording).
-func _seek_forward(t: float) -> void:
+## One frame of rewinding: move the shown time back, restore the latest snapshot at or before it.
+func _rewind(delta: float) -> void:
 	seeking = true
-	while _replay_i < replay.dts.size() and elapsed < t:
-		_sim_step(replay.dts[_replay_i])
-	_replay_acc = 0.0
-	seeking = false
-
-
-func _replay_view_state() -> Dictionary:
-	return {"freecam": camera.freecam, "tech": tech.mode if tech else 1, "view": ships.find(view()), "paused": replay_paused}
-
-
-func _apply_replay_view() -> void:
-	if replay_view.is_empty():
-		return
-	var i := int(replay_view.get("view", 0))
-	if i >= 0 and i < ships.size() and ships[i] != view():
-		view_ship = ships[i]
-		camera.set_view_ship(view_ship)
-	if bool(replay_view.get("freecam", false)) != camera.freecam:
-		camera.set_freecam(bool(replay_view["freecam"]))
-	if tech:
-		tech.set_mode(int(replay_view.get("tech", 1)))
-	replay_paused = bool(replay_view.get("paused", false))
-	replay_view = {}
+	_rw_hold += delta
+	rewind_speed = lerpf(2.0, REPLAY_FF_MAX, clampf(_rw_hold, 0.0, 1.0))
+	if _rw_t < 0.0:
+		_rw_t = elapsed
+	_rw_t = maxf(_rw_t - delta * rewind_speed, 0.0)
+	var idx := int(floor(_rw_t / SNAP_EVERY))
+	while idx > 0 and not _snaps.has(idx):
+		idx -= 1
+	if _snaps.has(idx) and absf(float(_snaps[idx]["t"]) - elapsed) > 0.0001:
+		SimSnapshot.restore(self, _snaps[idx])
 
 
 ## One simulation step. Player controls come from the controller, or from the recording in a
 ## replay; everything else is the same deterministic code either way.
 func _sim_step(dt: float) -> void:
 	elapsed += dt
+	Fx.frame_dt += dt
 	if replay:
 		_apply_player_frame(replay.frames[_replay_i])
 		_replay_i += 1
@@ -309,7 +343,7 @@ func _capture_player_frame() -> Array:
 	var p := player
 	return [p.main_drive, p.throttle_cap, p.thrust_input, p.desired_basis,
 		p.tracking, ships.find(p.target), p.aim_local,
-		[p.ai_fire_all, p.ai_min_odds, p.ai_railgun_min_odds, p.ai_hold_fire],
+		[p.ai_fire_all, p.ai_min_odds, p.ai_railgun_min_odds],
 		p.ability_requests.duplicate(), p.manual_fire]
 
 
@@ -327,7 +361,6 @@ func _apply_player_frame(f: Array) -> void:
 	p.ai_fire_all = a[0]
 	p.ai_min_odds = a[1]
 	p.ai_railgun_min_odds = a[2]
-	p.ai_hold_fire = a[3]
 	p.ability_requests.assign(f[8])
 	p.manual_fire = f[9]
 
@@ -371,12 +404,9 @@ func _replay_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("replay_pause"):
 		replay_paused = not replay_paused
 	elif event.is_action_pressed("replay_faster"):
-		# Skip forward in place.
-		_seek_forward(elapsed + REPLAY_SKIP)
+		pass  # held: fast-forward (_replay_process reads the key, 2026-12-08)
 	elif event.is_action_pressed("replay_slower"):
-		# Skip back: the simulation can't run backwards, so Main starts a fresh replay that
-		# fast-forwards to the earlier time.
-		replay_seek_requested.emit(replay, maxf(elapsed - REPLAY_SKIP, 0.0), _replay_view_state())
+		pass  # held: rewind (_replay_process reads the key, 2026-12-08)
 	elif event.is_action_pressed("replay_focus"):
 		# Switch the point of view: camera, HUD and telescope all follow the next ship.
 		var i := ships.find(view())
@@ -498,7 +528,7 @@ func _spawn_enemies() -> void:
 			add_child(s)
 			var reach := maxf(_engage_range(player), _engage_range(s))
 			var dist := maxf(reach + SPAWN_MARGIN, reach * 1.06) if reach > 0.0 else ENEMY_SPAWN_DISTANCE
-			var dir := Vector3(randf_range(-0.25, 0.25), randf_range(-0.1, 0.1), -1.0).normalized()
+			var dir := Vector3(rng.randf_range(-0.25, 0.25), rng.randf_range(-0.1, 0.1), -1.0).normalized()
 			s.global_position = player.global_position + dir * dist
 			s.global_basis = FireControl.look_basis(player.global_position - s.global_position, Vector3.UP)
 			s.desired_basis = s.global_basis
@@ -657,6 +687,8 @@ func _end(r: String) -> void:
 
 func spawn_projectile(def: WeaponDef, source: Ship, pos: Vector3, vel: Vector3, target: Object) -> Projectile:
 	var p := Projectile.new()
+	p.uid = _next_uid
+	_next_uid += 1
 	p.setup(self, def, source, vel, target)
 	_proj_root.add_child(p)
 	p.global_position = pos
@@ -772,8 +804,8 @@ func deploy_flares(ship: Ship) -> void:
 	add_flare(ship.global_position, Decoy.COLOR.lerp(Color.WHITE, 0.3), 0.8, 0.4, ship.velocity)
 	for p in projectiles:
 		if p.alive and p.is_missile and not p.missed and p.target == ship:
-			if randf() < Ability.FLARE_DECOY_CHANCE:
-				p.target = made[randi() % made.size()]
+			if rng.randf() < Ability.FLARE_DECOY_CHANCE:
+				p.target = made[rng.randi() % made.size()]
 
 
 ## Throws `n` flares out of the ship's dispensers: fanned mostly backward and to the sides,
@@ -783,24 +815,15 @@ func eject_flares(ship: Ship, n: int) -> Array[Decoy]:
 	var made: Array[Decoy] = []
 	var back := -ship.forward()
 	for i in n:
-		var dir := (back * randf_range(0.2, 0.9) + FireControl.random_unit()).normalized()
+		var dir := (back * rng.randf_range(0.2, 0.9) + FireControl.random_unit()).normalized()
 		var pos := ship.global_position + dir * ship.radius() * 0.5
 		var d := Decoy.new()
-		d.setup(self, pos, ship.velocity + dir * randf_range(120.0, 300.0), ship.velocity, FireControl.random_unit() * randf_range(10.0, 40.0))
+		d.setup(self, pos, ship.velocity + dir * rng.randf_range(120.0, 300.0), ship.velocity, FireControl.random_unit() * rng.randf_range(10.0, 40.0))
 		_fx_root.add_child(d)
 		d.global_position = pos
 		decoys.append(d)
 		made.append(d)
 	return made
-
-
-## Coolant ejection: a white spray venting from the hull (visual only; the heat dump is in Ship).
-func spawn_coolant(ship: Ship) -> void:
-	if audio:
-		audio.ability_used(ship, "coolant")
-	for side: float in [-1.0, 1.0]:
-		var dir := (ship.global_basis.x * side + ship.global_basis.y * 0.3).normalized()
-		spawn_debris(ship.global_position + dir * 4.0, ship.velocity, dir, 40, Vector2(20, 90), 35.0, Vector2(0.8, 2.0), Color(0.85, 0.92, 1.0), 2.0, 0.5, false)
 
 
 ## Muzzle fire: a pinpoint flash and a few short warm sparks thrown out along the shot.
@@ -1020,5 +1043,5 @@ func _debug_log(dt: float) -> void:
 		for ai in ai_controllers:
 			if ai.ship == s and s.alive:
 				extra += " %s v%.0f" % [ai.intent, (s.velocity - player.velocity).length()]
-		parts.append("%s[%s] I%.0f H%.0f d%.0f%s" % [s.display_name, "ok" if s.alive else "X", s.integrity, s.heat, s.global_position.distance_to(player.global_position), extra])
+		parts.append("%s[%s] I%.0f d%.0f%s" % [s.display_name, "ok" if s.alive else "X", s.integrity, s.global_position.distance_to(player.global_position), extra])
 	print("[t=%.0f] proj=%d  %s" % [elapsed, projectiles.size(), " | ".join(parts)])

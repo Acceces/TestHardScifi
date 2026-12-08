@@ -19,8 +19,8 @@ warning cards, ability bar and enemy status panel were folded into it.
 Workbench artifact, then the user asked for a minimalist take): your ship on the left of the
 ring, the target on the right, each half the mirror of the other (`_draw_half(ship, side)`),
 text only for what needs a decision.
-- **Ring arcs** carry the constant values: per side, Integrity on the outer arc and heat on the
-  inner arc (left = you, right = the target).
+- **Ring arcs** carry the constant values: per side, Integrity (left = you, right = the target).
+  The inner heat arc was removed with heat, 2026-12-08.
 - **Each half:** the ship's name; its Integrity as one large number (tinted by health); APS as
   three pips; an **event list** that appears only when something happens (`_half_events`);
   a **vertical column** of compact **ability chips** just outside the name / Integrity block
@@ -33,7 +33,7 @@ text only for what needs a decision.
   missing ones outlined; they drain from the outer end toward the chip (left to right on
   yours, mirrored on the target's) (`_charge_pips`). The chip then reads RDY when full, else seconds to
   the next charge, and its hairline bar shows that charge's progress.
-- **Events, yours:** a weapon charging (accent), reloading or empty (amber), overheat (red).
+- **Events, yours:** a weapon charging (accent), reloading or empty (amber). (Overheat lines went with heat, 2026-12-08.)
   **The target's:** threats in red (railgun charging, an ability active), openings in green
   (reloading, empty, overheated). On the target's chips a
   ready ability is amber (threat) and a cooldown or empty charges green (opening).

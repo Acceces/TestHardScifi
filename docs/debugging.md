@@ -16,6 +16,7 @@ Pass after `--` (parsed in `scripts/main.gd`):
 | `--quit-after=SEC` | Quit after SEC seconds |
 | `--duel=ID` | Start a duel against opponent ID right away (default loadout); prints `[Summary]` lines at the end |
 | `--replay-test` | With `--exit-on-end`: after the battle, replay it at full speed and report `MATCH` / `MISMATCH` (`replay.md`) |
+- `--rewind-test` (with `--replay-test`): after the replay ends, restore the middle rewind snapshot and replay to the end again; both ends must MATCH (`docs/replay.md`, Rewind).
 | `--skirmish` | Open the skirmish setup instead of the main menu (`--loadout` implies it) |
 | `--exit-on-end` | Quit as soon as the battle has a result |
 | `--max-time=SEC` | With `--exit-on-end`: quit after SEC battle seconds even without a result (stalled soaks) |

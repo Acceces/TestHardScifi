@@ -18,6 +18,13 @@ var _rcs_cooldown := 0.0
 var _ignite: AudioStreamPlayer
 
 
+## Rewind: forget edges and running loops from the moment just left.
+func reset() -> void:
+	_prev.clear()
+	_ignite = null
+	Sfx.stop_loops()
+
+
 func _exit_tree() -> void:
 	Sfx.stop_loops()
 
@@ -79,9 +86,6 @@ func _process(delta: float) -> void:
 		Sfx.play("autocannon_tail", "Ship", AUTOCANNON_DB, 1.0, 0.02)
 	_prev["stream"] = stream
 	Sfx.loop("autocannon", "autocannon_loop", stream, "Ship", AUTOCANNON_DB, 1.0, 0.0, 0.05)
-	# Abilities with a running sound.
-	Sfx.loop("jammer", "jammer_loop", alive and v.ability_active("jammer"), "Ship", -12.0)
-	Sfx.loop("overclock", "overclock_loop", alive and v.ability_active("overclock"), "Ship", -14.0)
 	# Warnings.
 	var sens := sensors()
 	Sfx.loop("missile_warning", "missile_warning_loop", sens and alive and battle.missiles_targeting(v) > 0, "Ui", -14.0)
@@ -92,9 +96,6 @@ func _process(delta: float) -> void:
 			if sens and on and not _prev.get(key, false):
 				Sfx.play("rail_warning", "Ui", -8.0, 1.0, 0.0)
 			_prev[key] = on
-	if sens and alive and v.overheated and not _prev.get("overheat", false):
-		Sfx.play("overheat_alarm", "Ui", -8.0, 1.0, 0.0)
-	_prev["overheat"] = alive and v.overheated
 	# Abilities ready again, charges back.
 	for i in v.abilities.size():
 		var a := v.abilities[i]
@@ -175,6 +176,4 @@ func ability_used(ship: Ship, id: String) -> void:
 			emit(ship, "swarm_launch", -8.0)
 		"flares":
 			emit(ship, "flares_launch", -4.0)
-		"coolant":
-			emit(ship, "coolant_vent", -6.0)
 

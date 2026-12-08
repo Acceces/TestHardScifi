@@ -15,7 +15,8 @@ plays back exactly as it happened, from any camera, at any speed.
   controls and the step is recorded. Replay: `_apply_player_frame` writes the recorded controls
   instead; enemy AIs run normally.
 - **Determinism rules** (also in AGENT.md):
-  - Gameplay randomness uses the global RNG, seeded per battle (`seed(seed_value)` first thing
+  - Gameplay randomness uses `Battle.rng`, seeded per battle (it was the global RNG until
+    2026-12-08; the global one's state can't be saved for rewind) (`rng.seed = seed_value` first thing
     in `Battle._ready`, before spawns and loadout variants).
   - Each `AIController` has its own `RandomNumberGenerator`, seeded from the battle seed and its
     **ship name** (not controller order: a replay has no AI for the player ship).
@@ -36,7 +37,7 @@ plays back exactly as it happened, from any camera, at any speed.
 | Key | Action |
 |---|---|
 | Space | Pause / resume |
-| ← / → | **Skip back / forward 10 s** (2026-12-08, user; they changed the playback speed before, now always 1x). Forward runs the recorded steps at once in place (`Battle._seek_forward`, sound muted meanwhile). Back can't run the simulation backwards: Main starts a fresh replay of the same recording, swaps it in with no transition, and it fast-forwards to the earlier time on its first frame (`replay_seek_to`), restoring the free camera, view mode, followed ship and pause (`_replay_view_state` / `_apply_replay_view`). Long replays take a moment to seek back |
+| ← / → (hold) | **Rewind / fast-forward** (2026-12-08, user), each ramping 2x -> 8x over ~1 s; release returns to 1x. The bar shows `<< 8x` / `>> 8x`. (Earlier the same day they skipped 10 s, which froze while simulating; before that they changed the playback speed.) See "Rewind" below |
 | Tab | Switch the point of view to the next ship: camera and HUD |
 | F | Free camera on / off |
 | V | Technical mode on / off (below) |
@@ -64,6 +65,47 @@ looks, **Shift** 8x, **wheel** changes the base speed (20 m/s – 20 km/s, defau
 with the **centre of the fight** (the midpoint of the living ships; the fight travels at km/s),
 so you fly an offset around that point. When a ship dies the centre jumps to the survivor; the
 offset is re-based so the camera itself doesn't jump. Tab still switches the point of view (HUD) but not the free camera's anchor. F again returns to the ship camera.
+
+## Rewind: whole-simulation snapshots (2026-12-08)
+User asked for gradual rewind ("make the arrows speed up and revert simulation gradually"). The
+simulation can't run backwards, so a replay takes a **snapshot of the whole simulation every
+0.5 s** of battle time as it plays (`Battle.SNAP_EVERY`, `Battle._snaps`, also at t = 0).
+Holding **←** walks the shown time back (2x -> 8x) and restores the latest snapshot at or before
+it each time that changes (`Battle._rewind`); releasing plays on from there. Fast-forwarding
+(hold →) takes the snapshots as it goes, so every moment played can be rewound to.
+
+`SimSnapshot` (`scripts/battle/sim_snapshot.gd`) captures by reflection: every script variable of
+every simulation object (ships, weapon mounts, abilities, AI controllers incl. their `rng` state,
+live projectiles, decoys), with references between them stored as keys (a reference to a dead /
+removed one becomes null), plus the battle's clock, recorded-step index, result, stats,
+`Battle.rng` state and `_next_uid`. Objects that aren't simulation state (visual nodes,
+materials, the Battle) are skipped; definitions (Resources) are shared. Restore: ships, mounts,
+abilities and AI are written back in place; projectiles and decoys are rebuilt (visuals only, no
+setup: setup draws gameplay random numbers); a ship restored to before it broke apart gets its
+model rebuilt (`Ship.rebuild_model_if_broken`) and its wreck chunks removed (`Wreck.ship`);
+transient effects, lens-flare transients, technical-view trails (`TechView.reset_trails`) and
+battle-audio edges / loops (`BattleAudio.reset`) are cleared.
+
+What this needed:
+- **Gameplay randomness moved to `Battle.rng`** (a RandomNumberGenerator: its state can be
+  saved). It was Godot's global RNG (`randf()` etc.), whose state can't be read.
+- **Projectiles got a serial number** (`Projectile.uid`, from `Battle._next_uid`): the AI's set of
+  missiles it already reacted to (`_dodged`) was keyed by engine instance id, which changes when
+  projectiles are rebuilt.
+- Determinism check: **`--replay-test --rewind-test`** plays the replay to the end, restores the
+  middle snapshot and plays to the end again: both ends must MATCH the recording (seeds 3 and 7:
+  MATCH / MATCH, including a ship restored from before its death).
+
+Memory: one snapshot per 0.5 s (a 2-minute replay ~240 snapshots of a few hundred objects each).
+
+## Effects move with simulation time (2026-12-08)
+A replay plays the recorded steps, which don't line up with the current frames: some frames run
+none, some two. Ships only move when a step runs, but flashes, debris, wrecks and lens-flare
+transients used to move by the frame delta, so at km/s they drifted against the ships and snapped
+back: visible jitter, worst around a kill (user: "particle effects seem to jitter when the enemy
+ship gets destroyed in replay mode"). They now advance by `Fx.frame_dt`, the simulation time
+stepped this frame (summed in `Battle._sim_step`; Battle has `process_priority` -100 so it runs
+before them). Live play is unchanged (one step per frame), and effects now freeze while paused.
 
 ## View modes (V, 2026-12-08)
 V cycles three modes (`TechView.Mode`, user): **Off** (no overlays at all: no HUD markers, ring or

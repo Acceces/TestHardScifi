@@ -94,6 +94,9 @@ uncut as `ship_explosion` so its timing holds. Measured (10 ms windows): a lead-
 throws smaller explosions at the booms (`Ship.CRIPPLE_TIME`, `Ship.AFTERSHOCKS`). Replaces the
 earlier `explosion_own` / `explosion_far`.
 
+Removed 2026-12-08 with their features: `jammer_loop`, `overclock_loop`, `coolant_vent`,
+`overheat_alarm`.
+
 ## What makes a sound
 | Event | Sound | Bus |
 |---|---|---|
@@ -106,15 +109,12 @@ earlier `explosion_own` / `explosion_far`.
 | RCS translation burn starting | `rcs_puff` | Ship |
 | Interceptor / swarm launch (per pair) | `interceptor_launch` / `swarm_launch` | Ship / External |
 | Flares | `flares_launch` | Ship / External |
-| Coolant | `coolant_vent` | Ship / External |
-| Jammer / Overclock active | `jammer_loop` / `overclock_loop` | Ship |
 | Hit on a ship, by damage: <=3, <15, <35, more | `hit_light` / `hit_medium` / `hit_heavy` / `hit_railgun`: since 2026-12-08 (user: "more beefy and less like soft chimes") each is a pitch-dropping low thump + a noise crunch (+ recorded impacts for the bigger ones), soft-saturated; the light hit was a ringing struck-plate ping | Ship (us) / External (them) |
 | Missile shot down by PD | `pd_pop` | External |
 | APS kill | `aps_zap`: qubodup's "120mm Mortar Shell Shot 2" (854478, user's pick 2026-12-08), its first 80 ms then a fast decay (0.07 s, 0.4 s in all; the recording's outdoor echo is cut, user 2026-12-08): a real launcher for the hard-kill countermeasure (before: a layered explosion bang, and before that a thin spark) | Ship / External |
 | Ship destroyed | `ship_explosion` (user's recording, 2026-12-08; the ship stays crippled until its blast at 0.51 s, `docs/ships.md`). Since the same day on its own **Explosion** bus (light: EQ +2/+3/+1/0/0/-3, low-pass 7 kHz, reverb 0.6/0.5/0.25, +3 dB; no distance fade, the enemy's -3 dB) while Ship and External **duck** 8 dB for 2.5 s and recover over 1 s (`Sfx.duck`): it was muffled and fading under the gunfire (user: "cannot hear the ship explosion clearly") | Explosion |
 | Missiles homing on us | `missile_warning_loop` | Ui |
 | An enemy railgun starts charging at us | `rail_warning`: the missile warning's sound made heavier (0.72x pitch, bass +8 dB, light saturation, 1.6 s; user 2026-12-08, was synthesised rising pulses) | Ui |
-| Overheat | `overheat_alarm` | Ui |
 | Ability ready again / a charge back | `ability_ready` / `charge_tick` | Ui |
 | Ability key pressed while not ready | `denied` | Ui |
 | New HUD event line or warning | `blip` | Ui |

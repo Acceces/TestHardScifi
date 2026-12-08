@@ -36,6 +36,9 @@ const FLAK_PD_KILL_CHANCE := 0.3
 ## centre to 40% of it at the edge. (blast_radius applies to ships.)
 const FLAK_FRAG_RADIUS := 220.0
 var alive := true
+## Serial number (Battle.spawn_projectile): a stable identity that survives rewind restores
+## (engine instance ids don't: restored projectiles are new objects).
+var uid := 0
 var is_missile := false
 ## Motor thrusting this frame (plume on). Missiles always burn (no fuel limit, 2026-12-07)
 ## until they miss.
@@ -83,9 +86,6 @@ var _accel_mult := 1.0
 var _hunts_missiles := false
 ## Interceptor proximity warhead: passing this close to its missile fires it (was 12 m).
 const INTERCEPT_FUSE_RADIUS := 60.0
-## Jammed (its target's Jammer is on): steering with only Ability.JAM_LATERAL_MULT of its
-## sideways acceleration.
-var jammed := false
 var _thrust_dir := Vector3.FORWARD
 var _plume: MeshInstance3D
 var _tracer: MeshInstance3D
@@ -104,14 +104,14 @@ func setup(p_battle: Battle, p_def: WeaponDef, p_source: Ship, vel: Vector3, p_t
 	is_missile = def.kind == WeaponDef.Kind.MISSILE
 	if is_missile:
 		# Gameplay RNG (replays re-create projectiles in the same order).
-		_approach = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * APPROACH_OFFSET
-		_evade_style = (randi() % 3) as Evade
-		_evade_phase = randf() * TAU
-		_evade_rate = randf_range(0.8, 1.25)
+		_approach = Vector3(Battle.rng.randf_range(-1, 1), Battle.rng.randf_range(-1, 1), Battle.rng.randf_range(-1, 1)).normalized() * APPROACH_OFFSET
+		_evade_style = (Battle.rng.randi() % 3) as Evade
+		_evade_phase = Battle.rng.randf() * TAU
+		_evade_rate = Battle.rng.randf_range(0.8, 1.25)
 		# Variety (2026-12-07): thrust differs per missile, and the defender's interceptors take
 		# a random time to react to its launch (Battle.find_pd_target).
-		_accel_mult = randf_range(0.8, 1.2)
-		pd_react = randf_range(0.6, 3.0)
+		_accel_mult = Battle.rng.randf_range(0.8, 1.2)
+		pd_react = Battle.rng.randf_range(0.6, 3.0)
 	_thrust_dir = vel.normalized()
 	_build_visual()
 
@@ -304,7 +304,7 @@ func _detonate() -> void:
 		if not p.alive or not p.is_missile or p.missed or p.team == team:
 			continue
 		var md := _swept_distance_to(p, prev_position, global_position)
-		if md < FLAK_FRAG_RADIUS and randf() < FLAK_PD_KILL_CHANCE * (1.0 - 0.6 * md / FLAK_FRAG_RADIUS):
+		if md < FLAK_FRAG_RADIUS and Battle.rng.randf() < FLAK_PD_KILL_CHANCE * (1.0 - 0.6 * md / FLAK_FRAG_RADIUS):
 			p.destroy_by_pd(team, def.id)
 	_remove()
 
@@ -340,7 +340,6 @@ func _guide(dt: float) -> void:
 	if _min_range < MISS_ARM_RANGE and true_range > _min_range + 30.0 and (velocity - tvel).dot(tpos - global_position) < 0.0:
 		_miss()
 		return
-	jammed = target is Ship and (target as Ship).ability_active("jammer")
 	# Line-of-sight guidance: cancel sideways drift relative to the target, burn the rest
 	# of the motor's thrust straight down the line of sight.
 	var r := tpos - global_position
@@ -365,9 +364,7 @@ func _guide(dt: float) -> void:
 	var closing := maxf(rel_v.dot(los), 0.0)
 	# Capped per step: above ~1/dt the correction overshoots and oscillates.
 	var gain := minf(maxf(2.5, 4.0 * closing / maxf(r.length(), 1.0)), 0.8 / maxf(dt, 0.001))
-	# Jammer: sluggish steering (docs/abilities.md).
-	var lat_max := def.missile_max_lateral * (Ability.JAM_LATERAL_MULT if jammed else 1.0)
-	var lat_cmd := (-lateral * gain).limit_length(lat_max)
+	var lat_cmd := (-lateral * gain).limit_length(def.missile_max_lateral)
 	# Full burn always: whatever thrust steering leaves goes down the line of sight.
 	var acc_mag := def.missile_accel * _accel_mult
 	var along := sqrt(maxf(acc_mag * acc_mag - lat_cmd.length_squared(), 0.0))
@@ -399,7 +396,6 @@ func _miss() -> void:
 	if missed:
 		return
 	missed = true
-	jammed = false
 	thrusting = false
 	accel = Vector3.ZERO
 	var mst: Dictionary = battle._team_stats(team)["missed"]
@@ -444,8 +440,8 @@ func _update_evasion(dt: float, los: Vector3, range_to_target: float) -> void:
 		Evade.JOLT:
 			_jolt_left -= dt
 			if _jolt_left <= 0.0:
-				_jolt_left = randf_range(0.3, 0.6)
-				var ang := randf() * TAU
+				_jolt_left = Battle.rng.randf_range(0.3, 0.6)
+				var ang := Battle.rng.randf() * TAU
 				_jolt_vel = (u * cos(ang) + v * sin(ang)) * (a / w)
 			evade_vel = _jolt_vel - los * _jolt_vel.dot(los)
 	evade_vel *= k

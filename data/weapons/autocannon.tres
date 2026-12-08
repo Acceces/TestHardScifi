@@ -15,7 +15,6 @@ reload_time = 4.0
 total_ammo = -1
 spread_deg = 0.25
 max_range = 15000.0
-heat_per_shot = 0.22
 muzzle_speed = 4200.0
 lifetime = 5.0
 tracer_color = Color(1, 0.8, 0.72, 1)

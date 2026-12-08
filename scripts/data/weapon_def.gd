@@ -36,8 +36,6 @@ enum Size { S, M, L, XL }
 ## Random dispersion cone (degrees).
 @export var spread_deg := 0.1
 @export var max_range := 5000.0
-@export var heat_per_shot := 2.0
-@export var heat_per_second := 0.0
 
 @export_group("Projectile")
 ## Muzzle speed relative to the firing ship (projectiles inherit ship velocity).

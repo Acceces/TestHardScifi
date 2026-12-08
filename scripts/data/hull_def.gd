@@ -1,6 +1,6 @@
 class_name HullDef
 extends Resource
-## Static definition of a ship hull: durability, propulsion, heat, hardpoints and model.
+## Static definition of a ship hull: durability, propulsion, APS, hardpoints and model.
 ## One .tres per hull in res://data/hulls/. See docs/ships.md.
 ## Convention: ship forward is -Z, up is +Y, units are metres.
 
@@ -23,16 +23,12 @@ extends Resource
 @export var max_turn_rate := 70.0
 @export var turn_accel := 140.0
 
-@export_group("Thermal")
-@export var heat_capacity := 100.0
-@export var heat_dissipation := 12.0
+@export_group("Defence")
 ## APS (active protection, back 2026-12-07 as a simple shield, docs/aps.md): charges, seconds to
 ## refill one, and the range at which a charge destroys a hostile missile homing on the ship.
 @export var aps_charges := 3
 @export var aps_recharge := 8.0
 @export var aps_range := 1500.0
-## Heat added per second while the main drive burns.
-@export var drive_heat_per_second := 6.0
 
 @export_group("Layout")
 ## Array of Dictionaries: {id, size ("S"/"M"/"L"/"XL", see WeaponDef.fits), type (mount geometry:

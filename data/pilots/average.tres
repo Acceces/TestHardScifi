@@ -20,5 +20,4 @@ jink_strength = 0.5
 face_target = true
 min_odds = 0.08
 railgun_min_odds = 0.15
-heat_ceiling = 0.8
 aim_error = 10.0

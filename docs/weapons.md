@@ -49,7 +49,7 @@ Mount **type** (below) is now only geometry: it decides the firing arc, not what
 A mount fires when it **wants to** and **can**:
 - wants: it auto-fires (all player weapons, the railgun at odds 0.3) and the
   hit odds are good (`abilities.md`), *or* it is in PD mode and has a missile to engage;
-- can: has a target, solution in range and arc, not overheated, cooldown elapsed, not
+- can: has a target, solution in range and arc, cooldown elapsed, not
   reloading, rounds in the magazine.
 
 ## Ammo
@@ -115,7 +115,7 @@ as a whole** with a **fixed (time) fuze**, a second counter to mass-missile tact
   `pd_range` and flak's 85%-of-the-gap gate no longer apply to guns (interceptor launch logic
   unchanged). Flak **lost its barrage-only rule** (user choice): it engages lone missiles too,
   still aiming at a cluster's centroid when there is one (`BARRAGE_MIN` 0.5). Both guns have **no
-  magazine** any more (`magazine = 0`): they fire continuously, limited only by heat; the
+  magazine** any more (`magazine = 0`): they fire continuously (no heat either since 2026-12-08); the
   tactical reload no longer applies to them.
 - **Stream fire** (2026-12-08, user: make the autocannon look like a stream): ~29 rounds/s at
   2 damage (was 9/s at 6; same damage and heat per second, magazine 250 for the same seconds of
@@ -171,6 +171,8 @@ In a test against two Harriers (autopilot, three runs each), the player died in 
 dorsal autocannon off PD, and survived the full 3 minutes (one outright win) with it on PD.
 
 ## Current roster
+Heat was removed 2026-12-08: the Heat column below is history.
+
 | Weapon | Size | Dmg | Rate | Mag | Speed | Range | Heat | Notes |
 |---|---|---|---|---|---|---|---|---|
 | Railgun | L | 40 | 1 / 3.5 s + 1.5 s charge | 10 | 15000 m/s | 35 km | 25/shot | can't be shot down, only dodged; telegraphed |

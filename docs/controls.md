@@ -62,4 +62,4 @@ battle (PD is set per mount in the loadout screen).
 
 ## After the battle
 **R** on the end panel watches the replay; **Enter** returns to the setup. Replay controls are in
-`replay.md` (Space pause, ← → skip 10 s back / forward, Tab ship, C camera, F free cam, V view mode, Backspace restart, Esc exit).
+`replay.md` (Space pause, hold ← / → rewind / fast-forward, Tab ship, C camera, F free cam, V view mode, Backspace restart, Esc exit).

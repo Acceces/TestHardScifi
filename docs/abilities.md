@@ -22,10 +22,16 @@ spinal gun is on the lead while it charges. (For a while it auto-fired at hit od
 AI ships are unchanged (`ai_fire_all`).
 
 ## Abilities (`scripts/battle/ability.gd`, `Ship.abilities`, `Ship.ability_requests`)
+**Removed 2026-12-08 (user): Jammer, Coolant Ejection and Hardpoint Overclock**, together with
+all heat mechanics (`ships.md`). Three abilities remain (Interceptors, Flares, Missile Swarm),
+exactly one per slot, so the Wildcard's ability roll always gives all three. Their sounds
+(jammer hum, overclock whine, coolant vent, overheat alarm) went too. The rows and the Jammer
+section below are kept as history.
+
 Three slots (`Ability.SLOTS`), chosen in the loadout menu (`config["abilities"]`; **no ability twice**
 since 2026-12-07: a pick already in another slot is greyed out in the dropdown, and
 `Ability.list_from_ids` drops repeats; default
-**interceptors / flares / swarm** since 2026-12-07; coolant and overclock remain options), activated with **1 / 2 / 3**. Charge abilities (`charges`, `recharge` in `Ability.DEFS`) spend one
+**interceptors / flares / swarm** since 2026-12-07), activated with **1 / 2 / 3**. Charge abilities (`charges`, `recharge` in `Ability.DEFS`) spend one
 charge per use and refill one at a time; the HUD card shows `n / 5  +Ns`. A controller appends the slot index
 to `ability_requests`; `Ship._update_abilities` starts it if it's off cooldown (cooldown runs from
 activation and includes the duration). Requests are part of the replay frame.
@@ -50,7 +56,7 @@ inside 6 km (1 when below half Integrity), with `dodge_chance`; coolant at 75% h
 overheated; overclock while pressing a weak target with heat below 35%, with `aggression`.
 Opponents list their abilities in `EnemyDef.abilities` (default all three).
 
-## Jammer (2026-12-07, user: "a missile counter that lets you dodge with good evasive manoeuvres")
+## Jammer (2026-12-07, removed 2026-12-08; user: "a missile counter that lets you dodge with good evasive manoeuvres")
 Flares break a missile's lock by chance; the Jammer instead makes the **pilot's flying** decide
 the outcome. While it is on, every missile whose target is the ship (`Projectile.jammed`) steers
 with only **15% of its sideways acceleration** (`Ability.JAM_LATERAL_MULT`): a guided missile

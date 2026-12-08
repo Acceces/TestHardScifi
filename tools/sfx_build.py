@@ -297,10 +297,6 @@ def build():
 	save("aps_zap", fade([x * (1.0 if i < int(0.08 * SR) else math.exp(-(i / SR - 0.08) / 0.07)) for i, x in enumerate(mortar)], 0.0005, 0.05))
 	# Abilities
 	save("flares_launch", fade(src(675635, 0.0, 1.3, hull), 0.002, 0.5))
-	save("jammer_loop", loop(src(855899, 2.0, 6.0, "lowpass=f=5000"), 0.4))
-	save("coolant_vent", fade(src(881270, 0.0, None, hull), 0.002, 0.5))
-	whine = mix(tone(185, 2.0, 0.6, vib=0.004, vib_hz=5.0), tone(370, 2.0, 0.25, vib=0.004, vib_hz=5.0), tone(1110, 2.0, 0.06))
-	save("overclock_loop", loop(lowpass(whine, 2500), 0.3))
 	# Warnings and HUD
 	save("missile_warning_loop", loop(src(882940, 0.0, None), 0.05))
 	# Enemy railgun charging at us (user, 2026-12-08): the missile warning's sound, heavier:
@@ -308,7 +304,6 @@ def build():
 	# s). It was rising synthesised sine pulses ("too arcade").
 	heavy = src(882940, 0.0, 1.6 / 0.72, "asetrate=%d,aresample=%d,bass=g=8:f=150,lowpass=f=4000" % (int(SR * 0.72), SR))
 	save("rail_warning", fade(saturate(norm(heavy[: int(1.6 * SR)]), 1.6), 0.005, 0.15))
-	save("overheat_alarm", fade(src(832414, 0.0, 1.6), 0.002, 0.2))
 	save("ability_ready", fade(src(238995, 0.0, None), 0.001, 0.2), peak_db=-4.0)
 	save("blip", fade(src(140773, 0.0, None), 0.001, 0.01), peak_db=-6.0)
 	save("denied", fade(lowpass(mix(tone(160, 0.08, 0.9, decay=0.03), tone(240, 0.08, 0.4, decay=0.02)), 1500), 0.001, 0.02))

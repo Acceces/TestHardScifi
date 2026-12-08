@@ -20,10 +20,8 @@ var throttle_cap := 1.0
 ## Desired RCS translation in world space, length <= 1 (W/A/S/D/Q/E). AI ships leave it zero.
 var thrust_input := Vector3.ZERO
 var integrity := 0.0
-var heat := 0.0
 ## APS charges (fractional while refilling; a whole charge kills one missile). docs/aps.md.
 var aps := 0.0
-var overheated := false
 var alive := true
 ## Battle time of destruction (-1 while alive). The camera lingers on a fresh wreck.
 var death_time := -1.0
@@ -51,13 +49,8 @@ var auto_fire := false
 ## AI ships simply hold every trigger...
 var ai_fire_all := false
 ## ...but fire only above these hit odds (guns / missiles, and railgun charges), and not at all
-## (except point defense) while ai_hold_fire is set (heat ceiling). Set by AIController.
 var ai_min_odds := 0.1
 var ai_railgun_min_odds := 0.1
-var ai_hold_fire := false
-## AI: hold the missile launcher (not point defense), e.g. while the target jams. Set by
-## AIController.
-var ai_hold_missiles := false
 ## Manual fire (the player's LMB held): charges the railgun. Recorded for replays.
 var manual_fire := false
 ## Ability slots (docs/abilities.md) and this step's activation requests (slot indices), written by
@@ -183,8 +176,6 @@ func _update_abilities(dt: float) -> void:
 					battle.deploy_flares(self)
 					_flare_spray_left = Ability.FLARE_SPRAY_TIME
 					_flare_spray_t = Ability.FLARE_SPRAY_STEP
-				"coolant":
-					battle.spawn_coolant(self)
 				"interceptors":
 					# Salvo (2026-12-08, user): one interceptor at EVERY incoming missile no
 					# interceptor has claimed yet, all at once, while charges last.
@@ -214,13 +205,6 @@ func ability_active(ability_id: String) -> bool:
 	return a != null and a.active()
 
 
-## Fire-rate / charge-speed multiplier (Overclock).
-func fire_rate_mult() -> float:
-	return Ability.OVERCLOCK_RATE if ability_active("overclock") else 1.0
-
-
-func add_shot_heat(amount: float) -> void:
-	heat += amount * (Ability.OVERCLOCK_HEAT_MULT if ability_active("overclock") else 1.0)
 
 
 func mount_by_id(mount_id: String) -> WeaponMount:
@@ -279,26 +263,14 @@ func _update_translation(dt: float) -> void:
 		# throttle_cap < 1 only for fine burns (velocity matching's last frames).
 		accel += forward() * hull.main_accel * throttle_cap
 		drive_throttle = throttle_cap
-		heat += hull.drive_heat_per_second * dt
 	last_accel = accel
 	velocity += accel * dt
 	global_position += velocity * dt
 
 
 func _update_systems(dt: float) -> void:
-	heat = maxf(heat - hull.heat_dissipation * dt, 0.0)
 	if hull.aps_recharge > 0.0:
 		aps = minf(aps + dt / hull.aps_recharge, float(hull.aps_charges))
-	var cool := ability("coolant")
-	if cool and cool.active():
-		heat = maxf(heat - hull.heat_capacity * Ability.COOLANT_DUMP / float(cool.def()["duration"]) * dt, 0.0)
-	if ability_active("overclock"):
-		heat += hull.heat_capacity * Ability.OVERCLOCK_HEAT_PER_SEC * dt
-	if heat >= hull.heat_capacity:
-		heat = hull.heat_capacity
-		overheated = true
-	elif overheated and heat <= hull.heat_capacity * 0.4:
-		overheated = false
 
 
 # ------------------------------------------------------------------ damage
@@ -366,6 +338,18 @@ func _spark(n: int) -> void:
 		battle.spawn_debris(p, velocity, out, 10, Vector2(20, 120), 50.0, Vector2(0.3, 0.9), Color(1.0, 0.75, 0.4), 4.0, 0.25, false)
 
 
+## Rewind (SimSnapshot.restore): if the model broke apart into wrecks, build it again.
+func rebuild_model_if_broken() -> void:
+	for c in _model.get_children():
+		if c is MeshInstance3D:
+			return
+	remove_child(_model)
+	_model.queue_free()
+	_model = ShipModelBuilder.build(hull, team)
+	add_child(_model)
+	_radiators = _model.get_meta("radiators", [])
+
+
 ## Splits the model into 4-6 chunks along the hull (plus the odd loose part) that tumble
 ## away as Wreck nodes. Cut points are random, so every kill breaks differently.
 func _break_apart() -> void:
@@ -406,6 +390,7 @@ func _break_apart() -> void:
 			local += mi.position
 		local /= float(chunk.size())
 		var w := Wreck.new()
+		w.ship = self
 		battle.add_wreck(w)
 		w.global_transform = Transform3D(global_basis, global_transform * local)
 		var out := (w.global_position - centre)
@@ -617,8 +602,8 @@ func _update_visuals(dt: float) -> void:
 	if _drive_light:
 		_drive_light.light_energy = 6.0 * _plume_k * flicker
 	_update_rcs(dt)
-	# Radiators always glow a faint deep red, brighter as heat builds.
-	var glow := 0.25 + pow(heat / hull.heat_capacity, 2.0) * 3.0
+	# Radiators: a faint deep-red glow (purely visual; heat was removed 2026-12-08).
+	var glow := 0.25
 	for r: MeshInstance3D in _radiators:
 		(r.material_override as StandardMaterial3D).emission_energy_multiplier = glow
 

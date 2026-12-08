@@ -71,6 +71,14 @@ func _ready() -> void:
 	mi.custom_aabb = AABB(Vector3(-1e7, -1e7, -1e7), Vector3(2e7, 2e7, 2e7))
 
 
+## Rewind: the trails describe the moment just left.
+func reset_trails() -> void:
+	_ship_trails.clear()
+	_missile_trails.clear()
+	_ref_init = false
+	_last_sample = -1.0
+
+
 func set_mode(m: int) -> void:
 	var was := mode
 	mode = m as Mode

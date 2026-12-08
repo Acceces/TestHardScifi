@@ -58,16 +58,21 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
 ## Current state (2026-12-05)
 Combat vertical slice: 1 hull (Harrow), one duel opponent (the Rival: a Harrow with a versatile pilot; Kite / Mauler / Harrier removed 2026-12-07),
 4 modules (railgun, autocannon, flak, Missiles) and an APS shield; abilities include Interceptors (5 charges) and Missile Swarm (3 charges, `docs/aps.md`); duels are a frontline battle in the gap between the ships (`docs/frontline.md`),
-Integrity (fragile, glass cannon), point defense, APS, heat, unlimited propellant in battle, Shift main drive only (no RCS), break-apart wrecks, nose tracking, telescope
+Integrity (fragile, glass cannon), point defense, APS, no heat (removed 2026-12-08), unlimited propellant in battle, Shift main drive only (no RCS), break-apart wrecks, nose tracking, telescope
 auto-fire (railgun included), ability slots (flares / coolant / overclock), all battle readouts in the overlay around the target (`docs/hud.md`; telescope removed), Expanse-style long-lens camera, AI, HUD.
 UI restyled to the Field Console style with structured tooltips and transitions.
 Weapons auto-fire by hit odds; the railgun charges while LMB is held (LMB also faces the target; double-click locks facing); RMB = match velocity (hold or double-click to lock) (fire groups removed 2026-12-07).
 Sound effects since 2026-12-08 (`docs/audio.md`: Freesound CC0 + synthesised, built by `tools/sfx_build.py`). Not built yet: system damage, utility slot, map, meta progression, music. See `docs/roadmap.md`.
 
 ## Determinism (replays depend on it)
-Battles are re-simulated for replays (`docs/replay.md`). Gameplay randomness must use the global
-RNG (seeded per battle) or an AI's own `rng`; anything purely visual must use `Fx.vrng`
-(`Fx.vrandf` / `vrand_range` / `vrand_unit` / `vspread`). Never let visual code call `randf()`.
+Battles are re-simulated for replays (`docs/replay.md`). Gameplay randomness must use
+**`Battle.rng`** (seeded per battle; its state goes into rewind snapshots; since 2026-12-08, was
+the global RNG) or an AI's own `rng`; never the global `randf()` / `randi()` in simulation code.
+Anything purely visual must use `Fx.vrng` (`Fx.vrandf` / `vrand_range` / `vrand_unit` / `vspread`).
+New simulation state must be a script variable on a simulation object (Ship, WeaponMount,
+Ability, AIController, Projectile, Decoy) or saved explicitly in `SimSnapshot`, or replay rewind
+will drift; key cross-step state by `Projectile.uid`, never by instance id. Run `--replay-test
+--rewind-test` after touching simulation code.
 Simulation code must test `.alive`, never just `is_instance_valid()`: removed projectiles are freed at
 the end of the rendered frame, and a full-speed replay runs several steps per frame.
 Run `--replay-test` after touching simulation code (several runs: divergences can be intermittent).

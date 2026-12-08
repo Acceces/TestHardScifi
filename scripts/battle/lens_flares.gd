@@ -131,12 +131,12 @@ func _process(delta: float) -> void:
 	# Transients (explosions, railgun shots).
 	for i in range(_transients.size() - 1, -1, -1):
 		var t: Dictionary = _transients[i]
-		t["age"] = float(t["age"]) + delta
+		t["age"] = float(t["age"]) + Fx.frame_dt
 		var life: float = t["life"]
 		if float(t["age"]) >= life:
 			_transients.remove_at(i)
 			continue
-		t["pos"] = (t["pos"] as Vector3) + (t["vel"] as Vector3) * delta
+		t["pos"] = (t["pos"] as Vector3) + (t["vel"] as Vector3) * Fx.frame_dt
 		var pos: Vector3 = t["pos"]
 		if cam.is_position_behind(pos):
 			continue
