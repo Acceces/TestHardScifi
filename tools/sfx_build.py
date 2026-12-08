@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""Builds the game's sound effects (docs/audio.md) into assets/sfx/*.wav.
+
+Sources: CC0 previews from freesound.org in assets/sfx/source/fs_<id>.ogg (credits in
+assets/sfx/CREDITS.md), cut / filtered / normalised with ffmpeg, plus sounds synthesised here
+where no good recording was found. Everything is mono 44.1 kHz 16-bit.
+
+Look (realistic, docs/audio.md): the player hears its ship through the hull. Recordings are
+low-passed so nothing sounds like open air, loops are crossfaded to be seamless, and synthetic
+tones are kept plain (sine / filtered noise), like real ship systems.
+
+Run:  python3 tools/sfx_build.py        (needs ffmpeg on PATH; no Python packages)
+"""
+import array
+import math
+import os
+import random
+import subprocess
+import wave
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+SRC = os.path.join(ROOT, "assets", "sfx", "source")
+OUT = os.path.join(ROOT, "assets", "sfx")
+SR = 44100
+rng = random.Random(7)
+
+
+# ------------------------------------------------------------------ io
+
+def src_file(fname, af=""):
+	"""Samples of a non-freesound file in assets/sfx/source/ (whole file, mono 44.1 kHz)."""
+	cmd = ["ffmpeg", "-v", "error", "-i", os.path.join(SRC, fname), "-ac", "1", "-ar", str(SR)]
+	if af:
+		cmd += ["-af", af]
+	cmd += ["-f", "s16le", "-"]
+	raw = subprocess.run(cmd, check=True, capture_output=True).stdout
+	a = array.array("h")
+	a.frombytes(raw)
+	return [x / 32768.0 for x in a]
+
+
+def src(fid, ss=0.0, t=None, af=""):
+	"""Samples (floats -1..1) of freesound file `fid`, from ss for t seconds, through ffmpeg
+	filter chain `af`, as mono 44.1 kHz."""
+	cmd = ["ffmpeg", "-v", "error", "-ss", str(ss)]
+	if t is not None:
+		cmd += ["-t", str(t)]
+	cmd += ["-i", os.path.join(SRC, "fs_%d.ogg" % fid), "-ac", "1", "-ar", str(SR)]
+	if af:
+		cmd += ["-af", af]
+	cmd += ["-f", "s16le", "-"]
+	raw = subprocess.run(cmd, check=True, capture_output=True).stdout
+	a = array.array("h")
+	a.frombytes(raw)
+	return [x / 32768.0 for x in a]
+
+
+def save(name, s, peak_db=-1.0):
+	"""Normalise to `peak_db` dBFS peak and write assets/sfx/<name>.wav."""
+	m = max((abs(x) for x in s), default=0.0)
+	g = (10 ** (peak_db / 20.0)) / m if m > 0 else 1.0
+	a = array.array("h", (max(-32767, min(32767, int(x * g * 32767))) for x in s))
+	with wave.open(os.path.join(OUT, name + ".wav"), "wb") as w:
+		w.setnchannels(1)
+		w.setsampwidth(2)
+		w.setframerate(SR)
+		w.writeframes(a.tobytes())
+	print("%-22s %5.2f s" % (name, len(s) / SR))
+
+
+# ------------------------------------------------------------------ shaping
+
+def fade(s, fin=0.005, fout=0.05):
+	n = len(s)
+	i_n = max(1, int(fin * SR))
+	o_n = max(1, int(fout * SR))
+	out = list(s)
+	for i in range(min(i_n, n)):
+		out[i] *= i / i_n
+	for i in range(min(o_n, n)):
+		out[n - 1 - i] *= i / o_n
+	return out
+
+
+def loop(s, xf=0.2):
+	"""Seamless loop: the last `xf` s crossfaded (equal power) into the first."""
+	k = int(xf * SR)
+	body = s[: len(s) - k]
+	tail = s[len(s) - k:]
+	for i in range(k):
+		t = i / k
+		body[i] = body[i] * math.sin(t * math.pi / 2) + tail[i] * math.cos(t * math.pi / 2)
+	return body
+
+
+def mix(*parts):
+	n = max(len(p) for p in parts)
+	out = [0.0] * n
+	for p in parts:
+		for i, x in enumerate(p):
+			out[i] += x
+	return out
+
+
+def gain(s, db):
+	g = 10 ** (db / 20.0)
+	return [x * g for x in s]
+
+
+def lowpass(s, hz):
+	a = 1.0 - math.exp(-2.0 * math.pi * hz / SR)
+	y = 0.0
+	out = []
+	for x in s:
+		y += a * (x - y)
+		out.append(y)
+	return out
+
+
+def highpass(s, hz):
+	lp = lowpass(s, hz)
+	return [x - y for x, y in zip(s, lp)]
+
+
+# ------------------------------------------------------------------ synthesis
+
+def tone(freq, dur, amp=1.0, decay=None, attack=0.003, f_end=None, vib=0.0, vib_hz=6.0):
+	"""Sine (optionally gliding to f_end, with vibrato), exponential decay `decay` s."""
+	n = int(dur * SR)
+	out = []
+	ph = 0.0
+	for i in range(n):
+		t = i / SR
+		f = freq if f_end is None else freq + (f_end - freq) * (i / n)
+		f *= 1.0 + vib * math.sin(2 * math.pi * vib_hz * t)
+		ph += 2 * math.pi * f / SR
+		env = min(1.0, t / attack) if attack > 0 else 1.0
+		if decay:
+			env *= math.exp(-t / decay)
+		out.append(amp * env * math.sin(ph))
+	return out
+
+
+def noise(dur, decay=None):
+	n = int(dur * SR)
+	return [rng.uniform(-1, 1) * (math.exp(-(i / SR) / decay) if decay else 1.0) for i in range(n)]
+
+
+def pad(s, dur):
+	return s + [0.0] * max(0, int(dur * SR) - len(s))
+
+
+def seq(*parts, gap=0.0):
+	out = []
+	for p in parts:
+		out += p + [0.0] * int(gap * SR)
+	return out
+
+
+def saturate(s, drive=2.0):
+	"""Soft clipping (tanh): thickens and compresses impacts so they hit instead of ring."""
+	k = math.tanh(drive)
+	return [math.tanh(x * drive) / k for x in s]
+
+
+def thump(f0, f1, dur, decay, amp=1.0):
+	"""A body blow: a sine dropping from f0 to f1 Hz with a fast exponential decay."""
+	return tone(f0, dur, amp, decay=decay, attack=0.001, f_end=f1)
+
+
+def crunch(dur, decay, hz, amp=1.0):
+	"""Filtered noise burst: the crunch of the hit."""
+	return gain(lowpass(noise(dur, decay=decay), hz), 20 * math.log10(max(amp, 1e-6)))
+
+
+def norm(s):
+	m = max((abs(x) for x in s), default=0.0)
+	return [x / m for x in s] if m > 0 else s
+
+
+def metal_ping(base, dur=0.25):
+	"""Inharmonic struck-plate ping (hull hit by a light round)."""
+	parts = [tone(base * r, dur, a, decay=d) for r, a, d in [(1.0, 1.0, 0.06), (2.76, 0.6, 0.04), (5.4, 0.35, 0.025), (8.9, 0.2, 0.015)]]
+	click = lowpass(noise(0.02, decay=0.004), 6000)
+	return fade(mix(*parts, click), 0.0005, 0.02)
+
+
+# ------------------------------------------------------------------ the sounds
+
+def build():
+	os.makedirs(OUT, exist_ok=True)
+	hull = "lowpass=f=6000"
+	# Own weapons
+	sub = tone(55, 0.6, 1.0, decay=0.18, f_end=38)
+	save("railgun_shot", fade(mix(src(162260, 0.0, 2.6, hull), gain(sub, -4)), 0.001, 0.9))
+	save("railgun_charge", loop(src(785400, 0.0, None, "lowpass=f=5000"), 0.12))
+	# The Phalanx recording is one burst: steady fire 0.15-1.9 s, then only echo. The loop is the
+	# steady part (it was 1.0-3.2 s, half echo: the gun seemed to cut out every 2 s, fixed
+	# 2026-12-08); the burst's end and echo is the tail played when firing stops.
+	save("autocannon_loop", loop(src(163119, 0.2, 1.55, "lowpass=f=5000"), 0.15))
+	save("autocannon_tail", fade(src(163119, 1.75, 2.0, "lowpass=f=5000"), 0.01, 0.6))
+	# Flak (user's pick, 2026-12-08): qubodup's "Cannon Shot" (187767): the report at 0.1 s and its
+	# body; cut at 1.6 s with a long fade so shots 0.45 s apart blend instead of stacking tails.
+	save("flak_shot", fade(src(187767, 0.05, 1.55, "lowpass=f=5000"), 0.001, 0.9))
+	launch = src(398213, 0.0, None, hull)
+	save("missile_launch", fade(launch, 0.002, 0.4))
+	save("interceptor_launch", fade(src(398213, 0.0, 0.9, "asetrate=%d,aresample=%d,lowpass=f=7000" % (int(SR * 1.3), SR)), 0.002, 0.3))
+	save("swarm_launch", fade(src(398213, 0.0, 0.6, "asetrate=%d,aresample=%d,lowpass=f=6500" % (int(SR * 1.18), SR)), 0.002, 0.25))
+	# Movement. The main drive is one recording cut three ways (user, 2026-12-08: Sanderboah's
+	# "Rocket launch", 803852): its sputter and catch (0.1-0.5 s), its steady burn (0.5-14 s),
+	# and a cut-off built from the burn, since the recording itself ends by receding into the
+	# distance (28-63 s), not by shutting down.
+	engine = "lowpass=f=3000"
+	save("drive_ignite", fade(src(803852, 0.05, 1.55, engine), 0.002, 0.6))
+	save("drive_loop", loop(src(803852, 2.0, 10.0, engine), 1.0))
+	burn = src(803852, 13.4, 1.6, engine)
+	rumble = src(803852, 13.4, 1.6, "lowpass=f=450")
+	cut = []
+	for i in range(len(burn)):
+		t = i / SR
+		k = min(1.0, max(0.0, (t - 0.08) / 0.25))  # treble goes first: full band -> rumble
+		env = 1.0 if t < 0.1 else math.exp(-(t - 0.1) / 0.32)
+		cut.append(((1.0 - k) * burn[i] + k * rumble[i] * 1.6) * env)
+	save("drive_shutdown", fade(cut, 0.002, 0.3))
+	save("rcs_puff", fade(src(131302, 0.0, 0.55, "highpass=f=300,lowpass=f=4000"), 0.003, 0.25))
+	# Hits on our hull and explosions
+	# Hits (beefier 2026-12-08, user: "less like soft chimes"): every hit is a pitch-dropping low
+	# thump + a noise crunch, bigger ones layer recorded impacts, all soft-saturated. No ringing
+	# partials (the light hit was a struck-plate ping).
+	punch = norm(src(71274, 0.0, None, "lowpass=f=3500"))
+	save("hit_light", fade(saturate(mix(thump(120, 60, 0.14, 0.035), crunch(0.09, 0.012, 3500, 0.9), gain(punch[: int(0.16 * SR)], -4)), 2.5), 0.0005, 0.06))
+	save("hit_medium", fade(saturate(mix(punch, thump(85, 45, 0.4, 0.09, 1.2), crunch(0.18, 0.03, 2500, 0.6)), 2.0), 0.0005, 0.2))
+	save("hit_heavy", fade(saturate(mix(norm(src(394128, 0.0, None, "lowpass=f=4000")), gain(punch, -3), thump(62, 34, 0.8, 0.18, 1.3), crunch(0.3, 0.05, 2200, 0.6)), 1.8), 0.0005, 0.4))
+	save("hit_railgun", fade(saturate(mix(norm(src(855245, 0.0, 2.2, "lowpass=f=4500")), gain(punch, -2), thump(52, 28, 1.2, 0.3, 1.5), crunch(0.35, 0.06, 2000, 0.7)), 1.8), 0.0005, 0.8))
+	# Ship destroyed: the user's recording (2026-12-08), uncut so the blast stays at 0.51 s
+	# (Ship.CRIPPLE_TIME; later booms at 1.43 / 1.68 / 2.20 / 2.76 s, Ship.AFTERSHOCKS).
+	save("ship_explosion", fade(src_file("user_ship_explosion.wav"), 0.0, 0.5))
+	save("pd_pop", fade(src(149966, 0.0, 0.7, "asetrate=%d,aresample=%d" % (int(SR * 1.7), SR)), 0.001, 0.3))
+	# APS (user's pick, 2026-12-08): qubodup's "120mm Mortar Shell Shot 2" (854478), whole: a
+	# real launcher firing for the hard-kill countermeasure (was a layered explosion bang).
+	# Only the launch: the recording's outdoor echo stays near full level for a second (user: "it
+	# sounds like its being fired outdoors"), so after 80 ms it decays fast (tau 0.07 s), 0.4 s.
+	mortar = src(854478, 0.0, 0.4, "lowpass=f=6000")
+	save("aps_zap", fade([x * (1.0 if i < int(0.08 * SR) else math.exp(-(i / SR - 0.08) / 0.07)) for i, x in enumerate(mortar)], 0.0005, 0.05))
+	# Abilities
+	save("flares_launch", fade(src(675635, 0.0, 1.3, hull), 0.002, 0.5))
+	save("jammer_loop", loop(src(855899, 2.0, 6.0, "lowpass=f=5000"), 0.4))
+	save("coolant_vent", fade(src(881270, 0.0, None, hull), 0.002, 0.5))
+	whine = mix(tone(185, 2.0, 0.6, vib=0.004, vib_hz=5.0), tone(370, 2.0, 0.25, vib=0.004, vib_hz=5.0), tone(1110, 2.0, 0.06))
+	save("overclock_loop", loop(lowpass(whine, 2500), 0.3))
+	# Warnings and HUD
+	save("missile_warning_loop", loop(src(882940, 0.0, None), 0.05))
+	pulses = []
+	for k in range(9):  # rising pulsed tone: an enemy railgun is charging at us
+		f = 700 + k * 90
+		pulses += fade(tone(f, 0.09, 0.8), 0.004, 0.02) + [0.0] * int(0.075 * SR)
+	save("rail_warning", pulses)
+	save("overheat_alarm", fade(src(832414, 0.0, 1.6), 0.002, 0.2))
+	save("ability_ready", fade(src(238995, 0.0, None), 0.001, 0.2), peak_db=-4.0)
+	save("blip", fade(src(140773, 0.0, None), 0.001, 0.01), peak_db=-6.0)
+	save("denied", fade(lowpass(mix(tone(160, 0.08, 0.9, decay=0.03), tone(240, 0.08, 0.4, decay=0.02)), 1500), 0.001, 0.02))
+	save("charge_tick", fade(tone(2200, 0.04, 0.6, decay=0.008), 0.0005, 0.01), peak_db=-8.0)
+	save("ui_click", fade(mix(tone(1600, 0.03, 0.5, decay=0.006), lowpass(noise(0.01, decay=0.002), 5000)), 0.0005, 0.005), peak_db=-6.0)
+	# (Victory / defeat stings removed 2026-12-08, user.)
+
+
+if __name__ == "__main__":
+	build()

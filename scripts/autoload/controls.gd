@@ -50,7 +50,7 @@ const LABELS := {
 	"thrust_left": "RCS left", "thrust_right": "RCS right", "thrust_up": "RCS up", "thrust_down": "RCS down", "nose_track": "Face target / charge railgun", "cycle_target": "Next target", "match_velocity": "Match velocity",
 	"hold_retro": "Hold retrograde",
 	"marker_mode": "Look around (FREE)", "camera_mode": "Camera mode", "watch_replay": "Watch replay", "replay_pause": "Replay pause",
-	"replay_faster": "Replay faster", "replay_slower": "Replay slower", "replay_focus": "Replay: next ship",
+	"replay_faster": "Replay: skip forward 10 s", "replay_slower": "Replay: skip back 10 s", "replay_focus": "Replay: next ship",
 	"replay_restart": "Replay: restart", "replay_freecam": "Replay: free camera", "replay_tech": "Replay: technical mode", "pause": "Pause", "confirm": "Confirm",
 	"help": "Controls", "zoom_in": "Zoom in", "zoom_out": "Zoom out",
 	"ability_1": "Ability 1", "ability_2": "Ability 2", "ability_3": "Ability 3",

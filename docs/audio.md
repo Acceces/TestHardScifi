@@ -1,0 +1,126 @@
+# Audio (2026-12-08)
+
+User request: sound effects from freesound.org (recommended creators qubodup and morganpurkis
+first), synthesised where nothing good was found, matching the game's realistic feel.
+
+## Approach: heard through the hull
+No sound travels through vacuum, so the listener is the **ship** (`Battle.view()`: the player
+live, the followed ship in a replay):
+- **Ship bus**: the listening ship's own guns, drive, thrusters, hits and abilities, as you would
+  hear them through the structure. Recordings are low-passed (~6 kHz) so nothing sounds like
+  open air.
+- **External bus**: everything else (the other ship's guns, missile kills, distant explosions),
+  low-passed to 1.4 kHz and quieter with distance (about -10 dB at 10 km, -15 dB at 30 km,
+  `BattleAudio.emit_at`): vibration and sensor feedback, not a soundtrack of space.
+- **Ui bus**: warnings and HUD tones (cockpit systems), menu clicks.
+- **Ambience bus**: unused for now (a reactor hum ran under everything until removed 2026-12-08, user).
+Sound is presentation only: it reads the simulation and never touches gameplay state or the
+gameplay RNG (`Sfx` has its own RNG for pitch variation), so replays stay deterministic.
+
+## Bus treatment: muffled, reverberant, bass-heavy (2026-12-08, user)
+The Ship and External buses each run EQ6 -> low-pass -> reverb -> hard limiter (`Sfx._treat_bus`,
+constants at the top of `sfx.gd`):
+| | EQ 32 / 100 / 320 / 1k / 3.2k / 10k Hz (dB) | Low-pass | Reverb room / damping / wet |
+|---|---|---|---|
+| Ship (through our hull) | +3 / +6 / +2 / 0 / -4 / -10 | 2.8 kHz | 0.45 / 0.6 / 0.22 (a short metallic hull ring) |
+| External (outside) | +3 / +5 / +1 / -2 / -8 / -18 | 1.2 kHz | 0.75 / 0.5 / 0.38 (more distant), bus -4 dB |
+The limiter (ceiling -1 dB) keeps the bass boost from clipping. The Master bus sits at -5 dB
+(`Sfx.MASTER_DB`, user 2026-12-08: "a bit quieter"). Ui (warnings, clicks) stays dry
+and clear so alerts read.
+
+**Crackle fixes** (2026-12-08, user: "the audio is crackling slightly"; not verified by ear):
+- WAVs import **uncompressed** (`compress/mode=0` in every `.import`; was QOA, lossy, which can
+  add grit to dense transients like the autocannon stream). New sounds: set it too.
+- Headroom: each treated bus starts with -4 dB (`Sfx.PRE_GAIN`), and the 32 Hz boost went
+  +7 -> +3 dB (sub energy you can't hear was driving the hard limiter, which crackles).
+- A safety hard limiter on Master (ceiling -0.5 dB) for many sounds at once.
+- `audio/driver/output_latency` 15 -> 30 ms (project.godot) against buffer underruns.
+
+**Voices** (2026-12-08): one-shots use a pool of 24 that takes an idle voice first and otherwise
+the one that started earliest (was plain round-robin). The ship explosion plays on a
+**dedicated** player (`Sfx.play(..., dedicated = true)`): in the pool, a fight's hits, pops and
+launches took its voice over within a second, so it was never heard (user: "unable to hear it at
+all").
+
+## Looping
+Loop sounds loop via their `.import` settings (`edit/loop_mode=2`, forward). Setting the loop at
+runtime did nothing on Godot's QOA-compressed WAV import, so every loop played once and stopped
+(the autocannon "plays for a second, then cuts out", fixed 2026-12-08). **A new loop sound needs
+`edit/loop_mode=2` in its .import** (then reimport). A loop that is fading out (e.g. the autocannon
+between targets, gaps up to 0.25 s count as continuous) resumes instead of restarting.
+
+`Sfx` plays nothing in headless runs (tests): the dummy audio driver never mixes, so stopped
+playbacks were never released and showed up as leaked streams at exit.
+
+## Code
+- `scripts/autoload/sfx.gd` (`Sfx` autoload): creates the buses (External gets a low-pass),
+  loads `res://assets/sfx/<name>.wav` on demand (loop points set for the `*_loop` names and
+  `railgun_charge`), a pool of 24 one-shot voices (`Sfx.play`), keyed loops that fade out when
+  switched off (`Sfx.loop`), and a click on every button / dropdown in the game.
+- `scripts/battle/battle_audio.gd` (`BattleAudio`, one per battle): polls state each frame for
+  loops and edge-triggered warnings, and receives one-off events from the simulation
+  (`Battle.on_weapon_fired`, `on_ship_hit`, `launch_interceptor`, `launch_swarm`,
+  `deploy_flares`, `spawn_coolant`, `spawn_aps_kill`, `_end`, `Ship._die`,
+  `Projectile.destroy_by_pd`). Muted in the headless replay check, while paused, and in replays
+  above 3x speed.
+- `tools/sfx_build.py`: builds every sound (cuts, filters, crossfaded loops, normalisation,
+  synthesis) from `assets/sfx/source/` with ffmpeg; no Python packages. Re-run after changing a
+  recipe. `assets/sfx/source/` has a `.gdignore` (sources aren't imported or exported).
+- Credits: `assets/sfx/CREDITS.md` (all recorded sources CC0).
+
+## Main drive (2026-12-08, user's pick)
+One recording, Sanderboah's "Rocket launch" (freesound 803852, CC0, 63 s: jet engines and
+fireworks mixed into a rocket roar), cut three ways by `tools/sfx_build.py`, all low-passed to
+3 kHz:
+- `drive_ignite`: 0.05-1.6 s of the recording: the sputter (0.1-0.45 s), the catch at 0.5 s,
+  and a second of full burn, fading out as the loop takes over.
+- `drive_loop`: the steady burn, 2-12 s, crossfaded over 1 s into a seamless 9 s loop. It fades
+  in over 0.9 s when the drive lights (`Sfx.loop` fade_in).
+- `drive_shutdown`: the recording doesn't shut down (from ~28 s it recedes into the distance
+  for half a minute), so the cut-off is built from 1.6 s of burn: full roar for 0.1 s, then an
+  exponential decay (0.32 s) while the full band crossfades to the low rumble (< 450 Hz) over
+  0.25 s: the treble goes first, like a real cut-off felt through the structure.
+
+Victory / defeat stings were removed 2026-12-08 (user). In the **replay free camera** every Ui
+sensor sound is off (missile warning, railgun warning, overheat alarm, ability ready / charge
+ticks, HUD blips; `BattleAudio.sensors()`, user 2026-12-08): there is no cockpit there. Ship and
+external sounds still play, heard from the followed ship.
+
+## Ship explosion (2026-12-08, user's file)
+`assets/sfx/source/user_ship_explosion.wav` (supplied by the user; 12.7 s, 22.05 kHz mono), used
+uncut as `ship_explosion` so its timing holds. Measured (10 ms windows): a lead-in rumble from
+0.10 s, **the blast at 0.51 s** (sharpest rise; loudest sample at 0.53 s), secondary booms at
+1.43, 1.68, 2.20 and 2.76 s, then a rolling tail to ~11 s. The ship breaks apart at the blast and
+throws smaller explosions at the booms (`Ship.CRIPPLE_TIME`, `Ship.AFTERSHOCKS`). Replaces the
+earlier `explosion_own` / `explosion_far`.
+
+## What makes a sound
+| Event | Sound | Bus |
+|---|---|---|
+| Railgun charging (pitch rises with the charge) | `railgun_charge` loop | Ship |
+| Railgun shot | `railgun_shot` (recording + sub-bass thump) | Ship / External |
+| Autocannon firing (the ~29/s stream) | `autocannon_loop` (Phalanx CIWS recording, its steady 0.2-1.75 s) while firing, gaps up to 0.35 s counting as continuous; `autocannon_tail` (the burst's end and echo) when it stops. The loop was 1.0-3.2 s until 2026-12-08: half of it was echo, so the gun seemed to cut out every 2 s | Ship |
+| Flak shell | `flak_shot`: qubodup's "Cannon Shot" (187767, user's pick 2026-12-08), 0.05-1.6 s with a 0.9 s fade so shots 0.45 s apart blend | Ship / External |
+| Missile launch | `missile_launch` | Ship / External |
+| Main drive | `drive_ignite` when it lights, `drive_loop` fading in under it (louder with the throttle), `drive_shutdown` when it stops; the ignition is cut short if the burn ends first, so taps don't stack | Ship |
+| RCS translation burn starting | `rcs_puff` | Ship |
+| Interceptor / swarm launch (per pair) | `interceptor_launch` / `swarm_launch` | Ship / External |
+| Flares | `flares_launch` | Ship / External |
+| Coolant | `coolant_vent` | Ship / External |
+| Jammer / Overclock active | `jammer_loop` / `overclock_loop` | Ship |
+| Hit on a ship, by damage: <=3, <15, <35, more | `hit_light` / `hit_medium` / `hit_heavy` / `hit_railgun`: since 2026-12-08 (user: "more beefy and less like soft chimes") each is a pitch-dropping low thump + a noise crunch (+ recorded impacts for the bigger ones), soft-saturated; the light hit was a ringing struck-plate ping | Ship (us) / External (them) |
+| Missile shot down by PD | `pd_pop` | External |
+| APS kill | `aps_zap`: qubodup's "120mm Mortar Shell Shot 2" (854478, user's pick 2026-12-08), its first 80 ms then a fast decay (0.07 s, 0.4 s in all; the recording's outdoor echo is cut, user 2026-12-08): a real launcher for the hard-kill countermeasure (before: a layered explosion bang, and before that a thin spark) | Ship / External |
+| Ship destroyed | `ship_explosion` (user's recording, 2026-12-08; the ship stays crippled until its blast at 0.51 s, `docs/ships.md`). Since the same day on its own **Explosion** bus (light: EQ +2/+3/+1/0/0/-3, low-pass 7 kHz, reverb 0.6/0.5/0.25, +3 dB; no distance fade, the enemy's -3 dB) while Ship and External **duck** 8 dB for 2.5 s and recover over 1 s (`Sfx.duck`): it was muffled and fading under the gunfire (user: "cannot hear the ship explosion clearly") | Explosion |
+| Missiles homing on us | `missile_warning_loop` | Ui |
+| An enemy railgun starts charging at us | `rail_warning` (rising pulses) | Ui |
+| Overheat | `overheat_alarm` | Ui |
+| Ability ready again / a charge back | `ability_ready` / `charge_tick` | Ui |
+| Ability key pressed while not ready | `denied` | Ui |
+| New HUD event line or warning | `blip` | Ui |
+| Any button or dropdown, and custom clickable controls (pointing-hand cursor, e.g. opponent cards) | `ui_click` on click (-6 dB), the same click quieter on hover (-13 dB, user 2026-12-08; not on disabled buttons) | Ui |
+
+Not done yet: music, distinct sounds for the enemy's abilities beyond the launch sounds, volume
+settings in a menu. The picks were made from measurements (length, loudness, low/high balance)
+without listening: audition them and swap via `tools/sfx_build.py` (alternates already
+downloaded are listed in CREDITS.md).

@@ -457,6 +457,8 @@ func destroy_by_pd(by_team := -1, by := "") -> void:
 		return
 	if by_team >= 0:
 		battle.record_pd_kill(by_team, global_position, by)
+	if battle.audio and by != "aps":
+		battle.audio.pd_kill(global_position)
 	battle.add_kill_flare(global_position, velocity, true, Color(1.0, 0.85, 0.6))
 	battle.spawn_flash(global_position, Color(1.0, 0.8, 0.55), maxf(0.5, Fx.pixel_world(global_position) * 1.5), 0.06, 5.0)
 	battle.spawn_debris(global_position, velocity, velocity, 14, Vector2(10, 40), 30.0, Vector2(1.0, 2.2), Color(1, 1, 1), 2.5, 0.1, true)

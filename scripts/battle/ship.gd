@@ -27,6 +27,17 @@ var overheated := false
 var alive := true
 ## Battle time of destruction (-1 while alive). The camera lingers on a fresh wreck.
 var death_time := -1.0
+## Crippled (2026-12-08, user): a killed ship isn't blown apart at once. It hangs crippled
+## (systems dead, tumbling, sparking) until the blast in the explosion sound (ship_explosion,
+## docs/audio.md), then breaks apart in sync with it; smaller blasts follow the sound's later
+## booms. Gameplay is unchanged: the ship is dead (alive = false) from the kill. Visual only
+## (Fx.vrng, the model node), so replays are unaffected.
+const CRIPPLE_TIME := 0.51
+const AFTERSHOCKS := [1.43, 1.68, 2.20, 2.76]
+var _crippled := false
+var _aftershock_i := 0
+var _cripple_spin := Vector3.ZERO
+var _spark_t := 0.0
 var mounts: Array[WeaponMount] = []
 
 # --- control inputs (written by the controller)
@@ -119,8 +130,10 @@ func forward() -> Vector3:
 
 func tick(dt: float) -> void:
 	if not alive:
-		# The (invisible) dead ship keeps coasting so camera/HUD holds follow the wreck.
+		# The dead ship keeps coasting so camera/HUD holds follow the wreck (crippled, then
+		# invisible once it has broken apart).
 		global_position += velocity * dt
+		_tick_crippled(dt)
 		return
 	_update_abilities(dt)
 	_update_rotation(dt)
@@ -304,12 +317,53 @@ func take_damage(amount: float, at: Vector3) -> void:
 func _die() -> void:
 	alive = false
 	death_time = battle.elapsed
+	if battle.audio:
+		battle.audio.ship_destroyed(self)
 	for m in mounts:
 		m.shutdown()
-	battle.spawn_explosion(global_position, radius() * 1.6, velocity)
-	_break_apart()
-	visible = false
+	# Crippled until the sound's blast (_tick_crippled): drive and thrusters die, it tumbles.
+	_crippled = true
+	_aftershock_i = 0
+	for p in _plumes:
+		p.visible = false
+	if _drive_light:
+		_drive_light.visible = false
+	for j: Array in _rcs_jets:
+		(j[0] as MeshInstance3D).visible = false
+	_cripple_spin = Vector3(Fx.vrand_range(-1, 1), Fx.vrand_range(-1, 1), Fx.vrand_range(-1, 1)).normalized() * deg_to_rad(Fx.vrand_range(25.0, 60.0))
+	_spark(3)
 	destroyed.emit(self)
+
+
+## Crippled phase, then the blast in sync with the explosion sound, then its aftershocks.
+func _tick_crippled(dt: float) -> void:
+	var t := battle.elapsed - death_time
+	if _crippled:
+		_model.rotate(_cripple_spin.normalized(), _cripple_spin.length() * dt)
+		_spark_t -= dt
+		if _spark_t <= 0.0:
+			_spark_t = Fx.vrand_range(0.05, 0.12)
+			_spark(1)
+		if t >= CRIPPLE_TIME:
+			_crippled = false
+			battle.spawn_explosion(global_position, radius() * 1.6, velocity)
+			_break_apart()
+			visible = false
+	while _aftershock_i < AFTERSHOCKS.size() and t >= float(AFTERSHOCKS[_aftershock_i]):
+		_aftershock_i += 1
+		var off := Vector3(Fx.vrand_range(-1, 1), Fx.vrand_range(-1, 1), Fx.vrand_range(-1, 1)) * radius() * 0.8
+		battle.spawn_explosion(global_position + off, radius() * Fx.vrand_range(0.35, 0.6), velocity)
+
+
+## A burst of sparks and a small fire flash at `n` random points on the hull.
+func _spark(n: int) -> void:
+	var he := hull.half_extents
+	for i in n:
+		var local := Vector3(Fx.vrand_range(-1, 1) * he.x, Fx.vrand_range(-1, 1) * he.y, Fx.vrand_range(-1, 1) * he.z)
+		var p := _model.global_transform * local
+		var out := (p - global_position).normalized()
+		battle.spawn_flash(p, Color(1.0, 0.6, 0.25), radius() * Fx.vrand_range(0.08, 0.18), 0.15, 8.0, velocity)
+		battle.spawn_debris(p, velocity, out, 10, Vector2(20, 120), 50.0, Vector2(0.3, 0.9), Color(1.0, 0.75, 0.4), 4.0, 0.25, false)
 
 
 ## Splits the model into 4-6 chunks along the hull (plus the odd loose part) that tumble

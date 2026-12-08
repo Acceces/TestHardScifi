@@ -472,7 +472,7 @@ func _draw_replay_bar(c: Control) -> void:
 	var tag: String = "PAUSED" if battle.replay_paused else (TechView.MODE_NAMES[battle.tech.mode] if battle.tech != null else "")
 	if tag != "":
 		UiStyle.draw_label(c, r.position + Vector2(12, 20), tag, UiStyle.ACCENT_TEXT, HORIZONTAL_ALIGNMENT_RIGHT, w - 24)
-	UiStyle.draw_label(c, r.position + Vector2(12, 45), "Space pause  |  Tab ship  |  C camera  |  F free cam  |  V mode  |  Bksp restart  |  Esc exit", UiStyle.TEXT_MUTED)
+	UiStyle.draw_label(c, r.position + Vector2(12, 45), "Space pause  |  ← → skip 10 s  |  Tab ship  |  C camera  |  F free cam  |  V mode  |  Bksp restart  |  Esc exit", UiStyle.TEXT_MUTED)
 
 
 ## Technical replay mode (TechView): Tacview-style boxed labels on each ship (name, speed in the
@@ -680,6 +680,9 @@ func _flash_for(key: String) -> float:
 	var st: Dictionary = _event_seen.get(key, {})
 	if st.is_empty() or int(st["frame"]) < frame - 1:
 		st = {"t0": now, "frame": frame}
+		# A new event line or warning: a soft blip (docs/audio.md).
+		if battle.audio and not battle.audio.muted() and battle.audio.sensors():
+			Sfx.play("blip", "Ui", -12.0, 1.0, 0.0)
 	st["frame"] = frame
 	_event_seen[key] = st
 	var f := clampf(1.0 - float(now - int(st["t0"])) / (WARN_FLASH_TIME * 1000.0), 0.0, 1.0)

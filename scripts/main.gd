@@ -142,7 +142,27 @@ func start_replay(data: ReplayData, check := false) -> void:
 	b.debug_log = _args.has("log")
 	b.finished.connect(_on_battle_finished)
 	b.replay_requested.connect(func(d: ReplayData) -> void: start_replay(d))
+	b.replay_seek_requested.connect(_seek_replay)
 	_swap(b)
+
+
+## Replay skip back: a fresh replay of the same recording, fast-forwarded to `t` on its first
+## frame, swapped in at once (no transition) with the view restored.
+func _seek_replay(data: ReplayData, t: float, view: Dictionary) -> void:
+	var b := Battle.new()
+	b.name = "Replay"
+	b.replay = data
+	b.replay_seek_to = t
+	b.replay_view = view
+	b.debug_log = _args.has("log")
+	b.finished.connect(_on_battle_finished)
+	b.replay_requested.connect(func(d: ReplayData) -> void: start_replay(d))
+	b.replay_seek_requested.connect(_seek_replay)
+	if is_instance_valid(_shown):
+		_shown.queue_free()
+	add_child(b)
+	_shown = b
+	_current = b
 
 
 func _on_battle_finished(result: String) -> void:

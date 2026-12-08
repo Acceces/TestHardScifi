@@ -43,6 +43,7 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
 - Simulation runs in `Battle._process` with a fixed order (`docs/combat.md`); no Godot
   physics bodies are used — hit tests are custom swept segment-vs-box.
 - Input actions are registered in `scripts/autoload/controls.gd`, mirrored in `docs/controls.md`.
+- Sound is presentation only (`Sfx` autoload, `BattleAudio`): never touch gameplay state or the gameplay RNG from it (`docs/audio.md`).
 - Firing: mounts never read keys. `Ship._resolve_fire` sets each mount's fire level (auto-fire,
   `manual_fire` (LMB) for the railgun, `ai_fire_all`); fire groups were removed 2026-12-07.
 - Placeholder art is primitive meshes declared in `HullDef.model_parts`.
@@ -61,7 +62,7 @@ Integrity (fragile, glass cannon), point defense, APS, heat, unlimited propellan
 auto-fire (railgun included), ability slots (flares / coolant / overclock), all battle readouts in the overlay around the target (`docs/hud.md`; telescope removed), Expanse-style long-lens camera, AI, HUD.
 UI restyled to the Field Console style with structured tooltips and transitions.
 Weapons auto-fire by hit odds; the railgun charges while LMB is held (LMB also faces the target; double-click locks facing); RMB = match velocity (hold or double-click to lock) (fire groups removed 2026-12-07).
-Not built yet: system damage, utility slot, map, meta progression, audio. See `docs/roadmap.md`.
+Sound effects since 2026-12-08 (`docs/audio.md`: Freesound CC0 + synthesised, built by `tools/sfx_build.py`). Not built yet: system damage, utility slot, map, meta progression, music. See `docs/roadmap.md`.
 
 ## Determinism (replays depend on it)
 Battles are re-simulated for replays (`docs/replay.md`). Gameplay randomness must use the global

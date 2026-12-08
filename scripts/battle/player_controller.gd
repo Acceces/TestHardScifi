@@ -120,6 +120,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		for i in Ability.SLOTS:
 			if event.is_action_pressed("ability_%d" % (i + 1)) and not ship.ability_requests.has(i):
 				ship.ability_requests.append(i)
+				if i < ship.abilities.size() and not ship.abilities[i].ready():
+					Sfx.play("denied", "Ui", -8.0, 1.0, 0.0)
 
 
 func tick(dt: float) -> void:

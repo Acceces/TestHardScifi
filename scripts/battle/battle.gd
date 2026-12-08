@@ -9,6 +9,9 @@ extends Node3D
 signal finished(result: String)
 ## After the battle, R: watch the replay of this battle (Main starts it). Also used to restart.
 signal replay_requested(data: ReplayData)
+## Replay skip back (2026-12-08): Main starts a fresh replay that fast-forwards to `t` and
+## restores `view` (free camera, view mode, followed ship, pause).
+signal replay_seek_requested(data: ReplayData, t: float, view: Dictionary)
 
 const PLAYER_TEAM := 0
 const ENEMY_TEAM := 1
@@ -35,6 +38,8 @@ var projectiles: Array[Projectile] = []
 var decoys: Array[Decoy] = []
 ## Replay technical mode overlay (replays only).
 var tech: TechView
+## Sound (docs/audio.md): presentation only, heard from view().
+var audio: BattleAudio
 ## The world environment (TechView's schematic mode swaps the background).
 var world_env: Environment
 ## `finished` was emitted (leaving for the menu): ignore further Enter presses while the
@@ -73,6 +78,15 @@ var replay_paused := false
 ## Debug (--replay-test): run the replay as fast as possible and report whether it matches.
 var replay_check := false
 const REPLAY_SPEEDS := [0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
+## Replay time controls (user, 2026-12-08): left / right skip this many seconds back / forward
+## (they changed the playback speed before; playback is 1x now).
+const REPLAY_SKIP := 10.0
+## Set by Main for a skip back: fast-forward to this time on the first replay frame, then apply
+## replay_view.
+var replay_seek_to := -1.0
+var replay_view: Dictionary = {}
+## True while fast-forwarding (sound is muted meanwhile).
+var seeking := false
 ## Seconds recorded after the result, so the replay shows the kill / wreck.
 const RECORD_AFTER_END := 4.0
 var _replay_i := 0
@@ -125,6 +139,9 @@ func _ready() -> void:
 	flares.battle = self
 	add_child(flares)
 	add_child(CameraGrade.new())
+	audio = BattleAudio.new()
+	audio.battle = self
+	add_child(audio)
 	if replay:
 		# Technical mode (V): the Tacview-like analysis overlay (docs/replay.md).
 		tech = TechView.new()
@@ -157,6 +174,11 @@ func view() -> Ship:
 
 ## Play the recording back: whole recorded steps, as many as the playback speed allows.
 func _replay_process(delta: float) -> void:
+	if replay_seek_to >= 0.0:
+		var t := replay_seek_to
+		replay_seek_to = -1.0
+		_seek_forward(t)
+		_apply_replay_view()
 	if replay_paused or _replay_done:
 		return
 	_replay_acc += delta * (1.0e6 if replay_check else replay_speed)
@@ -173,6 +195,34 @@ func _replay_process(delta: float) -> void:
 		print("[Replay] finished at %.1fs: %s" % [elapsed, "MATCH" if ok else "MISMATCH\n  recorded: %s\n  replayed: %s" % [replay.end_snapshot, _snapshot()]])
 		if replay_check:
 			get_tree().quit()
+
+
+## Replay: run recorded steps at once until battle time `t` (or the end of the recording).
+func _seek_forward(t: float) -> void:
+	seeking = true
+	while _replay_i < replay.dts.size() and elapsed < t:
+		_sim_step(replay.dts[_replay_i])
+	_replay_acc = 0.0
+	seeking = false
+
+
+func _replay_view_state() -> Dictionary:
+	return {"freecam": camera.freecam, "tech": tech.mode if tech else 1, "view": ships.find(view()), "paused": replay_paused}
+
+
+func _apply_replay_view() -> void:
+	if replay_view.is_empty():
+		return
+	var i := int(replay_view.get("view", 0))
+	if i >= 0 and i < ships.size() and ships[i] != view():
+		view_ship = ships[i]
+		camera.set_view_ship(view_ship)
+	if bool(replay_view.get("freecam", false)) != camera.freecam:
+		camera.set_freecam(bool(replay_view["freecam"]))
+	if tech:
+		tech.set_mode(int(replay_view.get("tech", 1)))
+	replay_paused = bool(replay_view.get("paused", false))
+	replay_view = {}
 
 
 ## One simulation step. Player controls come from the controller, or from the recording in a
@@ -320,10 +370,13 @@ func _replay_input(event: InputEvent) -> void:
 		tech.set_mode((tech.mode + 1) % 3)
 	elif event.is_action_pressed("replay_pause"):
 		replay_paused = not replay_paused
-	elif event.is_action_pressed("replay_faster") or event.is_action_pressed("replay_slower"):
-		var i := REPLAY_SPEEDS.find(replay_speed)
-		i = clampi(i + (1 if event.is_action_pressed("replay_faster") else -1), 0, REPLAY_SPEEDS.size() - 1)
-		replay_speed = REPLAY_SPEEDS[i]
+	elif event.is_action_pressed("replay_faster"):
+		# Skip forward in place.
+		_seek_forward(elapsed + REPLAY_SKIP)
+	elif event.is_action_pressed("replay_slower"):
+		# Skip back: the simulation can't run backwards, so Main starts a fresh replay that
+		# fast-forwards to the earlier time.
+		replay_seek_requested.emit(replay, maxf(elapsed - REPLAY_SKIP, 0.0), _replay_view_state())
 	elif event.is_action_pressed("replay_focus"):
 		# Switch the point of view: camera, HUD and telescope all follow the next ship.
 		var i := ships.find(view())
@@ -638,6 +691,8 @@ func _run_aps(dt: float) -> void:
 ## orange fireball, a dim lingering cloud, a spray of sparks, and the missile's wreckage tumbling
 ## on along its path. Flashes drift at half the missile's speed so the blast doesn't trail it.
 func spawn_aps_kill(ship: Ship, pos: Vector3, vel: Vector3) -> void:
+	if audio:
+		audio.aps_kill(ship)
 	var dir := (pos - ship.global_position).normalized()
 	var mz := ship.global_position + dir * ship.radius() * 0.6
 	var mpx := Fx.pixel_world(mz)
@@ -683,6 +738,8 @@ func launch_interceptor(ship: Ship, threat: Projectile) -> void:
 	var pos := ship.global_position + dir * ship.radius() * 0.6
 	spawn_projectile(def, ship, pos, ship.velocity + dir * def.missile_launch_speed, threat)
 	threat.pd_claims += 1
+	if audio:
+		audio.ability_used(ship, "interceptors")
 	var st := _team_stats(ship.team)
 	st["shots"][def.id] = int(st["shots"].get(def.id, 0)) + 1
 	spawn_flash(pos, Color(1.0, 0.95, 0.85), maxf(0.4, Fx.pixel_world(pos) * 1.5), 0.08, 3.0, ship.velocity)
@@ -694,6 +751,8 @@ func launch_swarm(ship: Ship, n: int) -> void:
 	var t := ship.target
 	if t == null or not t.alive:
 		return
+	if audio:
+		audio.ability_used(ship, "swarm")
 	var def := GameDB.get_weapon("swarm_missile")
 	var st := _team_stats(ship.team)
 	for i in n:
@@ -708,6 +767,8 @@ func launch_swarm(ship: Ship, n: int) -> void:
 ## Gameplay randomness (directions, which missiles bite) uses the global RNG.
 func deploy_flares(ship: Ship) -> void:
 	var made := eject_flares(ship, Ability.FLARE_COUNT)
+	if audio:
+		audio.ability_used(ship, "flares")
 	add_flare(ship.global_position, Decoy.COLOR.lerp(Color.WHITE, 0.3), 0.8, 0.4, ship.velocity)
 	for p in projectiles:
 		if p.alive and p.is_missile and not p.missed and p.target == ship:
@@ -735,6 +796,8 @@ func eject_flares(ship: Ship, n: int) -> Array[Decoy]:
 
 ## Coolant ejection: a white spray venting from the hull (visual only; the heat dump is in Ship).
 func spawn_coolant(ship: Ship) -> void:
+	if audio:
+		audio.ability_used(ship, "coolant")
 	for side: float in [-1.0, 1.0]:
 		var dir := (ship.global_basis.x * side + ship.global_basis.y * 0.3).normalized()
 		spawn_debris(ship.global_position + dir * 4.0, ship.velocity, dir, 40, Vector2(20, 90), 35.0, Vector2(0.8, 2.0), Color(0.85, 0.92, 1.0), 2.0, 0.5, false)
@@ -797,6 +860,8 @@ func print_summary() -> void:
 
 
 func on_weapon_fired(mount: WeaponMount) -> void:
+	if audio:
+		audio.weapon_fired(mount)
 	var st := _team_stats(mount.ship.team)
 	st["shots"][mount.def.id] = int(st["shots"].get(mount.def.id, 0)) + 1
 	var m := mount.muzzle()
@@ -819,6 +884,8 @@ func on_weapon_fired(mount: WeaponMount) -> void:
 
 
 func on_ship_hit(ship: Ship, amount: float, at: Vector3) -> void:
+	if audio:
+		audio.ship_hit(ship, amount)
 	if ship == view():
 		camera.add_shake(clampf(amount / 50.0, 0.04, 0.6))
 

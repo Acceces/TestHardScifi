@@ -102,8 +102,8 @@ target ring work as in LOCK mode. The railgun lead diamond shows in both modes.
 ## Replay bar (2026-12-06)
 During a replay a bar at the bottom centre shows REPLAY, time / total, a progress line, a PAUSED
 or TECHNICAL tag and the keys (`Space pause | Tab ship | C camera | F free cam | V mode | Bksp
-restart | Esc exit`; the speed and followed-ship readouts and the `← → speed` hint were removed
-2026-12-08, user, though ← → still change speed); the end/pause panel is hidden (`replay.md`). The
+restart | Esc exit`, with `← → skip 10 s` re-added after `Space pause` the same day; the speed and
+followed-ship readouts were removed 2026-12-08, user); the end/pause panel is hidden (`replay.md`). The
 end panel of a live battle has two prompts: R Watch replay, Enter Return to setup.
 
 ## Point of view (2026-12-06)

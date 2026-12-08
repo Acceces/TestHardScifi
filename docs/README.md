@@ -14,6 +14,7 @@
 | [weapons.md](weapons.md) | Weapon kinds, mounts, ammo, PD mode, current stat table |
 | [weapon_groups.md](weapon_groups.md) | Fire groups: removed 2026-12-07 (history; the hit-odds rule still drives auto-fire) |
 | [targeting.md](targeting.md) | Targeting computer (lead solve, arcs, hit odds); the telescope was removed |
+| [audio.md](audio.md) | Sound effects: heard through the hull, buses, Sfx / BattleAudio, build script, what makes a sound |
 | [abilities.md](abilities.md) | Auto-fire, ability slots (flares, coolant, overclock), hold-and-release salvos, enemy status panel |
 | [camera.md](camera.md) | Long-lens Expanse camera, dust, starfield, sun, lens flares |
 | [ai.md](ai.md) | Enemy pilot behaviour and tuning fields |

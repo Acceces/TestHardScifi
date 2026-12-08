@@ -41,6 +41,8 @@ var _pd_track: Projectile
 var _pd_settle := 0.0
 ## Seconds this mount has stayed on its current PD missile (autocannon walk-in, below).
 var _pd_track_time := 0.0
+## Battle time of the last round fired (sound: the autocannon stream loop; presentation only).
+var last_fire := -1.0
 ## Length of the current step (stream fire: caps how far a late round's timing carries).
 var _step_dt := 0.0
 ## Autocannon PD walk-in: the spread shrinks to this share once a missile has been tracked for
@@ -472,6 +474,7 @@ func _shoot_projectile() -> void:
 		var late := clampf(-cooldown, 0.0, _step_dt)
 		p.global_position += p.velocity * late
 	p.pd_shot = engaged_target is Projectile
+	last_fire = ship.battle.elapsed
 	p.pd_radius = Projectile.PD_HIT_RADIUS + Projectile.PD_WALK_RADIUS * walk
 	if def.kind == WeaponDef.Kind.FLAK:
 		p.fuse_time = lead_time if lead_time > 0.0 else def.lifetime

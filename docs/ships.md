@@ -92,6 +92,18 @@ the Harrow's missile-cell deck plate are still part of the hull models. No part 
 cell deck and the Harrier's missile pods were repainted hull grey).
 
 ## Destruction (2026-12-06, made violent the same day)
+**Crippled first** (2026-12-08, user: "make it enter a crippled state just so that it can explode
+in sync with the attached sound's actual explosion point"): at the kill the ship is dead in
+gameplay (`alive = false`, the result is decided, weapons shut down) but its model stays,
+crippled: drive plume, drive light and RCS jets go out, it tumbles slowly (25-60 deg/s about a
+random axis, the model node only) and sparks / small fire flashes pop from random hull points
+every 0.05-0.12 s (`Ship._tick_crippled`, `_spark`). The explosion sound (`ship_explosion`,
+`docs/audio.md`) starts at the kill; at **`Ship.CRIPPLE_TIME` = 0.51 s**, the blast in that
+recording, the ship explodes and breaks apart as below. Smaller explosions follow at the
+recording's later booms, 1.43 / 1.68 / 2.20 / 2.76 s after the kill (`Ship.AFTERSHOCKS`), around
+the drifting wreck. All visual (Fx.vrng, model node): replays are unaffected. If the sound is
+replaced, re-measure its blast and booms (loudest onset; see `tools/sfx_build.py`).
+
 At 0 Integrity `Ship._die` shuts the mounts down, spawns the death blast
 (`Battle.spawn_explosion`, moving with the ship's velocity) and calls `_break_apart`: the
 model's parts are split into 4–6 chunks at random cut points along the hull (Z), and each part

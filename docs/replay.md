@@ -36,7 +36,7 @@ plays back exactly as it happened, from any camera, at any speed.
 | Key | Action |
 |---|---|
 | Space | Pause / resume |
-| ← / → | Slower / faster: 0.25x, 0.5x, 1x, 2x, 4x, 8x |
+| ← / → | **Skip back / forward 10 s** (2026-12-08, user; they changed the playback speed before, now always 1x). Forward runs the recorded steps at once in place (`Battle._seek_forward`, sound muted meanwhile). Back can't run the simulation backwards: Main starts a fresh replay of the same recording, swaps it in with no transition, and it fast-forwards to the earlier time on its first frame (`replay_seek_to`), restoring the free camera, view mode, followed ship and pause (`_replay_view_state` / `_apply_replay_view`). Long replays take a moment to seek back |
 | Tab | Switch the point of view to the next ship: camera and HUD |
 | F | Free camera on / off |
 | V | Technical mode on / off (below) |
@@ -114,7 +114,7 @@ both sides' missiles. The POV-only parts (target ring, weapon list, ability bar,
 hidden.
 
 ## HUD
-A **REPLAY** bar at the bottom centre: time / total, speed (or PAUSED / END), the point-of-view
+A **REPLAY** bar at the bottom centre (the speed readout is gone; key hint `← → skip 10 s` re-added 2026-12-08): time / total, speed (or PAUSED / END), the point-of-view
 ship (and "free cam"), a progress line and the keys. The end/pause panel is hidden during a
 replay; the rest of the HUD shows the point-of-view ship.
 
