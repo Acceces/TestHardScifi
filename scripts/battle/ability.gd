@@ -30,7 +30,7 @@ const DEFS := {
 		"duration": 0.8,
 		"cooldown": 35.0,
 		"desc": "Ripples out a swarm of small missiles at the target.",
-		"pros": ["14 fast missiles in under a second: saturates APS, interceptors and flak"],
+		"pros": ["14 fast missiles in under a second: saturates APS, interceptors and point defense"],
 		"cons": ["12 damage each", "35 s cooldown"],
 	},
 	"flares": {

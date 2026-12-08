@@ -210,7 +210,7 @@ class FxFade extends MeshInstance3D:
 
 ## A cloud of tiny glints or sparks (one MultiMesh). Particles stream from `center` along
 ## `dir` inside a cone (dir = ZERO: all directions), inherit `base_vel`, twinkle (glints) and
-## fade out. Used for impact fragments, intercepts, flak bursts, muzzle sparks and wrecks.
+## fade out. Used for impact fragments, intercepts, muzzle sparks and wrecks.
 class Debris extends MultiMeshInstance3D:
 	var twinkle := true
 	var _pos := PackedVector3Array()

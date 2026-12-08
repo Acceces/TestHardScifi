@@ -113,7 +113,7 @@ the fights ending at 33-160 Integrity.
 ## Opponents
 | Opponent | Hull | Loadout | Pilot |
 |---|---|---|---|
-| Rival | Harrow (160 Integrity, the player's model) | railgun, autocannon (PD), flak (PD), Missiles; abilities interceptors / flares / swarm | Ace |
+| Rival | Harrow (160 Integrity, the player's model) | railgun, two autocannons (PD; ventral was flak until 2026-12-08), Missiles; abilities interceptors / flares / swarm | Ace |
 | **Wildcard** (2026-12-07) | Harrow | **random every battle**: a weapon for each hardpoint from whatever fits it (railgun only on the spinal), PD modes as those weapons default, 3 distinct abilities (`EnemyDef.randomized`, `roll_kit`) | Ace (style rolled too) |
 
 The Wildcard's kit roll uses its own RNG seeded from the battle seed (`Battle._spawn_enemies`),

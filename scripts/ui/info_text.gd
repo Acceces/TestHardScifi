@@ -17,9 +17,6 @@ static func weapon(base: WeaponDef, hp_size := -1) -> String:
 		WeaponDef.Kind.MISSILE:
 			notes.append("Warhead %s  |  about one every %s s (stream)" % [_num(w.damage), _num(snappedf(w.stream_interval(), 0.1))])
 			notes.append("Motor %s m/s², burns until it hits or misses" % _num(w.missile_accel))
-		WeaponDef.Kind.FLAK:
-			notes.append("Damage %s at blast centre, %s m blast" % [_num(w.damage), _num(w.blast_radius)])
-			notes.append("One shell every %s s" % _num(w.fire_interval))
 		_:
 			notes.append("Damage %s per hit, one every %s s" % [_num(w.damage), _num(w.fire_interval)])
 			if w.charge_time > 0.0:

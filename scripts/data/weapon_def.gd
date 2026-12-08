@@ -4,6 +4,8 @@ extends Resource
 ## See docs/weapons.md for what every field means in play.
 
 ## LASER is unused (the pulse laser was removed 2026-12-07); kept so saved kinds keep their numbers.
+## FLAK and LASER are retired (flak removed 2026-12-08, the laser 2026-12-07) but stay in the enum:
+## kinds are stored as numbers in the .tres files, so removing them would renumber MISSILE.
 enum Kind { KINETIC, FLAK, LASER, MISSILE }
 
 @export var id: String = ""
@@ -20,7 +22,7 @@ enum Size { S, M, L, XL }
 @export var size: Size = Size.S
 
 @export_group("Fire")
-## Damage per hit. Flak: damage at blast centre.
+## Damage per hit.
 @export var damage := 10.0
 ## Seconds between shots (or between salvos for missiles).
 @export var fire_interval := 0.5
@@ -54,9 +56,6 @@ enum Size { S, M, L, XL }
 ## Lens flare strength for each round in flight (0 = none). Railgun slugs use it.
 @export var tracer_flare := 0.0
 
-@export_group("Flak")
-@export var fuse_radius := 0.0
-@export var blast_radius := 0.0
 
 @export_group("Missile")
 @export var missile_accel := 200.0
@@ -75,7 +74,7 @@ enum Size { S, M, L, XL }
 ## module becomes an interceptor launcher). Null = the weapon itself does point defense.
 @export var pd_variant: WeaponDef
 ## If > 0: engage a missile only once it is within this share of the gap (the distance between
-## this ship and the missile's launcher) from this ship. Flak 0.75: with its fast shells the first
+## this ship and the missile's launcher) from this ship. (Flak, removed 2026-12-08, used 0.75:) with its fast shells the first
 ## bursts meet missiles around the middle of the gap (user, 2026-12-07).
 @export var pd_gap_fraction := 0.0
 ## Not offered in the loadout menu (a pd_variant only).

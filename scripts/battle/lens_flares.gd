@@ -126,7 +126,7 @@ func _process(delta: float) -> void:
 		var dp := cam.unproject_position(d.global_position)
 		if Rect2(Vector2.ZERO, vs).grow(50).has_point(dp):
 			var fade := clampf(Decoy.LIFE - d.age, 0.0, 1.0)
-			_sources.append({"screen": dp, "color": Decoy.COLOR, "strength": Decoy.FLARE_STRENGTH * fade * Fx.vrand_range(0.7, 1.1), "ghosts": false})
+			_sources.append({"screen": dp, "color": Decoy.COLOR, "strength": Decoy.FLARE_STRENGTH * fade * d.flare_k() * Fx.vrand_range(0.7, 1.1), "ghosts": false})
 
 	# Transients (explosions, railgun shots).
 	for i in range(_transients.size() - 1, -1, -1):

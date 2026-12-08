@@ -584,8 +584,8 @@ func find_pd_target(ship: Ship, mount: WeaponMount) -> Projectile:
 
 
 ## Every missile `mount` may engage as [projectile, score] (lower score = more urgent: distance,
-## doubled for the other side's gap units). Used by find_pd_target and by flak's barrage aim.
-## PD guns (autocannon, flak) open up on a missile this long after it is launched, at any range.
+## doubled for the other side's gap units). Used by find_pd_target.
+## PD guns (the autocannon) open up on a missile this long after it is launched, at any range.
 const PD_GUN_REACT := 0.5
 
 
@@ -632,9 +632,9 @@ func pd_candidates(ship: Ship, mount: WeaponMount, skip_taken := true) -> Array:
 
 ## Point-defense target distribution (2026-12-07, user: "distribute unique targets to each PD
 ## system"): a missile is taken for `ship` if an interceptor already claims it (pd_claims) or
-## another of its PD guns (autocannon, flak's cluster anchor) is engaging it. Every PD choice
-## (gun picks, flak clusters, the Interceptors ability) prefers untaken missiles; guns fall back
-## to taken ones rather than idle (find_pd_target, WeaponMount._barrage_plan). APS is exempt.
+## another of its PD guns (autocannon) is engaging it. Every PD choice
+## (gun picks, the Interceptors ability) prefers untaken missiles; guns fall back
+## to taken ones rather than idle (find_pd_target). APS is exempt.
 func pd_taken(ship: Ship, p: Projectile, except: WeaponMount = null) -> bool:
 	if p.pd_claims >= 1:
 		return true
@@ -958,7 +958,7 @@ func add_flare(pos: Vector3, color: Color, strength: float, life: float, vel := 
 		flares.add_transient(pos, color, strength, life, vel)
 
 
-## Lens flare where a round or missile is shot down (PD fire, flak, interceptors). Bright enough to
+## Lens flare where a round or missile is shot down (PD fire, interceptors). Bright enough to
 ## read as a kill at any range (the earlier 0.2-0.3 flares went unnoticed; 2026-12-06).
 func add_kill_flare(pos: Vector3, vel: Vector3, missile: bool, color := Color(1.0, 0.9, 0.75)) -> void:
 	add_flare(pos, color, 1.0 if missile else 0.65, 0.4 if missile else 0.3, vel)

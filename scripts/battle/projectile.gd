@@ -1,6 +1,6 @@
 class_name Projectile
 extends Node3D
-## A shell, slug, flak round or missile in flight. Ticked by Battle.
+## A shell, slug or missile in flight. Ticked by Battle.
 ## Hit detection is a swept segment test against ship boxes so fast slugs never tunnel.
 
 var battle: Battle
@@ -12,10 +12,7 @@ var velocity := Vector3.ZERO
 var target: Object = null
 var age := 0.0
 var life := 6.0
-## Flak: seconds after launch to detonate (time fuse). -1 = none.
-var fuse_time := -1.0
-## Fired in PD mode at a missile: flak fuses on missiles instead of ships, and gun rounds
-## (autocannon) can strike missiles directly.
+## Fired in PD mode at a missile: gun rounds (autocannon) can strike missiles directly.
 var pd_shot := false
 ## Where this round was at the start of the frame (set by move()).
 var prev_position := Vector3.ZERO
@@ -27,18 +24,15 @@ const PD_HIT_RADIUS := 5.0
 ## missile's weave envelope. Other missiles still need PD_HIT_RADIUS.
 const PD_WALK_RADIUS := 20.0
 var pd_radius := PD_HIT_RADIUS
-## Flak against missiles (2026-12-07 rework, docs/weapons.md): a barrage weapon. Each shell is
-## aimed at the predicted centre of the densest missile cluster and bursts on a TIME fuse (no
-## proximity fuse against missiles); every missile inside the fragment cloud has a modest chance
-## to die, so one burst thins a swarm but rarely stops a lone missile.
-const FLAK_PD_KILL_CHANCE := 0.3
-## Fragment cloud radius against missiles: the chance falls from FLAK_PD_KILL_CHANCE at the
-## centre to 40% of it at the edge. (blast_radius applies to ships.)
-const FLAK_FRAG_RADIUS := 220.0
 var alive := true
 ## Serial number (Battle.spawn_projectile): a stable identity that survives rewind restores
 ## (engine instance ids don't: restored projectiles are new objects).
 var uid := 0
+## Spawned this step: skip this step's move. Ships move first and then fire, so a new round
+## already starts at the muzzle's end-of-step position; moving it by its full velocity (which
+## includes the launcher's km/s) in the same step put every projectile a step of ship travel
+## ahead of its gun (user, fixed 2026-12-08).
+var _fresh := true
 var is_missile := false
 ## Motor thrusting this frame (plume on). Missiles always burn (no fuel limit, 2026-12-07)
 ## until they miss.
@@ -185,6 +179,10 @@ func orient_now() -> void:
 func move(dt: float) -> void:
 	if not alive:
 		return
+	if _fresh:
+		_fresh = false
+		prev_position = global_position
+		return
 	age += dt
 	if is_missile and not missed:
 		_guide(dt)
@@ -206,15 +204,8 @@ func collide(dt: float) -> void:
 		return
 	if _check_hits(prev_position, global_position, dt):
 		return
-	if def.kind == WeaponDef.Kind.FLAK:
-		# Point-defense shells burst on their time fuse only (barrage fire, fixed fuze).
-		if (not pd_shot and _check_fuse(dt)) or (fuse_time > 0.0 and age >= fuse_time):
-			_detonate()
-			return
 	if age >= life:
-		if def.kind == WeaponDef.Kind.FLAK:
-			_detonate()
-		elif is_missile:
+		if is_missile:
 			_miss()  # out of time: grey out and self-destruct like any miss
 		else:
 			_remove()
@@ -236,9 +227,6 @@ func _check_hits(a: Vector3, b: Vector3, dt: float) -> bool:
 			continue
 		var p := a_rel.lerp(b, t)
 		global_position = p
-		if def.kind == WeaponDef.Kind.FLAK:
-			_detonate()
-			return true
 		s.take_damage(def.damage, p)
 		battle.record_damage(team, def.id, def.damage)
 		battle.spawn_impact(p, def, velocity, s.velocity)
@@ -260,53 +248,6 @@ func _check_hits(a: Vector3, b: Vector3, dt: float) -> bool:
 			_remove()
 			return true
 	return false
-
-
-func _check_fuse(dt: float) -> bool:
-	if age < 0.15:
-		return false
-	var a := prev_position
-	var b := global_position
-	if pd_shot:
-		for p in battle.projectiles:
-			if p.alive and p.is_missile and not p.missed and p.team != team and _swept_distance_to(p, a, b) < def.fuse_radius:
-				return true
-		return false
-	for s in battle.ships:
-		if not s.alive or s.team == team:
-			continue
-		var a_rel := a + s.velocity * dt
-		for k: float in [0.0, 0.5, 1.0]:
-			if s.distance_to_hull(a_rel.lerp(b, k)) < def.fuse_radius:
-				return true
-	return false
-
-
-func _detonate() -> void:
-	if not alive:
-		return
-	var pos := global_position
-	# Flak burst: a quick flash, a small flare, and a shell of fragments along the shell's path.
-	battle.add_flare(pos, Color(1.0, 0.85, 0.6), 0.35, 0.2, velocity * 0.6)
-	battle.spawn_flash(pos, Color(1.0, 0.85, 0.6), maxf(def.blast_radius * 0.05, Fx.pixel_world(pos) * 1.8), 0.08, 5.0, velocity * 0.6)
-	battle.spawn_debris(pos, velocity * 0.6, Vector3.ZERO, 26, Vector2(30, def.blast_radius * 3.0), 180.0, Vector2(0.6, 1.6), Color(1, 1, 1), 2.2, 0.1, true)
-	for s in battle.ships:
-		if not s.alive or s.team == team:
-			continue
-		var d := s.distance_to_hull(pos)
-		if d < def.blast_radius:
-			s.take_damage(def.damage * (1.0 - d / def.blast_radius), pos)
-			battle.record_damage(team, def.id, def.damage * (1.0 - d / def.blast_radius))
-	# Missiles move hundreds of metres a step: test the closest approach of the shell and each
-	# missile over this step (both moving), not their end positions. (Before 2026-12-07 the
-	# end-position test let nearly every fused burst miss.)
-	for p in battle.projectiles:
-		if not p.alive or not p.is_missile or p.missed or p.team == team:
-			continue
-		var md := _swept_distance_to(p, prev_position, global_position)
-		if md < FLAK_FRAG_RADIUS and Battle.rng.randf() < FLAK_PD_KILL_CHANCE * (1.0 - 0.6 * md / FLAK_FRAG_RADIUS):
-			p.destroy_by_pd(team, def.id)
-	_remove()
 
 
 func _guide(dt: float) -> void:

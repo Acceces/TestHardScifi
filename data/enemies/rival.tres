@@ -10,6 +10,6 @@ hull = ExtResource("2_hull")
 id = "rival"
 display_name = "Rival"
 description = "A Harrow like yours, flown by an ace."
-loadout = {"spinal": "railgun", "dorsal": "autocannon", "ventral": "flak", "cells": "guided_missile"}
+loadout = {"spinal": "railgun", "dorsal": "autocannon", "ventral": "autocannon", "cells": "guided_missile"}
 pd_modes = {"dorsal": true, "ventral": true}
 pilot = ExtResource("3_pilot")

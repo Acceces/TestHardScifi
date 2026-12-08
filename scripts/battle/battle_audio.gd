@@ -137,8 +137,6 @@ func weapon_fired(m: WeaponMount) -> void:
 	match m.def.kind:
 		WeaponDef.Kind.MISSILE:
 			emit(m.ship, "missile_launch", -4.0)
-		WeaponDef.Kind.FLAK:
-			emit(m.ship, "flak_shot", -6.0)
 		_:
 			if m.def.charge_time > 0.0:
 				emit(m.ship, "railgun_shot", 0.0)

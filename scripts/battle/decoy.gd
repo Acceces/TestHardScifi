@@ -19,6 +19,24 @@ const DRAG := 0.45
 const COLOR := Color(1.0, 0.5, 0.12)
 const GLOW_ENERGY := 7.0
 const FLARE_STRENGTH := 0.28
+## Distance fade (2026-12-08, user: "very distracting when viewed from longer distances"): at
+## long range ~44 blooming pellets crowd into a small patch and merge into one glowing cloud. By
+## metres per pixel at the pellet (Fx.pixel_world): full look closer than NEAR_PX, and towards
+## FAR_PX the glow drops to FAR_ENERGY (just over the environment's 1.2 bloom threshold: a small
+## halo), the point shrinks to ~1 px, the trail dims and the lens flare drops to FAR_FLARE of its
+## close-up strength (user: "keep just a little bit of bloom and lens flare when zoomed out").
+const NEAR_PX := 0.2
+const FAR_PX := 1.0
+const FAR_ENERGY := 3.5
+const FAR_FLARE := 0.3
+## 1 up close, 0 far away (updated every frame; LensFlares uses flare_k()).
+var near_k := 1.0
+var _mat: StandardMaterial3D
+
+
+## Lens flare strength share: 1 up close, FAR_FLARE far away.
+func flare_k() -> float:
+	return lerpf(FAR_FLARE, 1.0, near_k * near_k)
 
 var battle: Battle
 var velocity := Vector3.ZERO
@@ -44,7 +62,8 @@ func setup(p_battle: Battle, pos: Vector3, vel: Vector3, p_base: Vector3, p_curl
 	position = pos
 	_glow = MeshInstance3D.new()
 	_glow.mesh = Fx.make_sphere_mesh()
-	_glow.material_override = Fx.glow_material(COLOR, GLOW_ENERGY)
+	_mat = Fx.new_glow_material(COLOR, GLOW_ENERGY)  # own material: brightness fades with range
+	_glow.material_override = _mat
 	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_glow)
 	_trail_mesh = ImmediateMesh.new()
@@ -85,9 +104,12 @@ func _process(_delta: float) -> void:
 		return
 	var px := Fx.pixel_world(global_position)
 	var fade := clampf(LIFE - age, 0.0, 1.0)
-	# A hot orange point ~3 px across at any range, flickering; the bloom does the rest.
-	_glow.scale = Vector3.ONE * maxf(px * 1.6 * Fx.vrand_range(0.75, 1.15) * fade, 0.2)
-	_draw_trail(fade)
+	near_k = clampf((FAR_PX - px) / (FAR_PX - NEAR_PX), 0.0, 1.0) if px > 0.0 else 1.0
+	var e := lerpf(FAR_ENERGY, GLOW_ENERGY, near_k) * fade
+	_mat.albedo_color = Color(COLOR.r * e, COLOR.g * e, COLOR.b * e, 1.0)
+	# A hot orange point ~3 px across up close (the bloom does the rest), ~2 px far away.
+	_glow.scale = Vector3.ONE * maxf(px * lerpf(1.2, 1.6, near_k) * Fx.vrand_range(0.75, 1.15) * fade, 0.2)
+	_draw_trail(fade * lerpf(0.5, 1.0, near_k))
 
 
 ## Fading line through the samples, each carried along with the launch frame since it was laid.

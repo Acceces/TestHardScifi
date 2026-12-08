@@ -94,7 +94,7 @@ uncut as `ship_explosion` so its timing holds. Measured (10 ms windows): a lead-
 throws smaller explosions at the booms (`Ship.CRIPPLE_TIME`, `Ship.AFTERSHOCKS`). Replaces the
 earlier `explosion_own` / `explosion_far`.
 
-Removed 2026-12-08 with their features: `jammer_loop`, `overclock_loop`, `coolant_vent`,
+Removed 2026-12-08 with their features: `flak_shot`, `jammer_loop`, `overclock_loop`, `coolant_vent`,
 `overheat_alarm`.
 
 ## What makes a sound
@@ -103,7 +103,6 @@ Removed 2026-12-08 with their features: `jammer_loop`, `overclock_loop`, `coolan
 | Railgun charging (pitch rises with the charge) | `railgun_charge` loop | Ship |
 | Railgun shot | `railgun_shot` (recording + sub-bass thump) | Ship / External |
 | Autocannon firing (the ~29/s stream) | `autocannon_loop` (Phalanx CIWS recording, its steady 0.25-1.30 s, measured per band: the gun winds down from 1.35 s, so the earlier 0.2-1.75 s loop seemed to restart the burst every 1.5 s) while firing. Since 2026-12-08 that 1 s is **stitched** into a 2.85 s loop from random 0.22-0.4 s slices, each spliced where the waveform matches best (normalised correlation) with a 6 ms crossfade, the end spliced into the start the same way (`stitch_loop` in the build script): the 0.93 s loop's 0.12 s crossfade phased and its short cycle was audible as "a wave sound pattern", gaps up to 0.35 s counting as continuous; `autocannon_tail` (the burst's end and echo) when it stops. The loop was 1.0-3.2 s until 2026-12-08: half of it was echo, so the gun seemed to cut out every 2 s | Ship |
-| Flak shell | `flak_shot`: qubodup's "Cannon Shot" (187767, user's pick 2026-12-08), 0.05-1.6 s with a 0.9 s fade so shots 0.45 s apart blend | Ship / External |
 | Missile launch | `missile_launch` | Ship / External |
 | Main drive | `drive_ignite` when it lights, `drive_loop` fading in under it (louder with the throttle), `drive_shutdown` when it stops; the ignition is cut short if the burn ends first, so taps don't stack | Ship |
 | RCS translation burn starting | `rcs_puff` | Ship |

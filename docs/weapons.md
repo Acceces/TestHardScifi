@@ -58,6 +58,20 @@ never run out, so nothing goes EMPTY; magazines and reloads still apply and the 
 magazine count. With the switch off: `magazine` rounds, then a `reload_time` reload drawing from
 `total_ammo` (−1 = unlimited). `magazine = 0` means no ammo at all (laser). Ammo resets each battle.
 
+## Flak removed (2026-12-08, user)
+User is cutting "fluff" (features not unique enough or without enough entertaining gameplay),
+to add content back one complete feature (mechanics, sounds, VFX) at a time. After the PD changes
+flak and the autocannon filled nearly the same role (both automatic, both engaging every missile
+from launch at any range); flak's only distinct parts were ~30 chip damage per fight and
+multi-kill bursts against swarms, which APS, interceptors and flares already counter. Removed:
+`data/weapons/flak.tres`, its fuse / burst detonation (`Projectile._check_fuse`, `_detonate`),
+barrage targeting (`WeaponMount._barrage_plan`), `fuse_radius` / `blast_radius`, the
+`flak_shot` sound, its info text. `WeaponDef.Kind.FLAK` stays as a reserved enum value (kinds
+are stored as numbers in .tres files). The Harrow's default ventral mount and the Rival's are now
+a second autocannon (PD): with unique PD targets the two cover two missiles at once. Seen in one
+duel after the change (not measured): no missile landed on either side.
+The flak sections below are history.
+
 ## Point-defense roles (2026-12-07 rework, user)
 User: flak becomes "a consistent damage dealer" (long range, hard to dodge, very low damage
 against ships and low damage against missiles); the autocannon becomes the **reliable
@@ -124,7 +138,11 @@ as a whole** with a **fixed (time) fuze**, a second counter to mass-missile tact
   would be by now, so a frame's rounds string out instead of clumping. Kinetic guns only. The
   shift uses the round's velocity **relative to the ship** (the muzzle has already moved with
   it): the full velocity put rounds up to a step of ship travel (~100 m at km/s) ahead of the
-  gun, so streams seemed to come from beside the ship (user, fixed 2026-12-08). The same day the
+  gun, so streams seemed to come from beside the ship (user, fixed 2026-12-08). That still left
+  every projectile, from both ships, a step of ship travel ahead of its gun: in a step ships move
+  first, then fire, then all projectiles move by their velocity, which includes the launcher's
+  km/s the ship had already travelled. A projectile now skips the move in the step it is spawned
+  (`Projectile._fresh`), so it starts exactly at the muzzle (user, fixed later the same day). The same day the
   flak burst flash and the missile-kill flash started riding with their source (0.6x the shell's
   velocity, the missile's velocity) instead of staying put in absolute space.
 - `STATS=1 tools/duel_batch.sh` totals PD kills and damage by weapon over the batch.
@@ -177,7 +195,7 @@ Heat was removed 2026-12-08: the Heat column below is history.
 |---|---|---|---|---|---|---|---|---|
 | Railgun | L | 40 | 1 / 3.5 s + 1.5 s charge | 10 | 15000 m/s | 35 km | 25/shot | can't be shot down, only dodged; telegraphed |
 | Autocannon | S | 2 | ~29/s (a stream; was 6 dmg at 9/s until 2026-12-08) | 250 | 4200 m/s | 15 km | 0.22/shot | PD on by default (9 km): walks onto one missile at a time, reliable single-missile defence |
-| Flak Cannon | M | 2 area | 2.2/s | 24 | 8000 m/s | 24 km (PD: 85% of the gap, 30 km cap) | 2.5/shot | ships: fuse 40 m, blast 55 m, steady chip damage; PD on by default: barrage fire into clusters of 2+ missiles, time fuse, frag cloud 220 m |
+| ~~Flak Cannon~~ (removed 2026-12-08) | M | 2 area | 2.2/s | 24 | 8000 m/s | 24 km (PD: 85% of the gap, 30 km cap) | 2.5/shot | ships: fuse 40 m, blast 55 m, steady chip damage; PD on by default: barrage fire into clusters of 2+ missiles, time fuse, frag cloud 220 m |
 | Missiles (strike only) | any (M stats) | 40 | **stream: one / 3.5 s** (from salvo 4 / 8 s, mag 8, 20 s reload) | stream | 120 + 3000 m/s², always full burn | 45 km | 3/missile | no fuel limit, 40 s life, 3000 m/s² steering, never misses; can't be outrun (5.5x a Harrow's thrust) |
 | Interceptors (ability) | — | 6 | 1 / 0.5 s | 6 (24 total) | 180 + 6000 m/s², always full burn | 12.5 km | 1/missile | no fuel limit, 20 s life, 5000 m/s² steering, PD on by default: launches 0.5 s after an enemy missile, any range |
 

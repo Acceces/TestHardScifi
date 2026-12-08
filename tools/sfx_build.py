@@ -252,9 +252,6 @@ def build():
 	# phasing seam / audible repetition, 2026-12-08).
 	save("autocannon_loop", stitch_loop(src(163119, 0.25, 1.05, "lowpass=f=5000"), 3.0))
 	save("autocannon_tail", fade(src(163119, 1.30, 2.2, "lowpass=f=5000"), 0.005, 0.7))
-	# Flak (user's pick, 2026-12-08): qubodup's "Cannon Shot" (187767): the report at 0.1 s and its
-	# body; cut at 1.6 s with a long fade so shots 0.45 s apart blend instead of stacking tails.
-	save("flak_shot", fade(src(187767, 0.05, 1.55, "lowpass=f=5000"), 0.001, 0.9))
 	launch = src(398213, 0.0, None, hull)
 	save("missile_launch", fade(launch, 0.002, 0.4))
 	save("interceptor_launch", fade(src(398213, 0.0, 0.9, "asetrate=%d,aresample=%d,lowpass=f=7000" % (int(SR * 1.3), SR)), 0.002, 0.3))

@@ -391,7 +391,7 @@ func _enemy_row(def: EnemyDef) -> ConsoleCard:
 	return card
 
 
-## "Railgun, Guided Missiles, Flak Cannon" (+ " | or: ..." for loadout variants).
+## "Railgun, Autocannon, Missiles" (+ " | or: ..." for loadout variants).
 func _weapon_summary(def: EnemyDef) -> String:
 	if def.randomized:
 		return "Random weapons and abilities every battle"
