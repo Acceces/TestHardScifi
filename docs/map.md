@@ -33,3 +33,7 @@ Earth, empty space, and so on. Each environment brings its own **post-processing
 place reads at a glance: Jupiter orange, Earth blue, near the Sun hot and bleached; empty space
 keeps the Baseline grade (`visual_style.md`, "Post-processing presets").
 
+Setting for the map (`lore.md`): travel runs on beamed transfers from the Swarm's networks (a
+service, paid per transfer; 1g, the system days apart), with beam corridors, network hubs,
+derelict networks and mirror manufacturers as candidate locations and factions.
+
