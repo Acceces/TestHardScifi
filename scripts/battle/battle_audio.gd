@@ -42,6 +42,7 @@ func reset() -> void:
 	_recent_hits.clear()
 	_stress_at = -100.0
 	_seen_missiles.clear()
+	_chirps_due = 0
 	_pd_on_t = 0.0
 	_ignite = null
 	Sfx.stop_loops()
@@ -223,17 +224,20 @@ func pd_kill(pos: Vector3) -> void:
 
 
 ## Missile alerts (2026-12-09, user: the warning looped whenever any missile homed on us, nearly
-## always): a short chirp when a new missile is launched at us (at most one per CHIRP_GAP s), and a
+## always): a short chirp for every missile launched at us (2026-12-09, user: swarms too; queued
+## CHIRP_GAP s apart so missiles launched together, in pairs, are each heard), and a
 ## beeper only when one is about to hit (time to impact under BEEP_TTI s) that nothing of ours is
 ## handling (no interceptor on it, no PD gun on it: a leaker, act now), pulsing faster as it
 ## closes (BEEP_SLOW -> BEEP_FAST s between beeps). Measured (2 duels): beeping 9-18 s of 72-82 s;
 ## with every missile under 4 s it beeped ~60 s of them (they accelerate at 3,000 m/s²).
-const CHIRP_GAP := 0.5
+const CHIRP_GAP := 0.05
+const CHIRP_QUEUE_MAX := 16
 const BEEP_TTI := 2.0
 const BEEP_SLOW := 0.5
 const BEEP_FAST := 0.12
 var _seen_missiles: Dictionary = {}
 var _chirp_t := 0.0
+var _chirps_due := 0
 var _beep_t := 0.0
 
 
@@ -241,14 +245,14 @@ func _missile_alerts(v: Ship, on: bool, delta: float) -> void:
 	_chirp_t -= delta
 	_beep_t -= delta
 	var tti := INF
-	var fresh := false
+	var fresh := 0
 	var live := {}
 	for p in battle.missiles:
 		if not p.alive or p.missed or p.target != v:
 			continue
 		live[p.uid] = true
 		if not _seen_missiles.has(p.uid):
-			fresh = true
+			fresh += 1
 		# Time to impact: closing speed now plus the motor's push along the line of sight.
 		var rel := v.global_position - p.global_position
 		var d := rel.length()
@@ -260,8 +264,10 @@ func _missile_alerts(v: Ship, on: bool, delta: float) -> void:
 	_seen_missiles = live
 	if not on:
 		return
-	if fresh and _chirp_t <= 0.0:
-		Sfx.play("missile_beep", "Ui", -16.0, 1.4, 0.0)
+	_chirps_due = mini(_chirps_due + fresh, CHIRP_QUEUE_MAX)
+	if _chirps_due > 0 and _chirp_t <= 0.0:
+		Sfx.play("missile_beep", "Ui", -16.0, 1.4, 0.03, true)
+		_chirps_due -= 1
 		_chirp_t = CHIRP_GAP
 	if tti < BEEP_TTI and _beep_t <= 0.0:
 		Sfx.play("missile_beep", "Ui", -10.0, 1.0, 0.0)

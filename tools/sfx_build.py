@@ -244,6 +244,12 @@ def hull_stress():
 	return fade(norm(src(155576, 0.2, 6.3, "lowpass=f=8000")), 0.002, 2.5)
 
 
+def rail_warning():
+	b = src(832414, 0.0, 0.6 / 0.72, "asetrate=%d,aresample=%d,bass=g=8:f=150,lowpass=f=4000" % (int(SR * 0.72), SR))
+	buzz = fade(saturate(norm(b[: int(0.6 * SR)]), 1.6), 0.004, 0.12)
+	return seq(buzz, buzz, gap=0.15)
+
+
 def blip_heavy():
 	# An enemy ability going off (2026-12-09, user: "make the ping sound heavier"): the HUD blip at
 	# 0.7x pitch, bass lifted, a little saturation and a soft low thump under it.
@@ -331,11 +337,12 @@ def build():
 	# recording's first beep (0-0.105 s), played as a launch chirp (pitched up) and as the
 	# imminent-impact beeper. The loop itself was removed.
 	save("missile_beep", fade(src(882940, 0.0, 0.105), 0.002, 0.012))
-	# Enemy railgun charging at us (user, 2026-12-08): the missile warning's sound, heavier:
-	# pitched down to 0.72x, bass lifted, a little saturation; 1.6 s (the railgun charges in 1.5
-	# s). It was rising synthesised sine pulses ("too arcade").
-	heavy = src(882940, 0.0, 1.6 / 0.72, "asetrate=%d,aresample=%d,bass=g=8:f=150,lowpass=f=4000" % (int(SR * 0.72), SR))
-	save("rail_warning", fade(saturate(norm(heavy[: int(1.6 * SR)]), 1.6), 0.005, 0.15))
+	# Enemy railgun charging at us: two heavy buzzes (2026-12-09, user: too close to the missile
+	# beeps, which use the same recording): the factory warning buzzer (832414) at 0.72x pitch,
+	# bass lifted, saturated like before, 0.6 s each with a 0.15 s gap: ~1.4 s (the charge takes
+	# 1.5 s). Until 2026-12-09 the missile warning recording made heavier; before that synthesised
+	# rising pulses ("too arcade").
+	save("rail_warning", rail_warning())
 	save("ability_ready", fade(src(238995, 0.0, None), 0.001, 0.2), peak_db=-4.0)
 	save("blip", fade(src(140773, 0.0, None), 0.001, 0.01), peak_db=-6.0)
 	save("blip_heavy", blip_heavy(), peak_db=-6.0)
