@@ -10,7 +10,7 @@ extends Node
 ##   --rewind-test        with --replay-test: then rewind to the middle snapshot and replay to
 ##                        the end again (both ends must MATCH; docs/replay.md "Rewind")
 ##   --autopilot          the player ship is flown by the AI (unattended tests)
-##   --post=N             start with post-processing preset N (0-5; F2 cycles in battle)
+##   --post=N             start with post-processing preset N (0 Baseline, 1 Jupiter; F2 cycles)
 ##   --cells=a,b          fit these cell abilities (e.g. swarm,swarm; docs/abilities.md)
 ##   --engine=ID          fit this engine module (torch / vector / coldgas; docs/modules.md)
 ##   --seed=N             fixed battle seed (with --fixed-fps: the same battle every run)

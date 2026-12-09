@@ -65,11 +65,55 @@ var _last_target: Ship
 var _target_anim := 1.0
 
 
+## Damage glitch (2026-12-09, user: the UI glitches when the ship takes damage, scaling with it):
+## a canvas shader on the HUD root (its children use the parent material), so only the UI glitches,
+## never the 3D view. Bands of UI jump sideways (tearing), colours slip toward red / cyan, elements
+## flicker, and the layer shakes. GLITCH_FULL damage = full strength; fades over GLITCH_FADE s.
+const GLITCH_FULL := 40.0
+const GLITCH_FADE := 0.7
+## Any hit glitches at least this much (2026-12-09, user: autocannon rounds, 2 damage, should show
+## a little; by damage alone they gave 0.05).
+const GLITCH_MIN_HIT := 0.18
+const GLITCH_SHADER := """
+shader_type canvas_item;
+uniform float glitch = 0.0;
+uniform float seed = 0.0;
+
+float h(float x) { return fract(sin(x * 91.3458 + seed * 47.853) * 43758.5453); }
+
+void vertex() {
+	// Tearing: bands of the UI (in each item's own space) jump sideways.
+	float band = floor(VERTEX.y / 18.0);
+	if (h(band) < glitch * 0.7) {
+		VERTEX.x += (h(band + 13.7) - 0.5) * 90.0 * glitch;
+	}
+}
+
+void fragment() {
+	// COLOR already holds the texture (and the MSDF font coverage): don't sample TEXTURE again.
+	vec4 c = COLOR;
+	float r = h(floor(FRAGCOORD.y / 6.0) + 3.1);
+	// Colour slips toward red or cyan, flicker dims elements.
+	vec3 tint = r < 0.5 ? vec3(1.5, 0.55, 0.55) : vec3(0.55, 1.25, 1.4);
+	c.rgb = mix(c.rgb, c.rgb * tint, step(1.0 - glitch * 0.8, r) * glitch);
+	c.a *= 1.0 - 0.6 * glitch * step(0.82, h(seed + 5.0));
+	COLOR = c;
+}
+"""
+var _glitch := 0.0
+var _glitch_mat: ShaderMaterial
+
+
 func _ready() -> void:
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.theme = UiStyle.theme()
+	var gsh := Shader.new()
+	gsh.code = GLITCH_SHADER
+	_glitch_mat = ShaderMaterial.new()
+	_glitch_mat.shader = gsh
+	_root.material = _glitch_mat
 	add_child(_root)
 
 	_markers = _full_rect_canvas(_draw_markers_and_ring)
@@ -95,7 +139,32 @@ func _full_rect_canvas(fn: Callable) -> Control:
 	return c
 
 
+## The watched ship took `amount` damage: glitch harder (Battle.on_ship_hit).
+func on_damage(amount: float) -> void:
+	if battle.audio and battle.audio.muted():
+		return  # rewinding / fast-forwarding / paused
+	_glitch = minf(1.0, maxf(_glitch + amount / GLITCH_FULL, GLITCH_MIN_HIT))
+
+
+func _update_glitch(delta: float) -> void:
+	_glitch = move_toward(_glitch, 0.0, delta / GLITCH_FADE)
+	_glitch_mat.set_shader_parameter("glitch", _glitch)
+	_glitch_mat.set_shader_parameter("seed", floor(Time.get_ticks_msec() / 50.0))  # ~20 jumps a second
+	offset = Vector2(Fx.vrand_range(-1.0, 1.0), Fx.vrand_range(-1.0, 1.0)) * 6.0 * _glitch if _glitch > 0.0 else Vector2.ZERO
+	if _glitch > 0.0:
+		_share_material(_root)
+
+
+## Children draw with the root's glitch material (set every glitching frame: panels add labels).
+func _share_material(n: Node) -> void:
+	for c in n.get_children():
+		if c is CanvasItem:
+			(c as CanvasItem).use_parent_material = true
+		_share_material(c)
+
+
 func _process(delta: float) -> void:
+	_update_glitch(delta)
 	var vs := _root.size
 	var p := battle.view()
 	# Layout: panels anchored to edges with GAP margins.

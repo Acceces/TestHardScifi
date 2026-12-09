@@ -163,6 +163,15 @@ with the ships' separation was tried the same day and rolled back.)
 - The replay bar shows TECHNICAL while it's on (PAUSED wins while paused); its key hint reads
   `V mode` (renamed from `V technical` 2026-12-08, user). Lines draw through everything (no depth test).
 
+
+**Not post-processed (2026-12-09, user):** the technical overlay (grid, trails, drop and range
+lines, schematic shapes) is drawn by its own camera into a transparent SubViewport with a plain
+environment (linear tonemap, no grade, no glow) and laid over the 3D view under the HUD
+(`TechView._vp` / `_ocam`), so the battle's grade (e.g. Jupiter orange) and glow don't tint or
+bloom it. The main camera no longer draws `TechView.LAYER`; in schematic mode it draws nothing and
+the overlay paints the plain background itself (so schematic no longer switches the battle
+environment's glow off).
+
 ## Spectator HUD (free camera)
 In the free camera there is no single cockpit, so the HUD switches to a neutral spectator view
 (`BattleHUD.spectator()`). Its top bar (`SPECTATOR <player> vs <opponent>`, range, closing,

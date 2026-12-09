@@ -13,6 +13,9 @@ extends Node3D
 ## - drop lines from each ship to the grid plane with a foot tick;
 ## - a range line from the point-of-view ship to its target.
 ## Ship labels are drawn by BattleHUD (_draw_tech_labels).
+## Drawn by its own camera into a transparent overlay with a plain environment, laid over the 3D
+## view under the HUD, so the battle's post-processing (tonemap curve, Jupiter grade, glow) doesn't
+## tint or bloom it (2026-12-09, user). Schematic mode's plain background is drawn there too.
 ## Visual only: reads the simulation, never writes it.
 
 const SAMPLE_STEP := 0.1
@@ -39,6 +42,10 @@ const LAYER := 1 << 19
 const SCHEMATIC_BG := Color(0.035, 0.045, 0.06)
 const ROUND_COLOR := Color(0.85, 0.8, 0.65)
 var _saved_cull := 0
+var _vp: SubViewport
+var _ocam: Camera3D
+var _oenv: Environment
+var _layer: CanvasLayer
 var _saved_flare_strength := 1.0
 var _mesh: ImmediateMesh
 var _last_sample := -1.0
@@ -69,6 +76,50 @@ func _ready() -> void:
 	add_child(mi)
 	# Frustum culling would drop the mesh whenever its origin is off screen.
 	mi.custom_aabb = AABB(Vector3(-1e7, -1e7, -1e7), Vector3(2e7, 2e7, 2e7))
+	# Ungraded overlay: a SubViewport sharing the battle's world, its camera seeing only LAYER.
+	_vp = SubViewport.new()
+	_vp.transparent_bg = true
+	_vp.msaa_3d = Viewport.MSAA_4X
+	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_vp)
+	_oenv = Environment.new()
+	_oenv.background_mode = Environment.BG_CLEAR_COLOR
+	_oenv.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	_oenv.glow_enabled = false
+	_oenv.adjustment_enabled = false
+	_ocam = Camera3D.new()
+	_ocam.cull_mask = LAYER
+	_ocam.environment = _oenv
+	_vp.add_child(_ocam)
+	_ocam.current = true
+	_layer = CanvasLayer.new()
+	_layer.layer = 0
+	add_child(_layer)
+	var tr := TextureRect.new()
+	tr.texture = _vp.get_texture()
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layer.add_child(tr)
+	# The main (graded) camera no longer draws the overlay itself.
+	if battle and battle.camera:
+		battle.camera.cull_mask &= ~LAYER
+	_sync_overlay()
+
+
+## Overlay camera follows the battle camera; the overlay shows only while a mode is on.
+func _sync_overlay() -> void:
+	var on := enabled
+	_layer.visible = on
+	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+	if not on or battle == null or battle.camera == null:
+		return
+	var cam := battle.camera
+	_vp.size = Vector2i(get_viewport().get_visible_rect().size)
+	_ocam.global_transform = cam.global_transform
+	_ocam.fov = cam.fov
+	_ocam.near = cam.near
+	_ocam.far = cam.far
 
 
 ## Rewind: the trails describe the moment just left.
@@ -86,10 +137,11 @@ func set_mode(m: int) -> void:
 		return
 	var schematic := mode == Mode.SCHEMATIC
 	var cam := battle.camera
-	var env := battle.world_env
 	if schematic:
+		# The normal picture is hidden: the main camera draws nothing, the (ungraded) overlay
+		# draws an opaque plain background instead of a transparent one.
 		_saved_cull = cam.cull_mask
-		cam.cull_mask = LAYER
+		cam.cull_mask = 0
 		if battle.flares:
 			_saved_flare_strength = battle.flares.strength
 			battle.flares.strength = 0.0
@@ -97,10 +149,9 @@ func set_mode(m: int) -> void:
 		cam.cull_mask = _saved_cull
 		if battle.flares:
 			battle.flares.strength = _saved_flare_strength
-	if env:
-		env.background_mode = Environment.BG_COLOR if schematic else Environment.BG_SKY
-		env.background_color = SCHEMATIC_BG
-		env.glow_enabled = not schematic
+	_vp.transparent_bg = not schematic
+	_oenv.background_mode = Environment.BG_COLOR if schematic else Environment.BG_CLEAR_COLOR
+	_oenv.background_color = SCHEMATIC_BG
 
 
 func centre() -> Vector3:
@@ -123,6 +174,7 @@ func _avg_velocity() -> Vector3:
 
 
 func _process(_delta: float) -> void:
+	_sync_overlay()
 	_sample()
 	_mesh.clear_surfaces()
 	if not enabled or not _ref_init:

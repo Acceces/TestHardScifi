@@ -47,7 +47,7 @@ var tech: TechView
 var audio: BattleAudio
 ## The world environment (TechView's schematic mode swaps the background).
 var world_env: Environment
-## Screen overlay (colour fringing, preset name); with world_env set by the PostFx preset.
+## Shows the post-processing preset name on F2 (world_env carries the PostFx grade).
 var grade: CameraGrade
 ## `finished` was emitted (leaving for the menu): ignore further Enter presses while the
 ## screen transition plays.
@@ -173,7 +173,7 @@ func _ready() -> void:
 	add_child(flares)
 	grade = CameraGrade.new()
 	add_child(grade)
-	PostFx.apply(world_env, grade)
+	PostFx.apply(world_env)
 	audio = BattleAudio.new()
 	audio.battle = self
 	add_child(audio)
@@ -426,7 +426,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("post_fx"):
 		var shift := event is InputEventKey and (event as InputEventKey).shift_pressed
 		var p := PostFx.cycle(-1 if shift else 1)
-		PostFx.apply(world_env, grade)
+		PostFx.apply(world_env)
 		if grade:
 			grade.show_name("POST  %d / %d   %s" % [PostFx.index + 1, PostFx.PRESETS.size(), String(p["name"]).to_upper()])
 		get_viewport().set_input_as_handled()
@@ -1025,6 +1025,8 @@ func on_ship_hit(ship: Ship, amount: float, at: Vector3) -> void:
 		audio.ship_hit(ship, amount)
 	if ship == view():
 		camera.add_shake(clampf(amount / 50.0, 0.04, 0.6))
+		if hud:
+			hud.on_damage(amount)
 
 
 ## A round striking a hull: a pinpoint flash, a cone of white fragment glints streaming on

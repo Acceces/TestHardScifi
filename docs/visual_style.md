@@ -47,21 +47,25 @@ studied at 1:02, 1:04–1:25 in 1–2 s steps, plus 0:12, 0:30, 0:45, 0:56.
 | Diffraction spikes | `LensFlares` draws soft glow + four-point spikes (main + faint diagonals); anamorphic streaks and ghosts are off by default (`LensFlares.style`) |
 | Dim dust | Dust motes are small soft dots at low alpha, so they never read as squares |
 
-## Post-processing presets (experiment, 2026-12-09, user)
-F2 cycles (Shift+F2 back) through presets while playing or watching a replay; the choice lasts
-the session; `--post=N` starts with one. `scripts/battle/post_fx.gd` (`PostFx.PRESETS`) sets the
-battle `Environment` (tonemapper, exposure, contrast, saturation, glow intensity / bloom /
-threshold / levels) and the `CameraGrade` overlay, which samples the screen for optional chromatic aberration (red / blue pulled apart toward the edges).
-| # | Preset | Look |
+## Post-processing grades (2026-12-09, user)
+F2 cycles (Shift+F2 back) while playing or watching a replay; the choice lasts the session;
+`--post=N` starts with one. `scripts/battle/post_fx.gd` (`PostFx.PRESETS`) sets the battle
+`Environment`: tonemapper, exposure, contrast, saturation, glow (intensity / bloom / threshold /
+levels) and an optional colour grade, `adjustment_color_correction` built from per-channel curves
+at 0 / mid / 1 (no extra screen pass). `CameraGrade` now only shows the preset name.
+| # | Grade | Look |
 |---|---|---|
-| 0 | Baseline | the look so far: AgX 1.1, contrast 1.12, saturation 0.85, glow 0.6 (threshold 1.2) |
-| 1 | Clean | neutral colour, light glow |
-| 2 | Film | Filmic curve, saturation 0.7, contrast 1.2, glow 0.8, slight fringing |
-| 3 | Long lens | telephoto news camera: wide soft halation (glow 1.0, bloom 0.08, threshold 0.85, wide levels), saturation 0.6, fringing 0.003 |
-| 4 | Mono | saturation 0.15, contrast 1.35: near black and white |
-| 5 | Hot glow | glow 1.4, bloom 0.2, threshold 0.7: tracers and drives flare out |
-Pick one (or a mix) and it becomes the new baseline; then drop the switcher or keep it as a
-setting. (Switching presets in the technical replay's schematic mode turns glow back on.)
+| 0 | Baseline | empty space: AgX 1.1, contrast 1.12, saturation 0.85, glow 0.6 (threshold 1.2) |
+| 1 | Jupiter | warm orange cast (curves mid 0.6 / 0.46 / 0.3, top 1.0 / 0.9 / 0.76), contrast 1.15, soft amber bloom (glow 0.8, bloom 0.04, threshold 1.05) |
+The experimental presets (Clean, Film, Long lens, Mono, Hot glow) and the colour-fringing pass were
+removed the same day (user).
+
+**Decision (user, 2026-12-09):** skirmish battles in empty space use **Baseline** (preset 0, the
+default). Planned: **location-dependent post-processing** once there are more places to fight
+(`map.md`): each environment gets its own grade, e.g. near the Sun (hot, bright, bleached), around
+Jupiter (orange), around Earth (blue). Likely shape: an environment definition that carries its
+preset (tonemap, exposure, contrast, saturation, colour tint, glow) along with its sky and sun, applied
+by `PostFx.apply` at battle start; the F2 presets are the starting point for those grades. (Switching presets in the technical replay's schematic mode turns glow back on.)
 
 ## Shadows: sharper, still softened (2026-12-09, user: "make shadows as sharp as possible")
 The sun's shadows were soft and washed out: one 4096 shadow map stretched over 4 km, softened by

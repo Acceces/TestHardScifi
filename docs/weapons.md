@@ -224,7 +224,7 @@ Heat was removed 2026-12-08: the Heat column below is history.
 
 | Weapon | Size | Dmg | Rate | Mag | Speed | Range | Heat | Notes |
 |---|---|---|---|---|---|---|---|---|
-| Railgun | L | 40 | 1 / 3.5 s + 1.5 s charge | 10 | 15000 m/s | 35 km | 25/shot | can't be shot down, only dodged; telegraphed |
+| Railgun | L | 40 | 1 / 3.5 s + 1.5 s charge | 10 | 22500 m/s (15000 until 2026-12-09, user: faster) | 35 km | 25/shot | can't be shot down, only dodged; telegraphed |
 | Autocannon | S | 2 | ~29/s (a stream; was 6 dmg at 9/s until 2026-12-08) | 250 | 4200 m/s | 15 km | 0.22/shot | PD on by default (9 km): walks onto one missile at a time, reliable single-missile defence |
 | ~~Flak Cannon~~ (removed 2026-12-08) | M | 2 area | 2.2/s | 24 | 8000 m/s | 24 km (PD: 85% of the gap, 30 km cap) | 2.5/shot | ships: fuse 40 m, blast 55 m, steady chip damage; PD on by default: barrage fire into clusters of 2+ missiles, time fuse, frag cloud 220 m |
 | Missiles (strike only) | any (M stats) | 40 | **stream: one / 3.5 s** (from salvo 4 / 8 s, mag 8, 20 s reload) | stream | 120 + 3000 m/s², always full burn | 45 km | 3/missile | no fuel limit, 40 s life, 3000 m/s² steering, never misses; can't be outrun (5.5x a Harrow's thrust) |

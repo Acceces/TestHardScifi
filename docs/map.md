@@ -26,3 +26,10 @@ makes every refit or resupply detour a real cost.
 - Exactly what the clock is, and what happens when it runs out.
 - Whether transfer cost uses real orbital mechanics (Hohmann-ish windows) or a simplified distance cost.
 - Run length target (was deferred until the map style was chosen).
+
+## Battle environments (idea, user 2026-12-09)
+Locations will put fights in different surroundings: close to the Sun, around Jupiter, around
+Earth, empty space, and so on. Each environment brings its own **post-processing grade**, so the
+place reads at a glance: Jupiter orange, Earth blue, near the Sun hot and bleached; empty space
+keeps the Baseline grade (`visual_style.md`, "Post-processing presets").
+

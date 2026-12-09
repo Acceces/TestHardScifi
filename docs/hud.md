@@ -122,3 +122,14 @@ mouse click (`BattleHUD.HINT_SHOW`).
 Everything above is drawn for `Battle.view()`: the player in a live battle, the followed ship in a
 replay (`replay.md`). Hostile / friendly colours are relative to that ship's team.
 
+## Damage glitch (2026-12-09, user)
+When the watched ship takes damage the **UI glitches**, scaling with the damage: strength rises by
+`damage / 40` (a railgun hit full), at least to 0.18 on any hit so autocannon rounds glitch a
+little (user; by damage alone 0.05, `GLITCH_MIN_HIT`), capped at 1, and fades out over
+0.7 s (`BattleHUD.GLITCH_FULL`, `GLITCH_FADE`). A canvas shader on the HUD root (`GLITCH_SHADER`;
+children draw with the parent material) so only the UI is affected, never the 3D view: bands of
+UI jump sideways (tearing, in each item's own space), colours slip toward red or cyan, elements
+flicker, and the HUD layer shakes a few pixels. The pattern re-rolls ~20 times a second. Not while
+rewinding, fast-forwarding or paused. The fragment starts from `COLOR` (it already holds the
+texture and the MSDF font coverage), so text stays crisp.
+
