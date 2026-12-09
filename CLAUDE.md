@@ -82,4 +82,8 @@ will drift; key cross-step state by `Projectile.uid`, never by instance id. Run 
 --rewind-test` after touching simulation code.
 Simulation code must test `.alive`, never just `is_instance_valid()`: removed projectiles are freed at
 the end of the rendered frame, and a full-speed replay runs several steps per frame.
+Presentation code (HUD, `BattleAudio`, effects) reading a simulation reference such as
+`engaged_target` or `target` must check `is_instance_valid()` first: the replay tests mute audio,
+so they don't catch a freed reference there (a watched replay crashed on one, 2026-12-09; from the
+editor the debugger stops the game, which looks like a freeze).
 Run `--replay-test` after touching simulation code (several runs: divergences can be intermittent).
