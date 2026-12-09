@@ -20,8 +20,6 @@ var throttle_cap := 1.0
 ## Desired RCS translation in world space, length <= 1 (W/A/S/D/Q/E). AI ships leave it zero.
 var thrust_input := Vector3.ZERO
 var integrity := 0.0
-## APS charges (fractional while refilling; a whole charge kills one missile). docs/aps.md.
-var aps := 0.0
 var alive := true
 ## Battle time of destruction (-1 while alive). The camera lingers on a fresh wreck.
 var death_time := -1.0
@@ -79,13 +77,37 @@ var _drive_light: OmniLight3D
 var _radiators: Array = []
 
 
-func setup(p_battle: Battle, p_hull: HullDef, loadout: Dictionary, pd_modes: Dictionary, p_team: int, p_name: String) -> void:
+## Modules fitted (docs/modules.md); `engine` is the engine module (drives look, sound and AI dodge).
+var engine: ModuleDef
+
+
+## The module ids a ship fits: per group of the hull's slots, the configured ids (config /
+## enemy kit: group -> [ids]) or the hull's defaults, up to the slot count.
+static func module_list(p_hull: HullDef, configured: Dictionary) -> Array:
+	var out: Array = []
+	for group: String in p_hull.module_slots:
+		var ids: Array = configured.get(group, p_hull.default_modules.get(group, []))
+		for i in mini(ids.size(), int(p_hull.module_slots[group])):
+			if GameDB.get_module(String(ids[i])) != null:
+				out.append(String(ids[i]))
+	return out
+
+
+func setup(p_battle: Battle, p_hull: HullDef, loadout: Dictionary, pd_modes: Dictionary, p_team: int, p_name: String, module_ids: Array = []) -> void:
 	battle = p_battle
-	hull = p_hull
+	# Modules override hull fields on this ship's own copy of the hull (docs/modules.md).
+	hull = p_hull.duplicate() if not module_ids.is_empty() else p_hull
+	for mid: Variant in module_ids:
+		var md := GameDB.get_module(String(mid))
+		if md == null:
+			continue
+		for k: Variant in md.hull_overrides:
+			hull.set(String(k), md.hull_overrides[k])
+		if md.group == "engine":
+			engine = md
 	team = p_team
 	display_name = p_name
 	integrity = hull.max_integrity
-	aps = float(hull.aps_charges)
 	for hp: Dictionary in hull.hardpoints:
 		var wid: String = String(loadout.get(hp["id"], ""))
 		if wid.is_empty():
@@ -131,7 +153,6 @@ func tick(dt: float) -> void:
 	_update_abilities(dt)
 	_update_rotation(dt)
 	_update_translation(dt)
-	_update_systems(dt)
 	for m in mounts:
 		m.update_solution(dt)
 	_resolve_fire()
@@ -177,19 +198,15 @@ func _update_abilities(dt: float) -> void:
 					_flare_spray_left = Ability.FLARE_SPRAY_TIME
 					_flare_spray_t = Ability.FLARE_SPRAY_STEP
 				"interceptors":
-					# Salvo (2026-12-08, user): one interceptor at EVERY incoming missile no
-					# interceptor has claimed yet, all at once, while charges last.
+					# One interceptor per use (2026-12-09, user; was a salvo at every unclaimed
+					# missile since 2026-12-08): a press launches one, holding the key launches
+					# one every 0.3 s (its cooldown) while missiles are inbound.
 					battle.launch_interceptor(self, threat)
-					while a.charges >= 1.0:
-						var more := battle.interceptor_target(self)
-						if more == null:
-							break
-						a.charges -= 1.0
-						used[a.id] = int(used.get(a.id, 0)) + 1
-						battle.launch_interceptor(self, more)
 				"swarm":
-					_swarm_left = Ability.SWARM_COUNT
-					_swarm_t = 0.0
+					# A second swarm slot fired mid-ripple adds to it (2026-12-09: two cell slots).
+					if _swarm_left <= 0:
+						_swarm_t = 0.0
+					_swarm_left += Ability.SWARM_COUNT
 	ability_requests.clear()
 
 
@@ -268,13 +285,8 @@ func _update_translation(dt: float) -> void:
 	global_position += velocity * dt
 
 
-func _update_systems(dt: float) -> void:
-	if hull.aps_recharge > 0.0:
-		aps = minf(aps + dt / hull.aps_recharge, float(hull.aps_charges))
-
-
 # ------------------------------------------------------------------ damage
-# (No APS since 2026-12-06: defense is fitted point defense and not being hit; docs/glass_cannon.md.)
+# (No APS since 2026-12-09: missile defence is the PD autocannons plus interceptors and flares.)
 
 func take_damage(amount: float, at: Vector3) -> void:
 	if not alive or amount <= 0.0:
@@ -447,6 +459,8 @@ func distance_to_hull(p: Vector3) -> float:
 
 ## One nozzle: [MeshInstance3D jet, local position, exhaust direction, torque direction].
 var _rcs_jets: Array = []
+## How hard the RCS is firing right now, 0..1 (strongest jet; BattleAudio's hiss loop follows it).
+var rcs_level := 0.0
 var _ang_accel_local := Vector3.ZERO
 static var _rcs_mesh: CylinderMesh
 static var _rcs_mat: ShaderMaterial
@@ -481,7 +495,11 @@ func _build_rcs() -> void:
 					ports.append(Vector3(sx * e.x * 0.8, sy * e.y * 0.7, sz * e.z))
 	for p: Vector3 in ports:
 		var outward := Vector3(signf(p.x) if absf(p.x) > 0.01 else 1.0, 0, 0)
-		for d: Vector3 in [Vector3.UP, Vector3.DOWN, outward, Vector3.FORWARD, Vector3.BACK]:
+		# Fore / aft nozzles are canted out (and up or down with their side), like real RCS
+		# quads: straight along the keel they were seen end-on from the chase camera and never
+		# showed when translating forward or back (user, 2026-12-09). Still mostly fore / aft.
+		var cant := outward * 0.6 + Vector3(0, signf(p.y) * 0.35, 0)
+		for d: Vector3 in [Vector3.UP, Vector3.DOWN, outward, (Vector3.FORWARD + cant).normalized(), (Vector3.BACK + cant).normalized()]:
 			# Exhaust leaves along d, so the ship is pushed along -d: torque = r x (-d).
 			var torque := p.cross(-d)
 			if torque.length_squared() < 0.01:
@@ -512,6 +530,7 @@ func _update_rcs(dt: float) -> void:
 	var tl := global_basis.inverse() * thrust_input if alive else Vector3.ZERO
 	var tstr := clampf(tl.length(), 0.0, 1.0)
 	var tdir := tl / tl.length() if tl.length() > 0.001 else Vector3.ZERO
+	var level := 0.0
 	for j: Array in _rcs_jets:
 		var mi: MeshInstance3D = j[0]
 		var want := 0.0
@@ -526,12 +545,14 @@ func _update_rcs(dt: float) -> void:
 		# Fast attack, quick fade: puffs rather than steady flames.
 		var k: float = move_toward(float(j[4]), want, dt * (25.0 if want > float(j[4]) else 8.0))
 		j[4] = k
+		level = maxf(level, k)
 		mi.visible = k > 0.03
 		if mi.visible:
 			var d: Vector3 = j[2]
 			var length := hull.rcs_jet_length * k * Fx.vrand_range(0.85, 1.15)
 			var w := 0.6 + 0.6 * k
 			mi.transform = Transform3D(FireControl.look_basis(d, Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT) * Basis(Vector3.RIGHT, -PI * 0.5) * Basis.from_scale(Vector3(w, length, w)), (j[1] as Vector3) + d * length * 0.5)
+	rcs_level = level
 
 
 const PLUME_LENGTH := 70.0
@@ -587,8 +608,10 @@ func _update_visuals(dt: float) -> void:
 	var target_k := clampf(drive_throttle, 0.0, 1.0)
 	_plume_k = move_toward(_plume_k, target_k, dt / (0.12 if target_k > _plume_k else 0.45))
 	var flicker := 1.0 + Fx.vrand_range(-0.05, 0.05)
-	var tr := 1.9 * hull.drive_scale * (0.6 + 0.4 * _plume_k) * flicker
-	var plen := PLUME_LENGTH * hull.drive_scale * (0.35 + 0.65 * _plume_k) * flicker
+	var pw := engine.plume_width if engine else 1.0
+	var pl := engine.plume_length if engine else 1.0
+	var tr := 1.9 * hull.drive_scale * pw * (0.6 + 0.4 * _plume_k) * flicker
+	var plen := PLUME_LENGTH * hull.drive_scale * pl * (0.35 + 0.65 * _plume_k) * flicker
 	if _plume_mat:
 		_plume_mat.set_shader_parameter("intensity", _plume_k * flicker)
 	for p in _plumes:

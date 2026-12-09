@@ -21,8 +21,9 @@ ring, the target on the right, each half the mirror of the other (`_draw_half(sh
 text only for what needs a decision.
 - **Ring arcs** carry the constant values: per side, Integrity (left = you, right = the target).
   The inner heat arc was removed with heat, 2026-12-08.
-- **Each half:** the ship's name; its Integrity as one large number (tinted by health); APS as
-  three pips; an **event list** that appears only when something happens (`_half_events`);
+- **Each half:** the ship's name; its Integrity as one large number (tinted by health); its
+  **engine module** in small caps under it (TORCH / VECTOR / COLD-GAS, readable on the enemy's
+  half too; 2026-12-09); (APS pips removed with APS, 2026-12-09); an **event list** that appears only when something happens (`_half_events`);
   a **vertical column** of compact **ability chips** just outside the name / Integrity block
   (key 1 on top; event lines start below the column), 68 px each (key and a three-letter code from
   `Ability.abbr()`: INT, FLR, SWM, JAM, CLT, OVC; then RDY / seconds; a hairline bar; your

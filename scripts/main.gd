@@ -10,9 +10,12 @@ extends Node
 ##   --rewind-test        with --replay-test: then rewind to the middle snapshot and replay to
 ##                        the end again (both ends must MATCH; docs/replay.md "Rewind")
 ##   --autopilot          the player ship is flown by the AI (unattended tests)
+##   --cells=a,b          fit these cell abilities (e.g. swarm,swarm; docs/abilities.md)
+##   --engine=ID          fit this engine module (torch / vector / coldgas; docs/modules.md)
 ##   --seed=N             fixed battle seed (with --fixed-fps: the same battle every run)
 ##   --flee               with --autopilot: the player burns away from its target (missile pursuit test)
 ##   --log                print a ship-state line every 2 s
+##   --perf               print frame-time / draw-call stats every 2 s
 ##   --enemies=a:1,b:2    override the enemy group for --autostart
 ##   --screenshot=PATH    save a PNG after --shot-delay seconds (default 5), then quit
 ##   --quit-after=SEC     quit after SEC seconds
@@ -45,6 +48,12 @@ func _ready() -> void:
 	config = SkirmishMenu.test_config() if (_args.has("autostart") or _args.has("duel")) else SkirmishMenu.default_config()
 	if _args.has("seed"):
 		config["seed"] = int(_args["seed"])
+	if _args.has("cells"):
+		var ab: Dictionary = config.get("abilities", {}).duplicate()
+		ab["cells"] = Array(String(_args["cells"]).split(","))
+		config["abilities"] = ab
+	if _args.has("engine"):
+		config["modules"] = {"engine": [String(_args["engine"])]}
 	if _args.has("duel"):
 		config["enemies"] = {String(_args["duel"]): 1}
 		_args["autostart"] = ""
@@ -117,6 +126,7 @@ func start_battle(cfg: Dictionary) -> void:
 	b.debug_autopilot = _args.has("autopilot")
 	b.debug_flee = _args.has("flee")
 	b.debug_log = _args.has("log")
+	b.debug_perf = _args.has("perf")
 	b.debug_show_help = _args.has("show-help")
 	b.debug_sun_ahead = _args.has("sun-ahead")
 	b.debug_record_checks = _args.has("replay-test")
@@ -143,6 +153,7 @@ func start_replay(data: ReplayData, check := false) -> void:
 	b.replay_check = check
 	b.debug_rewind_test = _args.has("rewind-test")
 	b.debug_log = _args.has("log")
+	b.debug_perf = _args.has("perf")
 	b.finished.connect(_on_battle_finished)
 	b.replay_requested.connect(func(d: ReplayData) -> void: start_replay(d))
 	_swap(b)
@@ -166,6 +177,7 @@ func _swap(n: Node) -> void:
 		add_child(n)
 		_shown = n
 		return
+	Sfx.fade_scene()
 	_transition.play(_apply_swap)
 
 
@@ -176,6 +188,7 @@ func _apply_swap() -> void:
 		_shown.queue_free()
 	add_child(_current)
 	_shown = _current
+	Sfx.scene_changed()
 
 
 func _parse_args() -> void:

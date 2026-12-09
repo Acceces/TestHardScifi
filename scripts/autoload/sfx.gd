@@ -14,11 +14,14 @@ extends Node
 
 const DIR := "res://assets/sfx/"
 const VOICES := 24
-const BUSES := ["Ship", "External", "Explosion", "Ui", "Ambience"]
+const BUSES := ["Game", "Ship", "External", "Explosion", "Ui", "Ambience"]
+## Buses that belong to a scene (battle sound), routed through "Game" so a scene change can fade
+## them all at once (fade_scene); Ui (menu clicks, warnings) goes straight to Master.
+const GAME_BUSES := ["Ship", "External", "Explosion", "Ambience"]
 ## Names that loop. Looping is set in each file's .import (edit/loop_mode=2, forward): setting it
 ## at runtime did nothing on the QOA-compressed import, so loops played once and stopped
 ## (the autocannon "cut out" after ~2 s, fixed 2026-12-08). New loop sounds need it too.
-const LOOPS := ["railgun_charge", "autocannon_loop", "drive_loop", "missile_warning_loop"]
+const LOOPS := ["railgun_charge", "autocannon_loop", "drive_loop", "missile_warning_loop", "rcs_loop"]
 ## Bus treatment (2026-12-08, user: "muffle, reverb, and bass boost the sounds"): EQ6 band gains
 ## (32 / 100 / 320 / 1000 / 3200 / 10000 Hz), low-pass cutoff, reverb [room, damping, wet].
 ## Crackle fix (2026-12-08): the 32 Hz band was +7 dB (inaudible sub energy that drove the
@@ -53,6 +56,12 @@ var _rng := RandomNumberGenerator.new()
 ## were never released and showed up as leaked streams at exit.
 var _silent := false
 var _duck_tween: Tween
+var _scene_tween: Tween
+## True from a scene change's start to its midpoint (the old BattleAudio stays quiet meanwhile).
+var leaving := false
+## Players a scene fade is taking down: stop_loops leaves them to it (the closing battle would
+## otherwise cut its loops in 0.15 s).
+var _fade_old: Array = []
 
 
 func _ready() -> void:
@@ -69,6 +78,8 @@ func _ready() -> void:
 			var i := AudioServer.bus_count - 1
 			AudioServer.set_bus_name(i, b)
 			AudioServer.set_bus_send(i, "Master")
+	for b: String in GAME_BUSES:
+		AudioServer.set_bus_send(AudioServer.get_bus_index(b), "Game")
 	_treat_bus("Ship", SHIP_EQ, SHIP_LOWPASS, SHIP_REVERB)
 	var ext := _treat_bus("External", EXT_EQ, EXT_LOWPASS, EXT_REVERB)
 	AudioServer.set_bus_volume_db(ext, EXT_DB)
@@ -201,6 +212,51 @@ func duck() -> void:
 	_duck_tween.tween_method(set_db, 1.0, 0.0, DUCK_RELEASE)
 
 
+## Scene change (main.gd _swap, 2026-12-09, user): fade the game buses out over SCENE_FADE s
+## (longer than the transition's 0.15 s switch-off so it is heard as a fade), then stop whatever
+## the old scene left playing on them and bring the Game bus back. Sounds the new scene starts
+## meanwhile are only quieter, not stopped.
+const SCENE_FADE := 0.4
+
+
+func fade_scene() -> void:
+	if _silent:
+		return
+	leaving = true
+	var old := _fade_old
+	for c in get_children():
+		if c is AudioStreamPlayer and (c as AudioStreamPlayer).playing and GAME_BUSES.has(String((c as AudioStreamPlayer).bus)):
+			if not old.has(c):
+				old.append(c)
+	if _scene_tween:
+		_scene_tween.kill()
+	var game := AudioServer.get_bus_index("Game")
+	var from := db_to_linear(AudioServer.get_bus_volume_db(game))
+	_scene_tween = create_tween()
+	_scene_tween.tween_method(func(k: float) -> void: AudioServer.set_bus_volume_db(game, linear_to_db(maxf(k, 0.001))), from, 0.0, SCENE_FADE)
+	_scene_tween.tween_callback(func() -> void:
+		for p: AudioStreamPlayer in old:
+			if not is_instance_valid(p):
+				continue
+			p.stop()
+			if not _voices.has(p):
+				for key: String in _loops.keys():
+					if _loops[key]["player"] == p:
+						if _loops[key]["tween"] != null:
+							(_loops[key]["tween"] as Tween).kill()
+						_loops.erase(key)
+				p.queue_free()
+		_fade_old.clear())
+	_scene_tween.tween_interval(0.15)  # let reverb tails die before the bus comes back
+	# Back up over 0.2 s: the new scene may already be playing (a battle's first sounds).
+	_scene_tween.tween_method(func(k: float) -> void: AudioServer.set_bus_volume_db(game, linear_to_db(maxf(k, 0.001))), 0.0, 1.0, 0.2)
+
+
+## The new scene is in (the transition's midpoint): its sound may play again.
+func scene_changed() -> void:
+	leaving = false
+
+
 ## Fades out a one-shot started by play() (e.g. the drive ignition cut short), if it is still
 ## playing that stream.
 func fade_out(p: AudioStreamPlayer, time := 0.08) -> void:
@@ -253,7 +309,8 @@ func loop(key: String, name: String, on: bool, bus := "Ship", db := 0.0, pitch :
 ## Stops every loop (leaving a battle).
 func stop_loops() -> void:
 	for key: String in _loops.keys():
-		loop(key, "", false)
+		if not _fade_old.has(_loops[key]["player"]):
+			loop(key, "", false)
 
 
 ## UI sounds for everything clickable: buttons, dropdowns, and custom controls that show the

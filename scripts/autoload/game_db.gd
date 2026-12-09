@@ -5,17 +5,20 @@ extends Node
 const WEAPON_DIR := "res://data/weapons"
 const HULL_DIR := "res://data/hulls"
 const ENEMY_DIR := "res://data/enemies"
+const MODULE_DIR := "res://data/modules"
 
 var weapons: Dictionary = {}
 var hulls: Dictionary = {}
 var enemies: Dictionary = {}
+var modules: Dictionary = {}
 
 
 func _ready() -> void:
 	_load_dir(WEAPON_DIR, weapons)
 	_load_dir(HULL_DIR, hulls)
 	_load_dir(ENEMY_DIR, enemies)
-	print("[GameDB] loaded %d weapons, %d hulls, %d enemies" % [weapons.size(), hulls.size(), enemies.size()])
+	_load_dir(MODULE_DIR, modules)
+	print("[GameDB] loaded %d weapons, %d hulls, %d enemies, %d modules" % [weapons.size(), hulls.size(), enemies.size(), modules.size()])
 
 
 func get_weapon(id: String) -> WeaponDef:
@@ -28,6 +31,20 @@ func get_hull(id: String) -> HullDef:
 
 func get_enemy(id: String) -> EnemyDef:
 	return enemies.get(id) as EnemyDef
+
+
+func get_module(id: String) -> ModuleDef:
+	return modules.get(id) as ModuleDef
+
+
+## Modules of one group (docs/modules.md), sorted by display name.
+func modules_in_group(group: String) -> Array[ModuleDef]:
+	var out: Array[ModuleDef] = []
+	for m: ModuleDef in modules.values():
+		if m.group == group:
+			out.append(m)
+	out.sort_custom(func(a: ModuleDef, b: ModuleDef) -> bool: return a.display_name < b.display_name)
+	return out
 
 
 ## Weapons that fit hardpoint `hp` (by size; missiles fit everywhere), by name.

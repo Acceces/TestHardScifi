@@ -24,7 +24,7 @@ const HELP_ROWS := [
 	["Mouse", "Steer the nose"],
 	["LMB (hold)", "Face target and charge the railgun; double-click locks facing"],
 	["RMB", "Match target velocity: hold, or double-click to lock (Shift unlocks)"],
-	["1 / 2 / 3", "Abilities (interceptors, flares, swarm)"],
+	["@abilities", "Abilities: cells, then countermeasure"],
 	["T", "Next target"],
 	["C", "Camera mode: LOCK on target / FREE (mouse-aim)"],
 	["Alt (FREE)", "Look around without steering"],
@@ -47,7 +47,7 @@ var _center_panel: HudPanel
 var _warn_state: Dictionary = {}
 ## Event lines seen recently (key -> {t0 msec, frame}) for their one-time accent flash.
 var _event_seen: Dictionary = {}
-## Last seen values (key -> {v, t0 msec}) for change flashes on Integrity, APS and ability chips.
+## Last seen values (key -> {v, t0 msec}) for change flashes on Integrity and ability chips.
 var _change_seen: Dictionary = {}
 var _last_target: Ship
 var _target_anim := 1.0
@@ -125,7 +125,13 @@ func _draw_help_panel(c: Control, full: Vector2) -> void:
 	UiStyle.draw_label(c, Vector2(UiStyle.PADDING, 19), "F1", UiStyle.TEXT_MUTED, HORIZONTAL_ALIGNMENT_RIGHT, full.x - UiStyle.PADDING * 2.0)
 	var y := UiStyle.HEADER_HEIGHT + UiStyle.PADDING + 14.0
 	for row: Array in HELP_ROWS:
-		UiStyle.draw_label(c, Vector2(UiStyle.PADDING, y), row[0])
+		var keys := String(row[0])
+		if keys == "@abilities":
+			var names: Array = []
+			for i in Ability.KEYS:
+				names.append(Controls.action_text("ability_%d" % (i + 1)))
+			keys = " / ".join(names)
+		UiStyle.draw_label(c, Vector2(UiStyle.PADDING, y), keys)
 		UiStyle.draw_text(c, Vector2(UiStyle.PADDING + 140, y), row[1], UiStyle.TEXT, 12)
 		y += 20.0
 
@@ -284,7 +290,7 @@ func _draw_markers(c: Control) -> void:
 			_diamond(c, sp, 5.0, col)
 			UiStyle.draw_label(c, sp + Vector2(10, 4), s.display_name, Color(UiStyle.HOSTILE.lerp(UiStyle.TEXT, 0.4), 0.85))
 
-	for pr in battle.projectiles:
+	for pr in battle.missiles:
 		if not pr.alive or not pr.is_missile:
 			continue
 		var mp: Variant = _project(pr.global_position)
@@ -429,7 +435,7 @@ func _draw_spectator(c: Control) -> void:
 		_stext(c, v + Vector2(-80, -r - 14.0), s.display_name, col.lerp(UiStyle.TEXT_STRONG, 0.3), 11, true, HORIZONTAL_ALIGNMENT_CENTER, 160)
 		if s.alive:
 			UiStyle.draw_bar(c, Rect2(v + Vector2(-30, r + 10.0), Vector2(60, 3)), s.integrity / s.hull.max_integrity, UiStyle.health_color(s.integrity / s.hull.max_integrity))
-	for pr in battle.projectiles:
+	for pr in battle.missiles:
 		if not pr.alive or not pr.is_missile:
 			continue
 		var mp: Variant = _project(pr.global_position)
@@ -526,7 +532,7 @@ func _gauge(c: Control, center: Vector2, radius: float, start: float, span: floa
 ## Minimal mirrored halves (2026-12-07): your ship left of the ring, the target right, each
 ## the mirror of the other, and text only for what needs a decision. The ring arcs carry the
 ## constant values (Integrity, per side); each half shows a name, Integrity as
-## one number, APS pips, an event list that appears only when something happens, and a row of
+## one number, an event list that appears only when something happens, and a row of
 ## ability chips. The centre shows range and closing, warnings above, tags only while on.
 const HALF_IN := RING_R + RING_GAP          # inner edge of a half's columns (134)
 const HALF_W := 300.0
@@ -619,12 +625,12 @@ func _draw_half(c: Control, ctr: Vector2, s: Ship, side: float) -> void:
 	var align := HORIZONTAL_ALIGNMENT_RIGHT if mine else HORIZONTAL_ALIGNMENT_LEFT
 	var x0 := edge - HALF_W if mine else edge
 	var name_col := UiStyle.FRIENDLY.lerp(UiStyle.TEXT, 0.3) if mine else UiStyle.ACCENT_TEXT
-	# Name, then Integrity as one number (colour follows health), then APS pips.
+	# Name, then Integrity as one number (colour follows health). (APS pips removed with APS, 2026-12-09.)
 	_stext(c, Vector2(x0, ctr.y - 34.0), s.display_name, name_col, 10, true, align, HALF_W)
 	var int_r := s.integrity / s.hull.max_integrity
 	var int_txt := UiStyle.fmt_int(s.integrity)
 	var int_col := UiStyle.health_color(int_r).lerp(UiStyle.TEXT_STRONG, 0.35)
-	# Integrity, APS and ability chips (both halves) flash the accent colour once when they
+	# Integrity and ability chips (both halves) flash the accent colour once when they
 	# change (a hit, a charge spent or back, an ability used or ready again). User, 2026-12-07.
 	var f_int := _flash_change("%s|int" % s.get_instance_id(), int(ceilf(s.integrity)))
 	if f_int > 0.0:
@@ -632,19 +638,9 @@ func _draw_half(c: Control, ctr: Vector2, s: Ship, side: float) -> void:
 		c.draw_rect(Rect2((edge - iw - 6.0) if mine else (edge - 2.0), ctr.y - 28.0, iw + 8.0, 24.0), Color(UiStyle.ACCENT, 0.35 * f_int), true)
 		int_col = int_col.lerp(UiStyle.ACCENT_TEXT.lerp(Color.WHITE, 0.3), f_int)
 	_stext(c, Vector2(x0, ctr.y - 10.0), int_txt, int_col, 20, false, align, HALF_W)
-	var n := s.hull.aps_charges
-	var f_aps := _flash_change("%s|aps" % s.get_instance_id(), int(s.aps))
-	if f_aps > 0.0:
-		var pw := n * 11.0 + 4.0
-		c.draw_rect(Rect2((edge - pw) if mine else (edge - 3.0), ctr.y - 1.0, pw, 13.0), Color(UiStyle.ACCENT, 0.35 * f_aps), true)
-	for i in n:
-		var k := i if not mine else n - 1 - i
-		var px := (edge - 8.0 - k * 11.0) if mine else (edge + 1.0 + k * 11.0)
-		var r := Rect2(px, ctr.y + 2.0, 7.0, 7.0)
-		if s.aps >= float(i + 1):
-			c.draw_rect(r, UiStyle.COVER.lerp(UiStyle.ACCENT_TEXT, f_aps), true)
-		else:
-			c.draw_rect(r, UiStyle.TEXT_FAINT.lerp(UiStyle.ACCENT_TEXT, f_aps), false, 1.0)
+	# Engine module, readable on both halves (docs/modules.md).
+	if s.engine:
+		_stext(c, Vector2(x0, ctr.y + 8.0), s.engine.short_name, UiStyle.TEXT_MUTED, 9, true, align, HALF_W)
 	# Events: only what needs a decision (below the chip column). A new one flashes the accent
 	# colour once, like the warnings.
 	var y := ctr.y + 52.0
@@ -663,7 +659,7 @@ func _draw_half(c: Control, ctr: Vector2, s: Ship, side: float) -> void:
 	var cx := (edge - CHIP_GAP - CHIP_W) if mine else (edge + CHIP_GAP)
 	var cy := ctr.y - 44.0
 	for i in s.abilities.size():
-		_ability_chip(c, Rect2(cx, cy, CHIP_W, CHIP_H), s.abilities[i], ("%d " % (i + 1)) if mine else "", mine)
+		_ability_chip(c, Rect2(cx, cy, CHIP_W, CHIP_H), s.abilities[i], (Controls.action_text("ability_%d" % (i + 1)) + " ") if mine else "", mine)
 		cy += CHIP_H + 4.0
 
 

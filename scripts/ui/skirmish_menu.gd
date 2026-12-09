@@ -37,21 +37,32 @@ var _picker: PopupMenu
 var _picker_hid := ""
 var _cards: Dictionary = {}        # hardpoint id -> ConsoleCard
 var _hp_sizes: Dictionary = {}     # hardpoint id -> WeaponDef.Size index
-## Ability slots (docs/abilities.md): slot index -> OptionButton; option index -> ability id.
+## Module slots (docs/modules.md): group -> [OptionButton per slot]; group -> option ids.
+var _module_opts: Dictionary = {}
+var _module_ids: Dictionary = {}
+## Profile values that modules change: caption -> value Label.
+var _profile_vals: Dictionary = {}
+## Ability slots (docs/abilities.md), in key order: the picker, its option ids, its category.
 var _ability_opts: Array[OptionButton] = []
-var _ability_ids: Array = [""]
+var _ability_ids: Array = []
+var _ability_cats: Array[String] = []
+## Ability key buttons (index = key slot), the category sections showing their keys
+## ([section, first key, count]), and the key slot waiting for a new binding (-1 = none).
+var _key_buttons: Array[Button] = []
+var _key_sections: Array = []
+var _capturing := -1
 
 
 ## Blank slate: nothing fitted, no enemies (the starting menu state).
 static func default_config() -> Dictionary:
 	return {"hull": "harrow", "loadout": {}, "pd_modes": {}, "enemies": {},
-		"abilities": Ability.DEFAULT_LOADOUT.duplicate()}
+		"abilities": {}}
 
 
 ## The hull's default loadout in a duel against the Rival, for --autostart tests.
 static func test_config() -> Dictionary:
 	var hull := GameDB.get_hull("harrow")
-	return {"hull": "harrow", "loadout": hull.default_loadout.duplicate(), "pd_modes": default_pd(hull, hull.default_loadout), "enemies": {"rival": 1}, "abilities": Ability.DEFAULT_LOADOUT.duplicate()}
+	return {"hull": "harrow", "loadout": hull.default_loadout.duplicate(), "pd_modes": default_pd(hull, hull.default_loadout), "enemies": {"rival": 1}, "abilities": {}}
 
 
 static func default_pd(hull: HullDef, loadout: Dictionary) -> Dictionary:
@@ -64,6 +75,7 @@ static func default_pd(hull: HullDef, loadout: Dictionary) -> Dictionary:
 
 
 func _ready() -> void:
+	Controls.bindings_changed.connect(_refresh_keys)
 	theme = UiStyle.theme()
 	# Parent is a plain Node, so anchors have nothing to stretch against: size to the viewport.
 	size = get_viewport_rect().size
@@ -128,6 +140,16 @@ func _build_ship_panel() -> ConsolePanel:
 	_field(grid, "Turn accel", "%s°/s²" % UiStyle.fmt_int(h.turn_accel), Tooltips.compose("How fast the hull starts and stops a turn.", [], ["To change course, turn the nose and burn"]))
 	_field(grid, "Turn rate", "%s°/s" % UiStyle.fmt_int(h.max_turn_rate), Tooltips.compose("Fastest rotation of the hull.", [], ["Angular acceleration %s°/s²" % UiStyle.fmt_int(h.turn_accel)]))
 
+	# Modules (docs/modules.md): one picker per fixed slot; the profile above follows them.
+	var mod_section := ConsoleSection.new("Modules")
+	vb.add_child(mod_section)
+	var fitted_mods: Dictionary = config.get("modules", {})
+	for group: String in h.module_slots:
+		var ids: Array = fitted_mods.get(group, h.default_modules.get(group, []))
+		for i in int(h.module_slots[group]):
+			vb.add_child(_module_row(group, i, String(ids[i]) if i < ids.size() else ""))
+	_update_profile()
+
 	_hardpoint_section = ConsoleSection.new("Hardpoints")
 	vb.add_child(_hardpoint_section)
 	var loadout: Dictionary = config.get("loadout", {})
@@ -135,67 +157,179 @@ func _build_ship_panel() -> ConsolePanel:
 	for hp: Dictionary in h.hardpoints:
 		vb.add_child(_hardpoint_row(hp, String(loadout.get(hp["id"], "")), bool(pd_modes.get(hp["id"], false))))
 
-	var ab_section := ConsoleSection.new("Abilities")
-	ab_section.set_count("KEYS 1-%d" % Ability.SLOTS)
-	vb.add_child(ab_section)
-	var fitted: Array = config.get("abilities", Ability.DEFAULT_LOADOUT)
-	var seen: Array = []
-	for i in Ability.SLOTS:
-		var aid := String(fitted[i]) if i < fitted.size() else ""
-		# No duplicates (2026-12-07): a repeat from an older config starts empty.
-		if seen.has(aid):
-			aid = ""
-		seen.append(aid)
-		vb.add_child(_ability_row(i, aid))
-	_sync_ability_opts()
+	# Ability slots by category (2026-12-09): one section each, keys numbered across them.
+	var fitted: Dictionary = config.get("abilities", {})
+	var key := 0
+	for cat: Dictionary in Ability.CATEGORIES:
+		var cid: String = cat["id"]
+		var n := int(h.ability_slots.get(cid, 0))
+		if n <= 0:
+			continue
+		var sec := ConsoleSection.new(String(cat["name"]))
+		_key_sections.append([sec, key, n])
+		Tooltips.attach(sec, Tooltips.compose(String(cat["desc"])))
+		vb.add_child(sec)
+		var ids: Array = fitted.get(cid, h.default_abilities.get(cid, []))
+		for i in n:
+			if key >= Ability.KEYS:
+				break
+			vb.add_child(_ability_row(cid, i, n, key, String(ids[i]) if i < ids.size() else ""))
+			key += 1
+	_refresh_keys()
 	return panel
 
 
-## One ability slot: its key and a picker. docs/abilities.md.
-func _ability_row(slot: int, ability_id: String) -> ConsoleCard:
+## One module slot: the group's name and a picker of its modules. docs/modules.md.
+func _module_row(group: String, slot: int, module_id: String) -> ConsoleCard:
 	var card := ConsoleCard.new(UiStyle.ACCENT)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	card.add_child(row)
-	var key := UiStyle.caps_label("SLOT  %d" % (slot + 1), 11, UiStyle.TEXT_STRONG, false)
+	var key := UiStyle.caps_label(group.replace("_", " ") + ("  %d" % (slot + 1) if int(_hull.module_slots[group]) > 1 else ""), 11, UiStyle.TEXT_STRONG, false)
 	key.custom_minimum_size = Vector2(96, 0)
 	key.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	Tooltips.attach(key, Tooltips.compose("In-battle ability slot.", [], ["Key %d activates it" % (slot + 1), "Each ability has a cooldown"]))
 	row.add_child(key)
 	var opt := OptionButton.new()
 	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	opt.fit_to_longest_item = false
 	UiStyle.style_dropdown(opt)
-	if _ability_ids.size() == 1:
-		for aid: String in Ability.DEFS:
-			_ability_ids.append(aid)
-	opt.add_item("Empty slot")
-	for i in range(1, _ability_ids.size()):
-		opt.add_item(String(Ability.DEFS[_ability_ids[i]]["name"]))
-	opt.select(maxi(_ability_ids.find(ability_id), 0))
+	var ids: Array = []
+	for m: ModuleDef in GameDB.modules_in_group(group):
+		ids.append(m.id)
+		opt.add_item(m.display_name)
+	_module_ids[group] = ids
+	opt.select(maxi(ids.find(module_id), 0))
 	opt.item_selected.connect(func(_i: int) -> void:
-		_sync_ability_opts()
+		_update_profile()
 		_refresh_all())
 	row.add_child(opt)
-	_ability_opts.append(opt)
+	if not _module_opts.has(group):
+		_module_opts[group] = []
+	(_module_opts[group] as Array).append(opt)
 	return card
 
 
-## Each ability fits one slot only: grey it out in the other slots' pickers.
-func _sync_ability_opts() -> void:
-	for opt in _ability_opts:
-		for i in range(1, opt.item_count):
-			var taken := false
-			for other in _ability_opts:
-				if other != opt and other.selected == i:
-					taken = true
-			opt.set_item_disabled(i, taken)
+func _current_modules() -> Dictionary:
+	var out := {}
+	for group: String in _module_opts:
+		var ids: Array = []
+		for opt: OptionButton in _module_opts[group]:
+			ids.append(String(_module_ids[group][opt.selected]))
+		out[group] = ids
+	return out
 
 
-func _current_abilities() -> Array:
-	var out: Array = []
-	for opt in _ability_opts:
-		out.append(String(_ability_ids[opt.selected]))
+## The profile values with the chosen modules applied, and each picker's tooltip.
+func _update_profile() -> void:
+	var h: HullDef = _hull.duplicate()
+	for group: String in _module_opts:
+		for opt: OptionButton in _module_opts[group]:
+			var m := GameDB.get_module(String(_module_ids[group][opt.selected]))
+			if m == null:
+				continue
+			for k: Variant in m.hull_overrides:
+				h.set(String(k), m.hull_overrides[k])
+			Tooltips.attach(opt, Tooltips.compose(m.description, Array(m.pros), [], Array(m.cons)))
+	var vals := {"Main drive": "%s m/s²" % UiStyle.fmt_int(h.main_accel), "RCS": "%s m/s²" % UiStyle.fmt_int(h.rcs_accel),
+		"Turn accel": "%s°/s²" % UiStyle.fmt_int(h.turn_accel), "Turn rate": "%s°/s" % UiStyle.fmt_int(h.max_turn_rate)}
+	for cap: String in vals:
+		if _profile_vals.has(cap):
+			(_profile_vals[cap] as Label).text = vals[cap]
+
+
+## One ability slot of category `cid`: its key and a picker of that category's abilities (the
+## same one may fill several slots). docs/abilities.md.
+func _ability_row(cid: String, slot: int, slots: int, key_i: int, ability_id: String) -> ConsoleCard:
+	var card := ConsoleCard.new(UiStyle.ACCENT)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	card.add_child(row)
+	# Key button (2026-12-09, user): click, then press the new key; Esc cancels; right-click resets.
+	var kb := Button.new()
+	kb.custom_minimum_size = Vector2(56, 0)
+	kb.focus_mode = Control.FOCUS_NONE
+	kb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	kb.pressed.connect(func() -> void: _start_capture(key_i))
+	kb.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT:
+			_capturing = -1
+			Controls.reset("ability_%d" % (key_i + 1)))
+	Tooltips.attach(kb, Tooltips.compose("The key that fires this slot.", [], ["Click, then press a key or mouse button (Esc cancels)", "Right-click: back to the default", "Slots may share a key: one press fires them all"]))
+	row.add_child(kb)
+	_key_buttons.append(kb)
+	var cap := cid.trim_suffix("s").to_upper() + ("  %d" % (slot + 1) if slots > 1 else "")
+	var key := UiStyle.caps_label(cap, 11, UiStyle.TEXT_STRONG, false)
+	key.custom_minimum_size = Vector2(130, 0)
+	key.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	Tooltips.attach(key, Tooltips.compose("In-battle ability slot.", [], ["Each ability has a cooldown or charges"]))
+	row.add_child(key)
+	var opt := OptionButton.new()
+	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opt.fit_to_longest_item = false
+	UiStyle.style_dropdown(opt)
+	var ids := Ability.ids_in(cid)
+	for aid in ids:
+		opt.add_item(String(Ability.DEFS[aid]["name"]))
+	opt.select(maxi(ids.find(ability_id), 0))
+	opt.item_selected.connect(func(_i: int) -> void: _refresh_all())
+	row.add_child(opt)
+	_ability_opts.append(opt)
+	_ability_ids.append(ids)
+	_ability_cats.append(cid)
+	return card
+
+
+func _start_capture(key_i: int) -> void:
+	_capturing = key_i
+	_refresh_keys()
+
+
+## Key texts on the ability key buttons and the category sections ("KEYS 1, 2").
+func _refresh_keys(note := "") -> void:
+	for i in _key_buttons.size():
+		var b: Button = _key_buttons[i]
+		if i == _capturing:
+			b.text = "..."
+		else:
+			b.text = Controls.action_text("ability_%d" % (i + 1))
+	for e: Array in _key_sections:
+		var names: Array = []
+		for k in range(int(e[1]), int(e[1]) + int(e[2])):
+			names.append(Controls.action_text("ability_%d" % (k + 1)))
+		(e[0] as ConsoleSection).set_count(note if note != "" else ("KEY " if names.size() == 1 else "KEYS ") + ", ".join(names))
+
+
+## While a key button waits for input: the next key or mouse button becomes its binding.
+func _input(event: InputEvent) -> void:
+	if _capturing < 0 or not Controls.capturable(event):
+		return
+	get_viewport().set_input_as_handled()
+	var key_i := _capturing
+	_capturing = -1
+	if event is InputEventKey and (event as InputEventKey).physical_keycode == KEY_ESCAPE:
+		_refresh_keys()
+		return
+	var clash: String = Controls.bind("ability_%d" % (key_i + 1), event)
+	if clash != "":
+		_refresh_keys("TAKEN: " + clash.to_upper())
+		get_tree().create_timer(2.0).timeout.connect(func() -> void:
+			if is_instance_valid(self):
+				_refresh_keys())
+
+
+func _ability_id(i: int) -> String:
+	var ids: Array = _ability_ids[i]
+	return String(ids[_ability_opts[i].selected]) if not ids.is_empty() else ""
+
+
+## category -> [ability ids], in slot order (config["abilities"]).
+func _current_abilities() -> Dictionary:
+	var out := {}
+	for i in _ability_opts.size():
+		var cid: String = _ability_cats[i]
+		if not out.has(cid):
+			out[cid] = []
+		(out[cid] as Array).append(_ability_id(i))
 	return out
 
 
@@ -210,6 +344,7 @@ func _field(grid: GridContainer, caption: String, value: String, tooltip: String
 	v.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	box.add_child(v)
 	grid.add_child(box)
+	_profile_vals[caption] = v
 
 
 func _hardpoint_row(hp: Dictionary, weapon_id: String, pd_on: bool) -> ConsoleCard:
@@ -459,8 +594,9 @@ func _refresh_all() -> void:
 			opt.add_theme_color_override("font_color", UiStyle.TEXT_FAINT)
 			opt.tooltip_text = ""
 		_refresh_pd(hid)
-	for opt in _ability_opts:
-		var aid := String(_ability_ids[opt.selected])
+	for ai in _ability_opts.size():
+		var opt := _ability_opts[ai]
+		var aid := _ability_id(ai)
 		if aid == "":
 			opt.add_theme_color_override("font_color", UiStyle.TEXT_FAINT)
 			opt.tooltip_text = ""
@@ -517,4 +653,4 @@ func _current_config() -> Dictionary:
 	if _opponent != "":
 		enemies[_opponent] = 1
 	return {"hull": config.get("hull", "harrow"), "loadout": loadout, "pd_modes": pd,
-		"enemies": enemies, "abilities": _current_abilities()}
+		"enemies": enemies, "abilities": _current_abilities(), "modules": _current_modules()}

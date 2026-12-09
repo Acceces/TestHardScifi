@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/module_def.gd" id="1_md"]
+
+[resource]
+script = ExtResource("1_md")
+id = "coldgas"
+display_name = "Cold-gas Cluster"
+short_name = "COLD-GAS"
+group = "engine"
+description = "A small main drive and oversized cold-gas thruster clusters: jinks sideways without turning."
+pros = PackedStringArray("Strongest thrusters: 170 m/s² in any direction", "Dodges without turning the nose off target")
+cons = PackedStringArray("Weakest main drive: 280 m/s²", "Closing and opening range takes longer")
+hull_overrides = {"main_accel": 280.0, "rcs_accel": 170.0, "max_turn_rate": 80.0, "turn_accel": 170.0, "drive_color": Color(1, 0.72, 0.45, 1), "drive_haze_color": Color(1, 0.5, 0.35, 1), "rcs_jet_length": 13.0}
+plume_length = 0.45
+plume_width = 0.85
+drive_pitch = 0.85
+rcs_db = 5.0
+ai_dodge = "rcs"

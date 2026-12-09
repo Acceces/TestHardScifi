@@ -10,6 +10,8 @@ Pass after `--` (parsed in `scripts/main.gd`):
 | `--seed=N` | Fixed battle seed; with `--fixed-fps 30` a windowed run plays exactly the same battle as a headless one (screenshot a moment found headless) |
 | `--flee` | With `--autopilot`: the player ship burns straight away from its target at full thrust (missile pursuit test; pair with `--pd=cells` and no PD weapons) |
 | `--log` | Print one line of every ship's state every 2 s (I=integrity, H=heat, d=distance to player, then the AI intent and relative speed) |
+| `--cells=swarm,swarm` | Fit these abilities in the player's cell slots (`docs/abilities.md`) |
+| `--perf` | Print frame stats every 2 s: fps, frame avg / max, simulation time per frame (avg / max), draw calls, objects, nodes, projectiles and flares (with peaks), and render CPU / GPU time. Use a real window and `--disable-vsync` |
 | `--enemies=rival:2` | Override the enemy group for `--autostart` (more than one only for testing) |
 | `--screenshot=PATH` | Save a PNG of the window after `--shot-delay` seconds (default 5), then quit. Needs a real window, not `--headless` |
 | `--shot-delay=SEC` | See above |
@@ -47,6 +49,24 @@ godot --headless --path . --import
 ```
 
 UI check: `godot --path . -- --autostart --autopilot --show-help --pause-at=5 --screenshot=/tmp/hud.png --shot-delay=7`
+
+## Performance (2026-12-09)
+User report: FPS drops when many missiles, flares and rounds fly at once. Measured with
+`godot --disable-vsync --path . -- --autostart --autopilot --seed=3 --perf --quit-after=60`:
+- **Before:** at 400-550 projectiles the simulation alone took 40-60 ms a frame (14-25 fps),
+  almost all of it in `Projectile.collide`: every PD gun round scanned **every** projectile
+  (hundreds of other rounds) for missiles each step, so the cost grew with the square of the count.
+  Rendering was ~3 ms.
+- **Fix:** `Battle.missiles` holds just the missiles of `projectiles` (same order; appended in
+  `spawn_projectile`, pruned with `projectiles`, rebuilt by `SimSnapshot.restore`). PD rounds,
+  `pd_candidates`, `missiles_targeting`, `interceptor_target`, `deploy_flares`, the AI's missile
+  scans and the HUD's missile markers loop over it. Projectile meshes are shared per size
+  (`Projectile._shared_box`, one `QuadMesh`) instead of built per round.
+- **After:** the same fight peaks at ~530 projectiles with the simulation at ~6 ms and
+  80-85 fps at the worst point (was 14). Replay + rewind tests MATCH.
+- Remaining costs if it drops again: ~2.5 ms in `Projectile.move` (mostly `orient_now`, visual),
+  ~1000-1400 draw calls (one MeshInstance per tracer / dot / missile body; a MultiMesh per weapon
+  would cut that).
 
 ## Known quirks
 - `--screenshot` captures the main viewport, including the HUD.

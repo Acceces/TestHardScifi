@@ -148,6 +148,7 @@ static func restore(b: Battle, snap: Dictionary) -> void:
 			p.alive = false
 			p.queue_free()
 	b.projectiles.clear()
+	b.missiles.clear()
 	for d in b.decoys:
 		if is_instance_valid(d):
 			d.alive = false
@@ -173,6 +174,8 @@ static func restore(b: Battle, snap: Dictionary) -> void:
 		if p.missed and p._body:
 			p._body.material_override = Fx.hull_material(Color(0.32, 0.32, 0.33))
 		b.projectiles.append(p)
+		if p.is_missile:
+			b.missiles.append(p)
 	for k: String in snap["decoys"]:
 		var d: Decoy = obj_of[k]
 		var pos: Vector3 = (xf[k] as Transform3D).origin

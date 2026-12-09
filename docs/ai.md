@@ -50,6 +50,10 @@ RCS thrust, desired orientation, aim point); it has no extra powers.
    six seeds the first swarm now came at 15-48 s and interceptors at 8-23 s.)
 
 ## Tactics (`PilotProfile.tactics`, 2026-12-07)
+(2026-12-09: the railgun dodge and cranking now depend on the ship's **engine module**
+(`ModuleDef.ai_dodge`, `docs/modules.md`): Torch cranks and burns along the nose as below, Vector
+swings onto the dodge line and burns, Cold-gas jinks sideways on its thrusters; only Torch
+cranks. APS was removed, so flare / interceptor thresholds use `PD_HANDLES` = 1.)
 (2026-12-08: heat, the Jammer, Coolant and Overclock were removed; the AI's heat ceiling,
 jammed-missile burn dodges, Jammer-aware missile holding and coolant / overclock use went with
 them. Mentions below are history.)
@@ -113,8 +117,8 @@ the fights ending at 33-160 Integrity.
 ## Opponents
 | Opponent | Hull | Loadout | Pilot |
 |---|---|---|---|
-| Rival | Harrow (160 Integrity, the player's model) | railgun, two autocannons (PD; ventral was flak until 2026-12-08), Missiles; abilities interceptors / flares / swarm | Ace |
-| **Wildcard** (2026-12-07) | Harrow | **random every battle**: a weapon for each hardpoint from whatever fits it (railgun only on the spinal), PD modes as those weapons default, 3 distinct abilities (`EnemyDef.randomized`, `roll_kit`) | Ace (style rolled too) |
+| Rival | Harrow (160 Integrity, the player's model) | railgun, two autocannons (PD; ventral was flak until 2026-12-08), Missiles; cells by pilot (one interceptor rack + one swarm for its versatile pilot) + flares | Ace |
+| **Wildcard** (2026-12-07) | Harrow | **random every battle**: a weapon for each hardpoint from whatever fits it (railgun only on the spinal), PD modes as those weapons default, a random ability per slot, repeats allowed (two swarms, two interceptor racks; `EnemyDef.randomized`, `roll_kit`) | Ace (style rolled too) |
 
 The Wildcard's kit roll uses its own RNG seeded from the battle seed (`Battle._spawn_enemies`),
 so a replay rolls the same kit; it prints at battle start (`[Battle] WILDCARD-1 kit: ...`).

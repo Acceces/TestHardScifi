@@ -10,7 +10,6 @@ high-quality preview of each (`source/fs_<id>.ogg`), cut, filtered and normalise
 | [162260](https://freesound.org/s/162260/) | Railgun - Extremely LOUD Cannon | qubodup | `railgun_shot` |
 | [785400](https://freesound.org/s/785400/) | Railgun_ChargeLoop | BaggoNotes | `railgun_charge` |
 | [163119](https://freesound.org/s/163119/) | Navy MK 15 Phalanx CIWS Anti-Air Fast Burst | qubodup | `autocannon_loop`, `autocannon_tail` |
-| [854478](https://freesound.org/s/854478/) | 120mm Mortar Shell Shot 2 | qubodup | `aps_zap` (user's pick, 2026-12-08) |
 | [398213](https://freesound.org/s/398213/) | CAS Missile Launching | morganpurkis | `missile_launch`, `interceptor_launch`, `swarm_launch` |
 | [803852](https://freesound.org/s/803852/) | Rocket launch | Sanderboah | `drive_ignite`, `drive_loop`, `drive_shutdown` (user's pick, 2026-12-08) |
 | [131302](https://freesound.org/s/131302/) | release_air_pffft | reg7783 | `rcs_puff` |
@@ -26,7 +25,7 @@ high-quality preview of each (`source/fs_<id>.ogg`), cut, filtered and normalise
 `ship_explosion`: `source/user_ship_explosion.wav`, supplied by the user (2026-12-08); its source
 and licence are the user's.
 
-Downloaded but not used yet (alternates): 187767 Cannon Shot (qubodup; the flak shot, removed with flak 2026-12-08), 855899 Signal Jammer Sound Interference, 881270 Weapon Overheat Vent, 832414 Factory Warning Buzzer (the jammer, coolant and overheat sounds, removed with those features 2026-12-08), 399853 Warship Main Battery Opening Fire (morganpurkis;
+Downloaded but not used yet (alternates): 854478 120mm Mortar Shell Shot 2 (qubodup; the APS sound, removed with APS 2026-12-09), 187767 Cannon Shot (qubodup; the flak shot, removed with flak 2026-12-08), 855899 Signal Jammer Sound Interference, 881270 Weapon Overheat Vent, 832414 Factory Warning Buzzer (the jammer, coolant and overheat sounds, removed with those features 2026-12-08), 399853 Warship Main Battery Opening Fire (morganpurkis;
 the first flak shot), 189630 Spark (elliott.klein; the first APS sound), 881261 Railgun Shot (Qvantor), 155790
 shipboard_railgun (deleted user), 577604 Starship rail gun charge (LPHypeR), 854636 Looped 51
 Shot Machine Gun Burst (qubodup), 146770 Rocket Boost Engine Loop (qubodup), 171106 Rocket Flight

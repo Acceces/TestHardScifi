@@ -1,39 +1,50 @@
 class_name Ability
 extends RefCounted
-## An in-battle ability fitted in one of the ship's ability slots (loadout menu, keys 1-3).
+## An in-battle ability fitted in one of the ship's ability slots (loadout menu, keys 1-3). Slots
+## come in categories (2026-12-09, user): the hull says how many of each (HullDef.ability_slots),
+## each ability belongs to one category (DEFS "category"), and the same ability may fill several
+## slots of its category (two swarms, two interceptor racks).
 ## Activated by a controller writing Ship.ability_requests; Ship.tick runs it. See
 ## docs/abilities.md.
 
-## Slots per ship.
-const SLOTS := 3
+## Ability keys (ability_1 .. ability_3 in Controls): the most slots a ship can use for now.
+const KEYS := 3
+## Slot categories in key order: a ship's abilities are listed category by category.
+const CATEGORIES := [
+	{"id": "cells", "name": "Cells", "desc": "Launch cells: missiles fired as an ability, for attack or defence."},
+	{"id": "countermeasures", "name": "Countermeasures", "desc": "Spoof or confuse incoming weapons."},
+]
 
 ## id -> definition. `cooldown` starts at activation (it includes `duration`). Charge abilities
 ## also have `charges` (max) and `recharge` (seconds per charge); each use spends one and
 ## `cooldown` is only the gap between uses.
 const DEFS := {
 	"interceptors": {
+		"category": "cells",
 		"name": "Interceptors",
 		"short": "INTERCEPT",
 		"abbr": "INT",
 		"duration": 0.0,
-		"cooldown": 0.0,
+		"cooldown": 0.3,
 		"charges": 5,
 		"recharge": 9.0,
-		"desc": "Launches an interceptor at every incoming missile at once (one charge each).",
+		"desc": "Launches one interceptor at the nearest incoming missile; hold the key to keep launching (one every 0.3 s).",
 		"pros": ["5 charges, one interceptor each", "Always kills the missile it reaches"],
 		"cons": ["One charge back every 9 s", "Does nothing with no missile inbound"],
 	},
 	"swarm": {
+		"category": "cells",
 		"name": "Missile Swarm",
 		"short": "SWARM",
 		"abbr": "SWM",
 		"duration": 0.8,
 		"cooldown": 35.0,
 		"desc": "Ripples out a swarm of small missiles at the target.",
-		"pros": ["14 fast missiles in under a second: saturates APS, interceptors and point defense"],
+		"pros": ["14 fast missiles in under a second: saturates interceptors and point defense"],
 		"cons": ["12 damage each", "35 s cooldown"],
 	},
 	"flares": {
+		"category": "countermeasures",
 		"name": "Flares",
 		"short": "FLARES",
 		"abbr": "FLR",
@@ -46,7 +57,6 @@ const DEFS := {
 		"cons": ["One charge back every 20 s", "Only decoys missiles already in flight: wasted if fired before a wave is close"],
 	},
 }
-const DEFAULT_LOADOUT := ["interceptors", "flares", "swarm"]
 ## Missile Swarm: missiles per activation, launched SWARM_STEP s apart in pairs.
 const SWARM_COUNT := 14
 const SWARM_STEP := 0.1
@@ -117,13 +127,44 @@ func tick(dt: float) -> void:
 		charges = minf(charges + dt / float(def().get("recharge", 10.0)), float(max_charges()))
 
 
-static func list_from_ids(ids: Array) -> Array[Ability]:
+## Ability ids of one category, in DEFS order.
+static func ids_in(category: String) -> Array[String]:
+	var out: Array[String] = []
+	for aid: String in DEFS:
+		if String(DEFS[aid]["category"]) == category:
+			out.append(aid)
+	return out
+
+
+## A ship's abilities from its hull's slots and a configuration (category -> [ids], like
+## config["modules"]), category by category in CATEGORIES order (= key order). A category left out
+## of `config` uses the hull's defaults; ids of the wrong category and "" (empty slot) are skipped.
+static func list_for(hull: HullDef, config: Dictionary) -> Array[Ability]:
 	var out: Array[Ability] = []
-	var seen: Array[String] = []
-	for i in ids:
-		var s := String(i)
-		# No ability twice (2026-12-07): a repeat is dropped.
-		if DEFS.has(s) and out.size() < SLOTS and not seen.has(s):
-			seen.append(s)
-			out.append(Ability.new(s))
+	for cat: Dictionary in CATEGORIES:
+		var cid: String = cat["id"]
+		var n := int(hull.ability_slots.get(cid, 0))
+		var ids: Array = config.get(cid, hull.default_abilities.get(cid, []))
+		for i in mini(n, ids.size()):
+			var aid := String(ids[i])
+			if DEFS.has(aid) and String(DEFS[aid]["category"]) == cid and out.size() < KEYS:
+				out.append(Ability.new(aid))
+	return out
+
+
+## The cells an AI pilot takes (docs/ai.md): its own PilotProfile.cells if set, else by
+## temperament: aggression well above caution fills every cell slot with swarms, caution well
+## above aggression with interceptors, anything between mixes them (interceptors first).
+static func cells_for_pilot(pilot: PilotProfile, slots: int) -> Array:
+	if pilot != null and not pilot.cells.is_empty():
+		return Array(pilot.cells)
+	var lean := (pilot.aggression - pilot.caution) if pilot != null else 0.0
+	var out: Array = []
+	for i in slots:
+		if lean >= 0.25:
+			out.append("swarm")
+		elif lean <= -0.25:
+			out.append("interceptors")
+		else:
+			out.append("interceptors" if i % 2 == 0 else "swarm")
 	return out

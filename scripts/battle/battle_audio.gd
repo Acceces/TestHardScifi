@@ -18,6 +18,11 @@ var _rcs_cooldown := 0.0
 var _ignite: AudioStreamPlayer
 
 
+## The engine module's drive pitch (docs/modules.md): Torch 1.0, Vector higher, Cold-gas lower.
+func _drive_pitch(s: Ship) -> float:
+	return s.engine.drive_pitch if s.engine else 1.0
+
+
 ## Rewind: forget edges and running loops from the moment just left.
 func reset() -> void:
 	_prev.clear()
@@ -36,7 +41,7 @@ func sensors() -> bool:
 
 
 func muted() -> bool:
-	return battle.replay_check or battle.seeking or battle.paused or (battle.replay != null and (battle.replay_paused or battle.replay_speed > 3.0))
+	return Sfx.leaving or battle.replay_check or battle.seeking or battle.paused or (battle.replay != null and (battle.replay_paused or battle.replay_speed > 3.0))
 
 
 func _process(delta: float) -> void:
@@ -54,20 +59,24 @@ func _process(delta: float) -> void:
 	var burning := alive and v.drive_throttle > 0.02
 	var was := bool(_prev.get("drive", false))
 	if burning and not was:
-		_ignite = Sfx.play("drive_ignite", "Ship", -4.0, 1.0, 0.02)
+		_ignite = Sfx.play("drive_ignite", "Ship", -4.0, _drive_pitch(v), 0.02)
 	elif was and not burning:
 		Sfx.fade_out(_ignite, 0.06)
 		_ignite = null
-		Sfx.play("drive_shutdown", "Ship", -4.0, 1.0, 0.02)
+		Sfx.play("drive_shutdown", "Ship", -4.0, _drive_pitch(v), 0.02)
 	_prev["drive"] = burning
-	Sfx.loop("drive", "drive_loop", burning, "Ship", linear_to_db(0.35 + 0.65 * v.drive_throttle) - 4.0, 1.0, 0.9, 0.06)
-	# RCS: a puff when a translation burn starts.
+	Sfx.loop("drive", "drive_loop", burning, "Ship", linear_to_db(0.35 + 0.65 * v.drive_throttle) - 4.0, _drive_pitch(v), 0.9, 0.06)
+	# RCS: a puff when a translation burn starts, and a cold-gas hiss for as long as any
+	# thruster fires (translation or rotation), following how hard they fire (2026-12-09).
 	_rcs_cooldown -= delta
 	var rcs := alive and v.thrust_input.length() > 0.3
+	var rcs_db := v.engine.rcs_db if v.engine else 0.0
 	if rcs and not _prev.get("rcs", false) and _rcs_cooldown <= 0.0:
-		Sfx.play("rcs_puff", "Ship", -12.0, 1.0, 0.1)
+		Sfx.play("rcs_puff", "Ship", -12.0 + rcs_db, 1.0, 0.1)
 		_rcs_cooldown = 0.15
 	_prev["rcs"] = rcs
+	var hiss := alive and v.rcs_level > 0.05
+	Sfx.loop("rcs", "rcs_loop", hiss, "Ship", -16.0 + rcs_db + linear_to_db(0.3 + 0.7 * v.rcs_level), 1.0, 0.05, 0.12)
 	# Own guns: railgun charge (pitch rises with the charge), autocannon stream while firing.
 	var charge := -1.0
 	var stream := false
@@ -160,10 +169,6 @@ func ship_destroyed(ship: Ship) -> void:
 
 func pd_kill(pos: Vector3) -> void:
 	emit_at(pos, "pd_pop", -6.0, 1.0)
-
-
-func aps_kill(ship: Ship) -> void:
-	emit(ship, "aps_zap", -4.0)
 
 
 func ability_used(ship: Ship, id: String) -> void:

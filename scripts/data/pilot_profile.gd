@@ -45,6 +45,10 @@ extends Resource
 @export var jink_interval := Vector2(1.5, 3.0)
 @export var jink_strength := 0.6
 
+@export_group("Cells")
+## The cell abilities this pilot fits, one per slot (e.g. ["swarm", "swarm"]); empty = chosen by
+## temperament (Ability.cells_for_pilot, docs/ai.md).
+@export var cells: Array[String] = []
 @export_group("Weapons")
 ## Keep the nose on the target (spinal weapons). Otherwise it faces where it burns.
 @export var face_target := true

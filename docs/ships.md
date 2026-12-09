@@ -123,3 +123,9 @@ has a 30% chance to tear loose on its own (hulls with more than 4 parts). Every 
 Wrecks persist for the rest of the battle, stop while paused, and have no collision. The dead
 `Ship` node stays hidden but keeps coasting with its last velocity, so the camera's 0.5 s kill
 hold and the telescope (which keeps following the last viewed ship) stay centred on the wreck.
+
+## RCS jets (2026-12-09)
+Fore / aft RCS nozzles are canted out (60% sideways, 35% up / down with their side) so their
+jets read from the chase camera when translating forward or back; straight along the keel they
+were seen end-on and never showed (user). `Ship.rcs_level` (strongest jet, 0..1) drives the RCS
+hiss loop (`audio.md`).

@@ -17,6 +17,9 @@ extends RefCounted
 ##    burns in a straight line), and an aim point that wanders by the pilot's
 ##    aim error.
 
+## How many missiles at once the AI trusts its point defense (the autocannons) to handle; above
+## it, flares and interceptors (replaced APS charges in these decisions, 2026-12-09).
+const PD_HANDLES := 1
 ## Burn the main drive when the nose is within this of the wanted direction (cosine).
 const ALIGN_COS := 0.94
 ## After a main-drive manoeuvre, keep the nose on the target at least this long.
@@ -58,6 +61,8 @@ var _dodge_left := 0.0
 ## Tactics: this dodge burns the main drive along the CURRENT nose (it already points well off
 ## the threat's line), no turn.
 var _dodge_burn_nose := false
+## This dodge swings the nose onto the dodge line and burns (Vector engine: fast turning).
+var _dodge_turn := false
 ## Tactics: a railgun dodge armed to start at this battle time (the predicted shot), -1 = none.
 var _rail_dodge_at := -1.0
 var _rail_dodge_len := 0.0
@@ -156,7 +161,7 @@ func tick(dt: float) -> void:
 		if _dodge_burn_nose:
 			burn_dir = ship.forward()
 		# Already pointing roughly sideways? Add the main drive for a bigger sidestep.
-		elif ship.forward().dot(_dodge_dir) > 0.75:
+		elif _dodge_turn or ship.forward().dot(_dodge_dir) > 0.75:
 			burn_dir = _dodge_dir
 	elif _manoeuvring:
 		burn_dir = err.normalized()
@@ -175,7 +180,7 @@ func tick(dt: float) -> void:
 	ship.thrust_input = thrust.limit_length(1.0)
 
 	var face := dir
-	if burn_dir != Vector3.ZERO and _dodge_left <= 0.0:
+	if burn_dir != Vector3.ZERO and (_dodge_left <= 0.0 or _dodge_turn):
 		face = burn_dir
 	elif pilot.face_target:
 		for m in ship.mounts:
@@ -184,7 +189,8 @@ func tick(dt: float) -> void:
 				# Tactics: crank while the own railgun reloads (and there's time to swing back):
 				# nose ~55 deg off the line of fire, so a main-drive dodge is ready when the
 				# target's railgun fires.
-				if pilot.tactics and m.reload_left > 1.8 and _target_has_railgun(t):
+				# (Only with a big-drive engine: the others dodge by turning or on thrusters.)
+				if pilot.tactics and _engine_dodge() == "nose_burn" and m.reload_left > 1.8 and _target_has_railgun(t):
 					if _crank_side == Vector3.ZERO or absf(_crank_side.dot(dir)) > 0.3:
 						_crank_side = FireControl.perpendicular(dir).rotated(dir, rng.randf() * TAU)
 					face = (dir * 0.57 + (_crank_side - dir * _crank_side.dot(dir)).normalized() * 0.82).normalized()
@@ -261,7 +267,7 @@ func _evaluate_threats(dir_to_target: Vector3) -> void:
 					_dodge(dir_to_target)
 				_dodge_cooldown = DODGE_COOLDOWN
 				return
-	for p in battle.projectiles:
+	for p in battle.missiles:
 		if not p.alive or not p.is_missile or p.missed or p.target != ship:
 			continue
 		var id := p.uid
@@ -305,7 +311,7 @@ func _evaluate_threats_tactical(dir_to_target: Vector3) -> void:
 ## Live missiles homing on this ship that will arrive within `tti` seconds.
 func _imminent_missiles(tti: float) -> int:
 	var n := 0
-	for p in battle.projectiles:
+	for p in battle.missiles:
 		if not p.alive or not p.is_missile or p.missed or p.target != ship:
 			continue
 		var to_p := p.global_position - ship.global_position
@@ -322,11 +328,28 @@ func _target_has_railgun(t: Ship) -> bool:
 	return false
 
 
+## How this ship's engine dodges (ModuleDef.ai_dodge, docs/modules.md).
+func _engine_dodge() -> String:
+	return ship.engine.ai_dodge if ship.engine else "nose_burn"
+
+
+## The railgun dodge, by engine (docs/modules.md): Torch burns along a cranked nose, Vector swings
+## onto the dodge line and burns, Cold-gas slides sideways on its strong thrusters.
 func _start_rail_dodge() -> void:
 	var los := _rail_threat_dir
 	var nose_perp := ship.forward() - los * ship.forward().dot(los)
 	_dodge(los)
 	_dodge_left = _rail_dodge_len
+	var style := _engine_dodge()
+	if style == "turn_burn":
+		_dodge_turn = true
+		_dodge_dir = nose_perp.normalized() if nose_perp.length() > 0.2 else FireControl.perpendicular(los).rotated(los, rng.randf() * TAU)
+		# Time to swing onto the line too.
+		_dodge_left += 0.4
+		return
+	if style == "rcs":
+		_dodge_dir = FireControl.perpendicular(los).rotated(los, rng.randf() * TAU)
+		return
 	# Nose well off the line of fire: the main drive along the nose is mostly sideways.
 	if nose_perp.length() > 0.5:
 		_dodge_burn_nose = true
@@ -337,10 +360,11 @@ func _start_rail_dodge() -> void:
 
 
 ## Abilities (docs/abilities.md), checked every reaction_time:
-## - Flares when a wave is close: more missiles homing on it inside 6 km than it has whole APS
-##   charges (1 when below half Integrity), with dodge_chance;
-## - Interceptors only when the inbound wave inside 12 km is more than its APS can take (or a
-##   15% gamble otherwise), so it doesn't burn all five on the first missiles (2026-12-07);
+## - Flares when a wave is close: more missiles homing on it inside 6 km than its point defense
+##   handles alone (PD_HANDLES; any when below half Integrity), with dodge_chance;
+## - Interceptors only when the inbound wave inside 12 km is more than point defense handles (or
+##   a 15% gamble otherwise), so it doesn't burn all five on the first missiles (2026-12-07).
+##   (These thresholds counted APS charges until APS was removed, 2026-12-09.)
 ## - Missile Swarm on an opening (_swarm_opening), never before a random first moment
 ##   (_swarm_not_before, 6-20 s) and not into active flares (they'd decoy most of it); after a random patience window
 ##   (25-45 s since the last chance) it goes anyway. Before 2026-12-07 it swarmed within seconds
@@ -348,7 +372,7 @@ func _start_rail_dodge() -> void:
 func _use_abilities(t: Ship) -> void:
 	var close := 0
 	var near_unclaimed := 0
-	for p in battle.projectiles:
+	for p in battle.missiles:
 		if not p.alive or not p.is_missile or p.missed or p.target != ship:
 			continue
 		var d := p.global_position.distance_to(ship.global_position)
@@ -356,17 +380,17 @@ func _use_abilities(t: Ship) -> void:
 			close += 1
 		if d < 12000.0 and p.pd_claims < 1:
 			near_unclaimed += 1
-	var aps_whole := int(ship.aps)
+	var pd := PD_HANDLES
 	var hurt := ship.integrity < ship.hull.max_integrity * 0.5
 	if pilot.tactics:
 		# Flares decoy only what is in flight when they go up: wait until the wave is about to
-		# arrive (time to impact under 3 s) and is more than APS can stop, so a swarm gets the
+		# arrive (time to impact under 3 s) and is more than point defense can stop, so a swarm gets the
 		# whole spread.
-		if _imminent_missiles(3.0) > (0 if hurt else aps_whole) and rng.randf() < pilot.dodge_chance:
+		if _imminent_missiles(3.0) > (0 if hurt else pd) and rng.randf() < pilot.dodge_chance:
 			_request("flares")
-	elif close >= (1 if hurt else aps_whole + 1) and rng.randf() < pilot.dodge_chance:
+	elif close >= (1 if hurt else pd + 1) and rng.randf() < pilot.dodge_chance:
 		_request("flares")
-	if near_unclaimed > 0 and (near_unclaimed > aps_whole or hurt or rng.randf() < 0.15):
+	if near_unclaimed > 0 and (near_unclaimed > pd or hurt or rng.randf() < 0.15):
 		_request("interceptors")
 	# Flares only decoy missiles already in flight when they go up: older pilots wait them out,
 	# tactical ones swarm straight into spent flares.
@@ -381,14 +405,18 @@ func _use_abilities(t: Ship) -> void:
 			_swarm_patience = rng.randf_range(25.0, 45.0)
 
 
-## The target can't stop a swarm well right now: APS at 1 charge or less, interceptors nearly
-## out, or flares on cooldown.
+## The target can't stop a swarm well right now: interceptors nearly out, or flares on cooldown.
 func _swarm_opening(t: Ship) -> bool:
-	if t.aps < 2.0:
+	# Interceptor charges summed over its cell slots (it may carry two racks, or none).
+	var ints := 0.0
+	var has_ints := false
+	for a: Ability in t.abilities:
+		if a.id == "interceptors":
+			has_ints = true
+			ints += a.charges
+	if has_ints and ints < 2.0:
 		return true
 	for a: Ability in t.abilities:
-		if a.id == "interceptors" and a.charges < 2.0:
-			return true
 		if a.id == "flares" and not a.ready() and (pilot.tactics or not a.active()):
 			return true
 	return false
@@ -410,6 +438,7 @@ func _dodge(threat_dir: Vector3) -> void:
 	_dodge_dir = side.normalized()
 	_dodge_left = DODGE_TIME
 	_dodge_burn_nose = false
+	_dodge_turn = false
 	_dodge_cooldown = DODGE_COOLDOWN
 	_manoeuvring = false
 

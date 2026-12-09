@@ -28,10 +28,40 @@ exactly one per slot, so the Wildcard's ability roll always gives all three. The
 (jammer hum, overclock whine, coolant vent, overheat alarm) went too. The rows and the Jammer
 section below are kept as history.
 
-Three slots (`Ability.SLOTS`), chosen in the loadout menu (`config["abilities"]`; **no ability twice**
-since 2026-12-07: a pick already in another slot is greyed out in the dropdown, and
-`Ability.list_from_ids` drops repeats; default
-**interceptors / flares / swarm** since 2026-12-07), activated with **1 / 2 / 3**. Charge abilities (`charges`, `recharge` in `Ability.DEFS`) spend one
+## Slot categories (2026-12-09, user)
+Ability slots come in **categories**, like module groups (`modules.md`). The hull says how many
+slots of each it has (`HullDef.ability_slots`, defaults in `HullDef.default_abilities`); each
+ability belongs to one category (`Ability.DEFS[id]["category"]`, list in `Ability.CATEGORIES`):
+| Category | Harrow slots | Keys | Abilities | Default |
+|---|---|---|---|---|
+| **Cells** | 2 | 1, 2 | Interceptors, Missile Swarm | Interceptors, Missile Swarm |
+| **Countermeasures** | 1 | 3 | Flares (more to come; one option for now, user's call) | Flares |
+- **The same ability may fill several slots of its category** (the "no ability twice" rule of
+  2026-12-07 is gone): two cell slots means all swarm (two swarms, each with its own cooldown; a
+  second one fired mid-ripple adds its 14 missiles), all interceptors (two racks, 5 charges each)
+  or one of each. Cells are the offence-vs-defence choice.
+- Keys run across the categories in `Ability.CATEGORIES` order (cells first). **Key order changed:**
+  1 / 2 / 3 were interceptors / flares / swarm, now interceptors / swarm / flares. `Ability.KEYS`
+  (3) caps the slots a ship can use until more ability keys exist.
+- `config["abilities"]` is category -> [ids] (like `config["modules"]`; a category left out uses
+  the hull's defaults); `Ability.list_for(hull, config)` builds the ship's list in key order.
+  There is no empty slot any more.
+- Loadout menu: one section per category (`CELLS  KEYS 1-2`, `COUNTERMEASURES  KEY 3`), each slot
+  a picker of that category's abilities.
+- **AI:** an opponent's cells follow its pilot (`Ability.cells_for_pilot`): `PilotProfile.cells`
+  if set, else by temperament: aggression - caution >= 0.25 takes all swarms, <= -0.25 all
+  interceptors, otherwise one of each (every current pilot: one of each, so the Rival is
+  unchanged). `EnemyDef.abilities` (category -> ids) overrides it. The Wildcard rolls each slot
+  at random (repeats allowed). The AI's swarm-opening check sums the target's interceptor
+  charges over all its racks.
+- Debug: `--cells=swarm,swarm` fits the player's cells.
+- The ability keys are rebindable in the loadout menu (`controls.md`, 2026-12-09).
+- Future (user, 2026-12-09): more hull types with different slot counts, and slots bought in the
+  campaign. Undecided: whether charges and cooldowns stay per ability or become a shared cell
+  magazine per slot (kept per ability for now).
+
+History: three slots (`Ability.SLOTS`) until 2026-12-09, no ability twice since 2026-12-07,
+default **interceptors / flares / swarm**, activated with **1 / 2 / 3**. Charge abilities (`charges`, `recharge` in `Ability.DEFS`) spend one
 charge per use and refill one at a time; the HUD card shows `n / 5  +Ns`. A controller appends the slot index
 to `ability_requests`; `Ship._update_abilities` starts it if it's off cooldown (cooldown runs from
 activation and includes the duration). Requests are part of the replay frame.
@@ -44,7 +74,7 @@ the swarm) spends nothing.
 
 | Ability | Duration | Cooldown | Effect |
 |---|---|---|---|
-| **Interceptors** (2026-12-07) | — | 5 charges, one back every 9 s, **no gap between uses** (2026-12-08) | **Salvo** (2026-12-08, user): one press, or each tick while held, launches an interceptor at **every** incoming missile no interceptor has claimed yet, all at once, one charge each (`Ship._update_abilities`). A missile the guns are already shooting at still gets one (only an interceptor's claim blocks another, `Battle.interceptor_target`). An interceptor that reaches its missile (60 m proximity warhead) **always kills it** (2026-12-08; was 65%). It re-targets if its missile is destroyed first |
+| **Interceptors** (2026-12-07) | — | 5 charges, one back every 9 s, **0.3 s between uses** (2026-12-09; none 2026-12-08) | **One per press** (2026-12-09, user): a press launches one interceptor at the nearest incoming missile no interceptor has claimed yet; **holding** the key launches another every 0.3 s (the cooldown) while missiles are inbound and charges last (`Ship._update_abilities`). The AI launches one per decision (every reaction time) while its interceptor condition holds. (2026-12-08 to 12-09 it was a **salvo**: one press launched at every unclaimed incoming missile at once.) A missile the guns are already shooting at still gets one (only an interceptor's claim blocks another, `Battle.interceptor_target`). An interceptor that reaches its missile (60 m proximity warhead) **always kills it** (2026-12-08; was 65%). It re-targets if its missile is destroyed first |
 | **Jammer** (2026-12-07) | 20 s | 50 s | Missiles homing on the ship turn at 15% of their normal rate (see below): a sideways main-drive burn dodges them; holding course or RCS jinks don't |
 | **Missile Swarm** (2026-12-07) | 0.8 s | 35 s | Ripples out **14 small, fast missiles** (12 damage each, `data/weapons/swarm_missile.tres`, hidden) at the target in pairs 0.1 s apart: a burst that saturates APS, interceptors and flak |
 | **Flares** | 5 s | 3 charges, one back every 20 s (1 s between uses; 2026-12-07, was a 20 s cooldown) | Sprays ~44 decoys (`Decoy`): a burst of 8 on activation (the ones missiles get pulled onto), then 3 every 0.12 s for 1.4 s, fanned mostly backward and sideways at 120-300 m/s with a slight curl. Look (2026-12-07, like real flares): a hot point ~2 px across at any range (no bloom ball; they were far too bright in replays) with a thin fading trail drawn in the launching ship's frame, so the fan of arcs reads. Since 2026-12-08 (user) they burn **orange** (`Decoy.COLOR`) with bloom (glow energy 7, ~3 px point) and a small flickering **lens flare** each (`LensFlares`, strength 0.28, fading with the pellet); the deploy flash is orange too. **Distance fade** (2026-12-08, user: "very distracting when viewed from longer distances": ~44 blooming pellets merged into one glowing cloud far away): by metres per pixel at the pellet (`Decoy.NEAR_PX` 0.2 -> `FAR_PX` 1.0), the glow drops from energy 7 to 3.5 (over the 1.2 bloom threshold: a modest halo; 2 was too faint to tell from projectiles), the point shrinks from ~3 px to ~2 px, the trail dims to 50% and the lens flare drops to 30% (`Decoy.near_k`, `flare_k()`; user: keep "just a little bit of bloom and lens flare" far away). Each missile homing on the ship has a 70% chance to re-target a decoy; it passes it and misses (greys out, self-destructs). Flares no longer block launches at the ship (removed 2026-12-07, user; for a while they stopped every missile launcher and the swarm for 5 s). Interceptors and guns ignore decoyed missiles |

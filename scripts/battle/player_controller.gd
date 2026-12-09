@@ -117,11 +117,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			battle.camera.zoom(1.0 / 0.88)
 	else:
-		for i in Ability.SLOTS:
-			if event.is_action_pressed("ability_%d" % (i + 1)) and not ship.ability_requests.has(i):
-				ship.ability_requests.append(i)
-				if i < ship.abilities.size() and not ship.abilities[i].ready():
-					Sfx.play("denied", "Ui", -8.0, 1.0, 0.0)
+		# Several slots may share a key (2026-12-09): all of them are requested; "denied" only
+		# when none of them is ready.
+		var hit := false
+		var any_ready := false
+		for i in Ability.KEYS:
+			if event.is_action_pressed("ability_%d" % (i + 1)):
+				hit = true
+				if not ship.ability_requests.has(i):
+					ship.ability_requests.append(i)
+				if i < ship.abilities.size() and ship.abilities[i].ready():
+					any_ready = true
+		if hit and not any_ready:
+			Sfx.play("denied", "Ui", -8.0, 1.0, 0.0)
 
 
 func tick(dt: float) -> void:
@@ -148,7 +156,7 @@ func tick(dt: float) -> void:
 	ship.manual_fire = Input.is_action_pressed("nose_track")
 	# Held ability keys keep asking every step (2026-12-07): a cooldown ability fires the moment
 	# it is ready, and a charge ability (interceptors) spends a charge every time it can.
-	for i in Ability.SLOTS:
+	for i in Ability.KEYS:
 		if Input.is_action_pressed("ability_%d" % (i + 1)) and not ship.ability_requests.has(i):
 			ship.ability_requests.append(i)
 	var want_match := (Input.is_action_pressed("match_velocity") or _match_locked) and t != null

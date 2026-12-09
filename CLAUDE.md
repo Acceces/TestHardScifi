@@ -1,4 +1,4 @@
-# AGENT.md — TestHardScifi
+# CLAUDE.md — TestHardScifi
 
 Read this first, then the relevant file in `docs/`. **Keep docs current:** any change to
 code, data, controls or design decisions must update the matching doc in the same change
@@ -36,6 +36,13 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
 | `data/weapons|hulls|enemies/*.tres` | All tunable content |
 | `docs/` | Feature documentation (index: `docs/README.md`) |
 
+## Git (user rules)
+- **No Claude attribution, ever:** no `Co-Authored-By: Claude ...` trailer and no
+  "Generated with Claude Code" line in commit messages or PR descriptions. Commits are the
+  user's (`Acceces`). Also enforced by `.claude/settings.json` (`attribution` empty, no session
+  link). The history has none (checked 2026-12-09).
+- Commit or push only when the user asks ("commit and push").
+
 ## Conventions
 - Units: metres, seconds, m/s. Ship forward is **-Z**, up **+Y**.
 - Content ids are plain `String`s (not StringName) everywhere; dictionaries keyed by String.
@@ -57,9 +64,9 @@ so the global class cache is rebuilt (otherwise headless runs fail to resolve cl
 
 ## Current state (2026-12-05)
 Combat vertical slice: 1 hull (Harrow), one duel opponent (the Rival: a Harrow with a versatile pilot; Kite / Mauler / Harrier removed 2026-12-07),
-3 modules (railgun, autocannon, Missiles; flak removed 2026-12-08) and an APS shield; abilities include Interceptors (5 charges) and Missile Swarm (3 charges, `docs/aps.md`); duels are a frontline battle in the gap between the ships (`docs/frontline.md`),
-Integrity (fragile, glass cannon), point defense, APS, no heat (removed 2026-12-08), unlimited propellant in battle, Shift main drive only (no RCS), break-apart wrecks, nose tracking, telescope
-auto-fire (railgun included), ability slots (flares / coolant / overclock), all battle readouts in the overlay around the target (`docs/hud.md`; telescope removed), Expanse-style long-lens camera, AI, HUD.
+3 weapons (railgun, autocannon, Missiles; flak removed 2026-12-08), no APS (removed 2026-12-09); engine modules (`docs/modules.md`: Torch / Vector / Cold-gas); ability slots by category (2 Cells: Interceptors (5 charges) / Missile Swarm, repeats allowed; 1 Countermeasures: Flares; `docs/abilities.md`); duels are a frontline battle in the gap between the ships (`docs/frontline.md`),
+Integrity (fragile, glass cannon), point defense, no heat (removed 2026-12-08), unlimited propellant in battle, Shift main drive only (no RCS), break-apart wrecks, nose tracking, telescope
+auto-fire (railgun included), all battle readouts in the overlay around the target (`docs/hud.md`; telescope removed), Expanse-style long-lens camera, AI, HUD.
 UI restyled to the Field Console style with structured tooltips and transitions.
 Weapons auto-fire by hit odds; the railgun charges while LMB is held (LMB also faces the target; double-click locks facing); RMB = match velocity (hold or double-click to lock) (fire groups removed 2026-12-07).
 Sound effects since 2026-12-08 (`docs/audio.md`: Freesound CC0 + synthesised, built by `tools/sfx_build.py`). Not built yet: system damage, utility slot, map, meta progression, music. See `docs/roadmap.md`.

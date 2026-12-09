@@ -1,6 +1,14 @@
 extends Node
 ## Registers every input action in code so bindings live in one readable place.
 ## docs/controls.md mirrors this table — keep them in sync.
+## The ability keys can be rebound by the player (2026-12-09, loadout menu): REBINDABLE, saved
+## to SAVE_PATH and applied over these defaults at start.
+
+signal bindings_changed
+
+const SAVE_PATH := "user://controls.cfg"
+## Actions the player may rebind.
+const REBINDABLE := ["ability_1", "ability_2", "ability_3"]
 
 const KEYS := {
 	"main_drive": [KEY_SHIFT],
@@ -66,6 +74,69 @@ func _ready() -> void:
 		_ensure(action)
 		for button in MOUSE[action]:
 			InputMap.action_add_event(action, _mouse_event(button))
+	_load()
+
+
+## The first binding of `action` as short text ("1", "F", "M4"), "" if unbound.
+func action_text(action: String) -> String:
+	var evs := InputMap.action_get_events(action)
+	return event_text(evs[0]) if not evs.is_empty() else ""
+
+
+## Rebind `action` to `ev`. Rebindable actions may share a key (2026-12-09, user: several
+## abilities on one key fire together); a key any other action uses is refused. Returns "" when
+## bound, else the label of the action in the way.
+func bind(action: String, ev: InputEvent) -> String:
+	var want := event_to_dict(ev)
+	if want.is_empty():
+		return "?"
+	for other: String in InputMap.get_actions():
+		if other == action or other.begins_with("ui_") or REBINDABLE.has(other):
+			continue
+		for e in InputMap.action_get_events(other):
+			if event_to_dict(e) == want:
+				return label(other)
+	InputMap.action_erase_events(action)
+	InputMap.action_add_event(action, event_from_dict(want))
+	_save()
+	bindings_changed.emit()
+	return ""
+
+
+## Back to the default key(s) for one rebindable action.
+func reset(action: String) -> void:
+	var codes: Array = KEYS.get(action, [])
+	InputMap.action_erase_events(action)
+	for code in codes:
+		InputMap.action_add_event(action, _key_event(code))
+	_save()
+	bindings_changed.emit()
+
+
+func _save() -> void:
+	var cfg := ConfigFile.new()
+	for action: String in REBINDABLE:
+		var evs: Array = []
+		for e in InputMap.action_get_events(action):
+			evs.append(event_to_dict(e))
+		cfg.set_value("keys", action, evs)
+	cfg.save(SAVE_PATH)
+
+
+func _load() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) != OK:
+		return
+	for action: String in REBINDABLE:
+		var evs: Variant = cfg.get_value("keys", action, null)
+		if not evs is Array or (evs as Array).is_empty():
+			continue
+		InputMap.action_erase_events(action)
+		for d: Variant in evs:
+			if d is Dictionary:
+				var ev := event_from_dict(d)
+				if ev:
+					InputMap.action_add_event(action, ev)
 
 
 func label(action: String) -> String:

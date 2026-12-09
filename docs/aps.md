@@ -1,4 +1,11 @@
-# APS: active protection shield (back 2026-12-07)
+# APS: active protection shield (back 2026-12-07, removed 2026-12-09)
+
+**Removed 2026-12-09 (user).** It was a passive, automatic layer stacked on the PD autocannons,
+interceptors and flares (missiles rarely landed). Removed: `Battle._run_aps`, the hard-kill VFX
+(`spawn_aps_kill`) and sound (`aps_zap`), `Ship.aps`, the hull's `aps_*` fields, the HUD pips.
+The AI's flare / interceptor thresholds that counted APS charges now use
+`AIController.PD_HANDLES` (1: point defense handles one missile at a time); "target APS low"
+is no longer a swarm opening. Everything below is history.
 
 User request: **APS replaces the CIWS gun** and comes back as a simple shield: a refilling bar of
 **3 charges**, and **one charge shoots down one missile**. It is a ship system (every hull),

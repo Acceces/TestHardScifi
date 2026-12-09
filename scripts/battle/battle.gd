@@ -25,12 +25,18 @@ var debug_autopilot := false
 ## full thrust, to test that missiles run a fleeing ship down.
 var debug_flee := false
 var debug_log := false
+## --perf: print frame-time stats every 2 s (docs/debugging.md, performance).
+var debug_perf := false
+var _perf := {"t": 0.0, "n": 0, "sum": 0.0, "max": 0.0, "sim": 0.0, "simmax": 0.0, "peakp": 0, "peakd": 0}
 var debug_show_help := false
 ## Put the sun just off the initial view direction (lens flare checks).
 var debug_sun_ahead := false
 
 var ships: Array[Ship] = []
 var projectiles: Array[Projectile] = []
+## The missiles among `projectiles` (interceptors included), same order: PD rounds and the PD /
+## AI scans loop over these instead of every gun round (performance, 2026-12-09).
+var missiles: Array[Projectile] = []
 ## Decoy flares in flight (Flares ability).
 var decoys: Array[Decoy] = []
 ## Replay technical mode overlay (replays only).
@@ -88,6 +94,16 @@ var _rw_hold := 0.0
 ## Battle time shown while rewinding (-1 = not rewinding); rewind_speed for the HUD (0 = off).
 var _rw_t := -1.0
 var rewind_speed := 0.0
+## Smooth rewind (2026-12-09, user: "as smooth as the fast forward"): the shown state is the
+## nearest snapshot at or after _rw_t (the "base", taken at _rw_base_t), with every ship,
+## projectile and flare carried back along its velocity and acceleration by the difference
+## (visual only: on release the snapshot at or before _rw_t is restored and the replay catches up
+## to _rw_t in budgeted steps, _catchup_t). Base entries: [node, position, velocity, accel,
+## basis, angular velocity, age].
+var _rw_base: Array = []
+var _rw_base_t := -1.0
+var _catchup_t := -1.0
+const CATCHUP_BUDGET_MS := 25.0
 ## Next projectile serial number (Projectile.uid; saved in snapshots).
 var _next_uid := 0
 ## Debug (--rewind-test): replay to the end, rewind to the middle, replay to the end again; both
@@ -170,15 +186,22 @@ func _ready() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+func _exit_tree() -> void:
+	Projectile.clear_shared()
+
+
 func _process(delta: float) -> void:
 	var dt := minf(delta, 1.0 / 30.0)
 	# Effects advance by the simulation time stepped this frame (Fx.frame_dt, summed in
 	# _sim_step); this node processes before them (process_priority, _ready).
 	Fx.frame_dt = 0.0
+	var t0 := Time.get_ticks_usec()
 	if replay:
 		_replay_process(delta)
 	elif not paused:
 		_sim_step(dt)
+	if debug_perf:
+		_perf_frame(delta, float(Time.get_ticks_usec() - t0) / 1000.0)
 	Fx.observer_velocity = view().velocity
 	camera.update_camera(dt)
 	dust.follow = view()
@@ -210,10 +233,10 @@ func _replay_process(delta: float) -> void:
 			_rewind(delta)
 			return
 		if _rw_t >= 0.0:
-			_rw_t = -1.0
-			_rw_hold = 0.0
-			rewind_speed = 0.0
-			seeking = false
+			_end_rewind()
+		if _catchup_t >= 0.0:
+			_catch_up()
+			return
 	if replay_paused or _replay_done:
 		return
 	_replay_acc += delta * (1.0e6 if replay_check else replay_speed)
@@ -243,19 +266,97 @@ func _replay_process(delta: float) -> void:
 			get_tree().quit()
 
 
-## One frame of rewinding: move the shown time back, restore the latest snapshot at or before it.
+## One frame of rewinding: move the shown time back and show it (see _rw_base).
 func _rewind(delta: float) -> void:
 	seeking = true
+	_catchup_t = -1.0
 	_rw_hold += delta
 	rewind_speed = lerpf(2.0, REPLAY_FF_MAX, clampf(_rw_hold, 0.0, 1.0))
 	if _rw_t < 0.0:
 		_rw_t = elapsed
+		_rw_base_t = elapsed
+		_capture_rw_base()
 	_rw_t = maxf(_rw_t - delta * rewind_speed, 0.0)
+	# The nearest snapshot at or after the shown time, if closer than the current base.
 	var idx := int(floor(_rw_t / SNAP_EVERY))
-	while idx > 0 and not _snaps.has(idx):
+	for k in range(idx, idx + 3):
+		if not _snaps.has(k):
+			continue
+		var t: float = _snaps[k]["t"]
+		if t + 1e-6 < _rw_t:
+			continue
+		if t < _rw_base_t - 1e-6:
+			SimSnapshot.restore(self, _snaps[k])
+			_rw_base_t = t
+			_capture_rw_base()
+		break
+	_show_rewound(_rw_base_t - _rw_t)
+
+
+func _capture_rw_base() -> void:
+	_rw_base.clear()
+	for s in ships:
+		_rw_base.append([s, s.global_position, s.velocity, s.last_accel, s.global_basis, s.angular_velocity, INF])
+	for p in projectiles:
+		if p.alive:
+			_rw_base.append([p, p.global_position, p.velocity, p.accel if p.thrusting else Vector3.ZERO, p.global_basis, Vector3.ZERO, p.age])
+	for d in decoys:
+		if is_instance_valid(d) and d.alive:
+			_rw_base.append([d, d.global_position, d.velocity, Vector3.ZERO, d.global_basis, Vector3.ZERO, d.age])
+
+
+## Place everything `back` seconds before the base state (constant-acceleration motion; ships
+## also turn back by their angular velocity). Things launched after that moment are hidden.
+func _show_rewound(back: float) -> void:
+	elapsed = _rw_t
+	for e: Array in _rw_base:
+		var n: Node3D = e[0]
+		if not is_instance_valid(n):
+			continue
+		var pos: Vector3 = e[1] - (e[2] as Vector3) * back + (e[3] as Vector3) * (0.5 * back * back)
+		var w: Vector3 = e[5]
+		var b: Basis = e[4]
+		if w.length_squared() > 1e-8:
+			b = Basis(w.normalized(), -w.length() * back) * b
+		n.global_transform = Transform3D(b, pos)
+		var age: float = e[6]
+		if age != INF:
+			n.visible = age - back >= 0.0
+			if n is Decoy:
+				(n as Decoy).age = maxf(age - back, 0.0)
+		if n is Projectile:
+			(n as Projectile).orient_now()
+
+
+## Rewind released: go to the snapshot at or before the shown time, then catch up to it.
+func _end_rewind() -> void:
+	var target := _rw_t
+	_rw_t = -1.0
+	_rw_hold = 0.0
+	rewind_speed = 0.0
+	_rw_base.clear()
+	var idx := int(floor(target / SNAP_EVERY))
+	while idx > 0 and (not _snaps.has(idx) or float(_snaps[idx]["t"]) > target + 1e-6):
 		idx -= 1
-	if _snaps.has(idx) and absf(float(_snaps[idx]["t"]) - elapsed) > 0.0001:
+	if _snaps.has(idx):
 		SimSnapshot.restore(self, _snaps[idx])
+	_catchup_t = target
+	seeking = true
+
+
+## Step the replay up to _catchup_t, CATCHUP_BUDGET_MS of work per frame.
+func _catch_up() -> void:
+	var t0 := Time.get_ticks_usec()
+	while _replay_i < replay.dts.size() and elapsed + replay.dts[_replay_i] <= _catchup_t + 1e-6:
+		_sim_step(replay.dts[_replay_i])
+		var idx := int(floor(elapsed / SNAP_EVERY + 1e-6))
+		if not _snaps.has(idx):
+			_snaps[idx] = SimSnapshot.capture(self)
+		if Time.get_ticks_usec() - t0 > CATCHUP_BUDGET_MS * 1000.0:
+			return
+	_catchup_t = -1.0
+	_replay_acc = 0.0
+	seeking = false
 
 
 ## One simulation step. Player controls come from the controller, or from the recording in a
@@ -290,13 +391,15 @@ func _sim_step(dt: float) -> void:
 	for p in live:
 		if p.alive:
 			p.move(dt)
-	_run_aps(dt)
 	for p in live:
 		if p.alive:
 			p.collide(dt)
 	for i in range(projectiles.size() - 1, -1, -1):
 		if not projectiles[i].alive:
 			projectiles.remove_at(i)
+	for i in range(missiles.size() - 1, -1, -1):
+		if not missiles[i].alive:
+			missiles.remove_at(i)
 	_check_end()
 	if debug_log:
 		_debug_log(dt)
@@ -485,10 +588,10 @@ func _spawn_player() -> void:
 	player = Ship.new()
 	player.name = "Player"
 	player.is_player = true
-	player.setup(self, hull, config.get("loadout", hull.default_loadout), config.get("pd_modes", {}), PLAYER_TEAM, hull.display_name)
+	player.setup(self, hull, config.get("loadout", hull.default_loadout), config.get("pd_modes", {}), PLAYER_TEAM, hull.display_name, Ship.module_list(hull, config.get("modules", {})))
 	add_child(player)
 	player.auto_fire = true
-	player.abilities = Ability.list_from_ids(config.get("abilities", Ability.DEFAULT_LOADOUT))
+	player.abilities = Ability.list_for(hull, config.get("abilities", {}))
 	player.global_position = Vector3.ZERO
 	player.desired_basis = player.global_basis
 	ships.append(player)
@@ -521,10 +624,10 @@ func _spawn_enemies() -> void:
 			kit_rng.seed = hash([seed_value, "kit", n])
 			var kit := def.roll_kit(kit_rng)
 			var label := "%s-%d" % [def.display_name.to_upper(), n]
-			s.setup(self, def.hull, kit["loadout"], kit["pd_modes"], ENEMY_TEAM, label)
-			s.abilities = Ability.list_from_ids(kit["abilities"])
+			s.setup(self, def.hull, kit["loadout"], kit["pd_modes"], ENEMY_TEAM, label, Ship.module_list(def.hull, kit["modules"]))
+			s.abilities = Ability.list_for(def.hull, kit["abilities"])
 			if def.randomized:
-				print("[Battle] %s kit: %s | PD %s | abilities %s" % [label, str(kit["loadout"]), str(kit["pd_modes"]), str(kit["abilities"])])
+				print("[Battle] %s kit: %s | PD %s | abilities %s | modules %s" % [label, str(kit["loadout"]), str(kit["pd_modes"]), str(kit["abilities"]), str(kit["modules"])])
 			add_child(s)
 			var reach := maxf(_engage_range(player), _engage_range(s))
 			var dist := maxf(reach + SPAWN_MARGIN, reach * 1.06) if reach > 0.0 else ENEMY_SPAWN_DISTANCE
@@ -594,7 +697,7 @@ func pd_candidates(ship: Ship, mount: WeaponMount, skip_taken := true) -> Array:
 	var delay := mount.def.pd_launch_delay
 	var reach := INF if delay >= 0.0 else mount.def.pd_range
 	var use_claims := mount.def.kind == WeaponDef.Kind.MISSILE
-	for p in projectiles:
+	for p in missiles:
 		if not p.alive or not p.is_missile or p.missed or p.team == ship.team:
 			continue
 		# Check alive, not just validity: a removed projectile is freed at the end of the
@@ -634,7 +737,7 @@ func pd_candidates(ship: Ship, mount: WeaponMount, skip_taken := true) -> Array:
 ## system"): a missile is taken for `ship` if an interceptor already claims it (pd_claims) or
 ## another of its PD guns (autocannon) is engaging it. Every PD choice
 ## (gun picks, the Interceptors ability) prefers untaken missiles; guns fall back
-## to taken ones rather than idle (find_pd_target). APS is exempt.
+## to taken ones rather than idle (find_pd_target).
 func pd_taken(ship: Ship, p: Projectile, except: WeaponMount = null) -> bool:
 	if p.pd_claims >= 1:
 		return true
@@ -646,7 +749,7 @@ func pd_taken(ship: Ship, p: Projectile, except: WeaponMount = null) -> bool:
 
 func missiles_targeting(ship: Ship) -> int:
 	var n := 0
-	for p in projectiles:
+	for p in missiles:
 		if p.alive and p.is_missile and not p.missed and p.target == ship:
 			n += 1
 	return n
@@ -695,63 +798,17 @@ func spawn_projectile(def: WeaponDef, source: Ship, pos: Vector3, vel: Vector3, 
 	p.prev_position = pos
 	p.orient_now()
 	projectiles.append(p)
+	if p.is_missile:
+		missiles.append(p)
 	return p
 
-
-## APS (docs/aps.md): every ship with a whole charge destroys each hostile missile homing on it
-## whose path this step came within aps_range (tested in the ship's frame, like hits), one charge
-## per missile. Runs after projectiles move and before they collide, so it beats the impact.
-func _run_aps(dt: float) -> void:
-	for s in ships:
-		if not s.alive or s.aps < 1.0:
-			continue
-		for p in projectiles:
-			if s.aps < 1.0:
-				break
-			if not p.alive or not p.is_missile or p.missed or p.team == s.team or p.target != s:
-				continue
-			var a := p.prev_position + s.velocity * dt
-			if FireControl.segment_point_distance(a, p.global_position, s.global_position) > s.hull.aps_range:
-				continue
-			s.aps -= 1.0
-			spawn_aps_kill(s, p.global_position, p.velocity)
-			p.destroy_by_pd(s.team, "aps")
-
-
-## APS hard kill (visual only, 2026-12-07; like a real active protection system, not a beam): a
-## launcher flash on the hull facing the threat, then a blast at the missile: white-hot core, an
-## orange fireball, a dim lingering cloud, a spray of sparks, and the missile's wreckage tumbling
-## on along its path. Flashes drift at half the missile's speed so the blast doesn't trail it.
-func spawn_aps_kill(ship: Ship, pos: Vector3, vel: Vector3) -> void:
-	if audio:
-		audio.aps_kill(ship)
-	var dir := (pos - ship.global_position).normalized()
-	var mz := ship.global_position + dir * ship.radius() * 0.6
-	var mpx := Fx.pixel_world(mz)
-	spawn_flash(mz, Color(1.0, 0.85, 0.6), maxf(1.5, mpx * 2.0), 0.08, 8.0, ship.velocity)
-	spawn_debris(mz, ship.velocity, dir, 6, Vector2(80, 200), 15.0, Vector2(0.1, 0.3), Color(1.0, 0.7, 0.4), 4.0, 0.1, false)
-	var px := Fx.pixel_world(pos)
-	var drift := vel * 0.5
-	var fwd := vel.normalized() if vel.length_squared() > 1.0 else dir
-	add_flare(pos, Color(1.0, 0.8, 0.55), 1.0, 0.4, drift)
-	# Small white-hot core, then a ragged fireball: several offset puffs of different sizes and
-	# lives (visual RNG), then a few dim embers that linger. Not one big sphere.
-	spawn_flash(pos, Color(1.0, 0.97, 0.9), maxf(3.0, px * 3.0), 0.1, 12.0, drift)
-	for i in 6:
-		var off := Fx.vrand_unit() * Fx.vrand_range(1.5, 6.0)
-		spawn_flash(pos + off, Color(1.0, Fx.vrand_range(0.45, 0.7), 0.2), maxf(Fx.vrand_range(2.0, 4.5), px * 2.0), Fx.vrand_range(0.35, 0.9), 4.0, drift + off * 6.0)
-	for i in 3:
-		var off := Fx.vrand_unit() * Fx.vrand_range(3.0, 8.0)
-		spawn_flash(pos + off, Color(0.5, 0.22, 0.1), maxf(Fx.vrand_range(4.0, 7.0), px * 2.5), Fx.vrand_range(1.2, 1.8), 1.2, drift + off * 4.0)
-	spawn_debris(pos, vel, fwd, 30, Vector2(40, 180), 70.0, Vector2(0.8, 2.0), Color(1.0, 0.75, 0.45), 5.0, 0.25, false)
-	spawn_debris(pos, vel, fwd, 10, Vector2(20, 80), 40.0, Vector2(1.5, 3.0), Color(1, 1, 1), 2.5, 0.4, true)
 
 ## Interceptors ability: the nearest hostile missile homing on `ship` that no interceptor has
 ## claimed yet (decoyed and missed missiles don't count), or null.
 func interceptor_target(ship: Ship) -> Projectile:
 	var best: Projectile = null
 	var best_d := INF
-	for p in projectiles:
+	for p in missiles:
 		# Only an interceptor's claim blocks another (2026-12-08): a missile the guns are shooting
 		# at still gets one, so a salvo covers every incoming missile at once.
 		if not p.alive or not p.is_missile or p.missed or p.team == ship.team or p.target != ship or p.pd_claims >= 1:
@@ -802,7 +859,7 @@ func deploy_flares(ship: Ship) -> void:
 	if audio:
 		audio.ability_used(ship, "flares")
 	add_flare(ship.global_position, Decoy.COLOR.lerp(Color.WHITE, 0.3), 0.8, 0.4, ship.velocity)
-	for p in projectiles:
+	for p in missiles:
 		if p.alive and p.is_missile and not p.missed and p.target == ship:
 			if rng.randf() < Ability.FLARE_DECOY_CHANCE:
 				p.target = made[rng.randi() % made.size()]
@@ -1045,3 +1102,29 @@ func _debug_log(dt: float) -> void:
 				extra += " %s v%.0f" % [ai.intent, (s.velocity - player.velocity).length()]
 		parts.append("%s[%s] I%.0f d%.0f%s" % [s.display_name, "ok" if s.alive else "X", s.integrity, s.global_position.distance_to(player.global_position), extra])
 	print("[t=%.0f] proj=%d  %s" % [elapsed, projectiles.size(), " | ".join(parts)])
+
+
+func _perf_frame(delta: float, sim_ms: float) -> void:
+	var f := _perf
+	f["t"] += delta
+	f["n"] += 1
+	f["sum"] += delta * 1000.0
+	f["max"] = maxf(f["max"], delta * 1000.0)
+	f["sim"] += sim_ms
+	f["simmax"] = maxf(f["simmax"], sim_ms)
+	f["peakp"] = maxi(f["peakp"], projectiles.size())
+	f["peakd"] = maxi(f["peakd"], decoys.size())
+	if f["t"] < 2.0:
+		return
+	var n: int = f["n"]
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	print("[Perf]   render cpu %.1f gpu %.1f ms" % [RenderingServer.viewport_get_measured_render_time_cpu(vp), RenderingServer.viewport_get_measured_render_time_gpu(vp)])
+	print("[Perf] t=%.0fs fps %.0f  frame avg %.1f max %.1f ms  sim avg %.2f max %.2f ms  process %.1f ms  draws %d  objs %d  nodes %d  proj %d (peak %d)  flares %d (peak %d)" % [
+		elapsed, n / f["t"], f["sum"] / n, f["max"], f["sim"] / n, f["simmax"],
+		Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
+		Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+		projectiles.size(), f["peakp"], decoys.size(), f["peakd"]])
+	_perf = {"t": 0.0, "n": 0, "sum": 0.0, "max": 0.0, "sim": 0.0, "simmax": 0.0, "peakp": 0, "peakd": 0}

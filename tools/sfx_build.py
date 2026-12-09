@@ -273,6 +273,12 @@ def build():
 		cut.append(((1.0 - k) * burn[i] + k * rumble[i] * 1.6) * env)
 	save("drive_shutdown", fade(cut, 0.002, 0.3))
 	save("rcs_puff", fade(src(131302, 0.0, 0.55, "highpass=f=300,lowpass=f=4000"), 0.003, 0.25))
+	# RCS hiss while thrusters fire (continuous, 2026-12-09: the puff alone stopped after a
+	# moment, like the autocannon did): the recording's steady 0.42-0.70 s stitched into 2 s, over
+	# a smooth band of filtered noise (cold gas) that hides any repetition.
+	hiss_rec = stitch_loop(src(131302, 0.42, 0.28, "highpass=f=300,lowpass=f=4000"), 2.0, slice_len=(0.06, 0.12))
+	hiss_noise = loop(lowpass(highpass(noise(len(hiss_rec) / SR + 0.3), 700), 4500), 0.3)[: len(hiss_rec)]
+	save("rcs_loop", mix(norm(hiss_rec), gain(norm(hiss_noise), -7)))
 	# Hits on our hull and explosions
 	# Hits (beefier 2026-12-08, user: "less like soft chimes"): every hit is a pitch-dropping low
 	# thump + a noise crunch, bigger ones layer recorded impacts, all soft-saturated. No ringing
@@ -286,12 +292,6 @@ def build():
 	# (Ship.CRIPPLE_TIME; later booms at 1.43 / 1.68 / 2.20 / 2.76 s, Ship.AFTERSHOCKS).
 	save("ship_explosion", fade(src_file("user_ship_explosion.wav"), 0.0, 0.5))
 	save("pd_pop", fade(src(149966, 0.0, 0.7, "asetrate=%d,aresample=%d" % (int(SR * 1.7), SR)), 0.001, 0.3))
-	# APS (user's pick, 2026-12-08): qubodup's "120mm Mortar Shell Shot 2" (854478), whole: a
-	# real launcher firing for the hard-kill countermeasure (was a layered explosion bang).
-	# Only the launch: the recording's outdoor echo stays near full level for a second (user: "it
-	# sounds like its being fired outdoors"), so after 80 ms it decays fast (tau 0.07 s), 0.4 s.
-	mortar = src(854478, 0.0, 0.4, "lowpass=f=6000")
-	save("aps_zap", fade([x * (1.0 if i < int(0.08 * SR) else math.exp(-(i / SR - 0.08) / 0.07)) for i, x in enumerate(mortar)], 0.0005, 0.05))
 	# Abilities
 	save("flares_launch", fade(src(675635, 0.0, 1.3, hull), 0.002, 0.5))
 	# Warnings and HUD

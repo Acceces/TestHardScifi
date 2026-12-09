@@ -1,6 +1,6 @@
 class_name HullDef
 extends Resource
-## Static definition of a ship hull: durability, propulsion, APS, hardpoints and model.
+## Static definition of a ship hull: durability, propulsion, hardpoints and model.
 ## One .tres per hull in res://data/hulls/. See docs/ships.md.
 ## Convention: ship forward is -Z, up is +Y, units are metres.
 
@@ -23,12 +23,16 @@ extends Resource
 @export var max_turn_rate := 70.0
 @export var turn_accel := 140.0
 
-@export_group("Defence")
-## APS (active protection, back 2026-12-07 as a simple shield, docs/aps.md): charges, seconds to
-## refill one, and the range at which a charge destroys a hostile missile homing on the ship.
-@export var aps_charges := 3
-@export var aps_recharge := 8.0
-@export var aps_range := 1500.0
+
+@export_group("Modules")
+## Fixed module slots (docs/modules.md): group -> slot count, and the module ids fitted by default
+## (group -> [ids]).
+@export var module_slots: Dictionary = {"engine": 1}
+@export var default_modules: Dictionary = {"engine": ["torch"]}
+## Ability slots per category (docs/abilities.md; Ability.CATEGORIES), and the defaults fitted.
+## Future hulls get different counts; the campaign may buy more.
+@export var ability_slots: Dictionary = {"cells": 2, "countermeasures": 1}
+@export var default_abilities: Dictionary = {"cells": ["interceptors", "swarm"], "countermeasures": ["flares"]}
 
 @export_group("Layout")
 ## Array of Dictionaries: {id, size ("S"/"M"/"L"/"XL", see WeaponDef.fits), type (mount geometry:

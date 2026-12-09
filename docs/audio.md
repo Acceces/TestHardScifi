@@ -49,6 +49,17 @@ runtime did nothing on Godot's QOA-compressed WAV import, so every loop played o
 `edit/loop_mode=2` in its .import** (then reimport). A loop that is fading out (e.g. the autocannon
 between targets, gaps up to 0.25 s count as continuous) resumes instead of restarting.
 
+## Scene changes fade out (2026-12-09, user)
+Leaving a battle (to the loadout, a replay or back) used to let its sounds run on into the
+transition and stop abruptly when the battle closed. The scene buses (Ship, External, Explosion,
+Ambience) now route through a **Game** bus (Ui goes straight to Master: menu clicks stay
+audible). When `main.gd` starts a view switch (`_swap`), `Sfx.fade_scene()` fades Game out over
+`Sfx.SCENE_FADE` (0.4 s, longer than the 0.15 s visual switch-off so it is heard as a fade), stops
+the players that were sounding when it began (loops included; `stop_loops` leaves those to the
+fade), waits 0.15 s for reverb tails, and ramps Game back up over 0.2 s. `Sfx.leaving` (start to
+midpoint) keeps the old `BattleAudio` quiet. Sounds the new scene starts during the fade are
+only quieter for a moment, not stopped.
+
 `Sfx` plays nothing in headless runs (tests): the dummy audio driver never mixes, so stopped
 playbacks were never released and showed up as leaked streams at exit.
 
@@ -94,7 +105,7 @@ uncut as `ship_explosion` so its timing holds. Measured (10 ms windows): a lead-
 throws smaller explosions at the booms (`Ship.CRIPPLE_TIME`, `Ship.AFTERSHOCKS`). Replaces the
 earlier `explosion_own` / `explosion_far`.
 
-Removed 2026-12-08 with their features: `flak_shot`, `jammer_loop`, `overclock_loop`, `coolant_vent`,
+Removed with their features: `aps_zap` (2026-12-09), `flak_shot`, `jammer_loop`, `overclock_loop`, `coolant_vent`,
 `overheat_alarm`.
 
 ## What makes a sound
@@ -104,13 +115,12 @@ Removed 2026-12-08 with their features: `flak_shot`, `jammer_loop`, `overclock_l
 | Railgun shot | `railgun_shot` (recording + sub-bass thump) | Ship / External |
 | Autocannon firing (the ~29/s stream) | `autocannon_loop` (Phalanx CIWS recording, its steady 0.25-1.30 s, measured per band: the gun winds down from 1.35 s, so the earlier 0.2-1.75 s loop seemed to restart the burst every 1.5 s) while firing. Since 2026-12-08 that 1 s is **stitched** into a 2.85 s loop from random 0.22-0.4 s slices, each spliced where the waveform matches best (normalised correlation) with a 6 ms crossfade, the end spliced into the start the same way (`stitch_loop` in the build script): the 0.93 s loop's 0.12 s crossfade phased and its short cycle was audible as "a wave sound pattern", gaps up to 0.35 s counting as continuous; `autocannon_tail` (the burst's end and echo) when it stops. The loop was 1.0-3.2 s until 2026-12-08: half of it was echo, so the gun seemed to cut out every 2 s | Ship |
 | Missile launch | `missile_launch` | Ship / External |
-| Main drive | `drive_ignite` when it lights, `drive_loop` fading in under it (louder with the throttle), `drive_shutdown` when it stops; the ignition is cut short if the burn ends first, so taps don't stack | Ship |
-| RCS translation burn starting | `rcs_puff` | Ship |
+| Main drive | pitched by the engine module (`ModuleDef.drive_pitch`: Torch 1.0, Vector 1.3, Cold-gas 0.85; 2026-12-09); `drive_ignite` when it lights, `drive_loop` fading in under it (louder with the throttle), `drive_shutdown` when it stops; the ignition is cut short if the burn ends first, so taps don't stack | Ship |
+| RCS | `rcs_puff` when a translation burn starts, and `rcs_loop` (a cold-gas hiss: the recording's steady 0.42-0.70 s stitched into 2 s over filtered noise) for as long as any thruster fires, translation or rotation, at a level following `Ship.rcs_level`; both +5 dB with the Cold-gas Cluster (`ModuleDef.rcs_db`). The hiss was added 2026-12-09 (user: the RCS sound didn't play continuously) | Ship |
 | Interceptor / swarm launch (per pair) | `interceptor_launch` / `swarm_launch` | Ship / External |
 | Flares | `flares_launch` | Ship / External |
 | Hit on a ship, by damage: <=3, <15, <35, more | `hit_light` / `hit_medium` / `hit_heavy` / `hit_railgun`: since 2026-12-08 (user: "more beefy and less like soft chimes") each is a pitch-dropping low thump + a noise crunch (+ recorded impacts for the bigger ones), soft-saturated; the light hit was a ringing struck-plate ping | Ship (us) / External (them) |
 | Missile shot down by PD | `pd_pop` | External |
-| APS kill | `aps_zap`: qubodup's "120mm Mortar Shell Shot 2" (854478, user's pick 2026-12-08), its first 80 ms then a fast decay (0.07 s, 0.4 s in all; the recording's outdoor echo is cut, user 2026-12-08): a real launcher for the hard-kill countermeasure (before: a layered explosion bang, and before that a thin spark) | Ship / External |
 | Ship destroyed | `ship_explosion` (user's recording, 2026-12-08; the ship stays crippled until its blast at 0.51 s, `docs/ships.md`). Since the same day on its own **Explosion** bus (light: EQ +2/+3/+1/0/0/-3, low-pass 7 kHz, reverb 0.6/0.5/0.25, +3 dB; no distance fade, the enemy's -3 dB) while Ship and External **duck** 8 dB for 2.5 s and recover over 1 s (`Sfx.duck`): it was muffled and fading under the gunfire (user: "cannot hear the ship explosion clearly") | Explosion |
 | Missiles homing on us | `missile_warning_loop` | Ui |
 | An enemy railgun starts charging at us | `rail_warning`: the missile warning's sound made heavier (0.72x pitch, bass +8 dB, light saturation, 1.6 s; user 2026-12-08, was synthesised rising pulses) | Ui |

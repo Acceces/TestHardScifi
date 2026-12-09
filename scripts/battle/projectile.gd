@@ -116,9 +116,7 @@ func setup(p_battle: Battle, p_def: WeaponDef, p_source: Ship, vel: Vector3, p_t
 func _build_visual() -> void:
 	if is_missile:
 		_body = MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.6, 0.6, 3.0) * (1.0 if def.damage > 20.0 else 0.6)
-		_body.mesh = bm
+		_body.mesh = _shared_box(Vector3(0.6, 0.6, 3.0) * (1.0 if def.damage > 20.0 else 0.6))
 		_body.material_override = Fx.hull_material(Color(0.75, 0.75, 0.74))
 		add_child(_body)
 		_plume = MeshInstance3D.new()
@@ -129,9 +127,7 @@ func _build_visual() -> void:
 		add_child(_plume)
 	else:
 		_tracer = MeshInstance3D.new()
-		var tm := BoxMesh.new()
-		tm.size = Vector3(1, 1, def.tracer_length)
-		_tracer.mesh = tm
+		_tracer.mesh = _shared_box(Vector3(1, 1, def.tracer_length))
 		_tracer.position = Vector3(0, 0, def.tracer_length * 0.5)  # trail behind the round
 		# A faint short tail; the round itself is the bright dot (_head) below.
 		_tracer.material_override = Fx.glow_material(def.tracer_color, maxf(0.9, def.tracer_glow / 3.0))
@@ -140,14 +136,33 @@ func _build_visual() -> void:
 			_tracer.layers = Fx.LAYER_NO_TELESCOPE
 		add_child(_tracer)
 		_head = MeshInstance3D.new()
-		var q := QuadMesh.new()
-		q.size = Vector2.ONE
-		_head.mesh = q
+		if _quad == null:
+			_quad = QuadMesh.new()
+		_head.mesh = _quad
 		_head.material_override = Fx.dot_material(def.tracer_color, def.tracer_glow)
 		_head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if source and source.is_player:
 			_head.layers = Fx.LAYER_NO_TELESCOPE
 		add_child(_head)
+
+
+## Meshes shared by every projectile (performance, 2026-12-09: each round built its own).
+static var _boxes := {}
+static var _quad: QuadMesh
+
+
+static func _shared_box(size: Vector3) -> BoxMesh:
+	if not _boxes.has(size):
+		var m := BoxMesh.new()
+		m.size = size
+		_boxes[size] = m
+	return _boxes[size]
+
+
+## Battle._exit_tree: drop the shared meshes (static references would leak at exit).
+static func clear_shared() -> void:
+	_boxes.clear()
+	_quad = null
 
 
 func orient_now() -> void:
@@ -234,8 +249,8 @@ func _check_hits(a: Vector3, b: Vector3, dt: float) -> bool:
 		return true
 	# PD gun round vs. missiles: a direct hit within the missile's size kills it.
 	if pd_shot and def.kind == WeaponDef.Kind.KINETIC:
-		for m in battle.projectiles:
-			if m.alive and m.is_missile and not m.missed and m.team != team and _swept_distance_to(m, a, b) < (pd_radius if m == target else PD_HIT_RADIUS):
+		for m in battle.missiles:
+			if m.alive and not m.missed and m.team != team and _swept_distance_to(m, a, b) < (pd_radius if m == target else PD_HIT_RADIUS):
 				m.destroy_by_pd(team, def.id)
 				_remove()
 				return true
@@ -394,7 +409,7 @@ func destroy_by_pd(by_team := -1, by := "") -> void:
 		return
 	if by_team >= 0:
 		battle.record_pd_kill(by_team, global_position, by)
-	if battle.audio and by != "aps":
+	if battle.audio:
 		battle.audio.pd_kill(global_position)
 	battle.add_kill_flare(global_position, velocity, true, Color(1.0, 0.85, 0.6))
 	battle.spawn_flash(global_position, Color(1.0, 0.8, 0.55), maxf(0.5, Fx.pixel_world(global_position) * 1.5), 0.06, 5.0, velocity)

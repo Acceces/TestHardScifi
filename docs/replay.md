@@ -14,7 +14,7 @@ plays back exactly as it happened, from any camera, at any speed.
 - `Battle._sim_step(dt)` is the whole simulation step. Live: the player controller writes the
   controls and the step is recorded. Replay: `_apply_player_frame` writes the recorded controls
   instead; enemy AIs run normally.
-- **Determinism rules** (also in AGENT.md):
+- **Determinism rules** (also in CLAUDE.md):
   - Gameplay randomness uses `Battle.rng`, seeded per battle (it was the global RNG until
     2026-12-08; the global one's state can't be saved for rewind) (`rng.seed = seed_value` first thing
     in `Battle._ready`, before spawns and loadout variants).
@@ -46,7 +46,6 @@ plays back exactly as it happened, from any camera, at any speed.
 | Backspace | Restart the replay |
 | Esc / Enter | Exit to the skirmish setup |
 
-There is no rewinding: Backspace restarts and → fast-forwards.
 
 ## Point of view (2026-12-06)
 `Battle.view_ship` / `Battle.view()`: the ship whose point of view is shown (the player, or in a
@@ -70,9 +69,27 @@ offset is re-based so the camera itself doesn't jump. Tab still switches the poi
 User asked for gradual rewind ("make the arrows speed up and revert simulation gradually"). The
 simulation can't run backwards, so a replay takes a **snapshot of the whole simulation every
 0.5 s** of battle time as it plays (`Battle.SNAP_EVERY`, `Battle._snaps`, also at t = 0).
-Holding **←** walks the shown time back (2x -> 8x) and restores the latest snapshot at or before
-it each time that changes (`Battle._rewind`); releasing plays on from there. Fast-forwarding
-(hold →) takes the snapshots as it goes, so every moment played can be rewound to.
+Holding **←** walks the shown time back (2x -> 8x); fast-forwarding (hold →) takes the
+snapshots as it goes, so every moment played can be rewound to.
+
+**Smooth rewind (2026-12-09, user: "as smooth as the fast forward").** Until then the rewind
+restored the snapshot at or before the shown time, so the picture jumped in 0.5 s steps. A
+restore costs too much to do every frame (measured at ~510 projectiles: capture ~20 ms, restore
+~32 ms), so now (`Battle._rewind`):
+- The shown state is the nearest snapshot **at or after** the shown time (the *base*; at the
+  start, the live state), restored only when a closer one comes up (every 0.5 s of battle time).
+- Every frame, each ship, projectile and flare is placed `base time - shown time` seconds back
+  along its velocity and acceleration (ships also turn back by their angular velocity); anything
+  launched after the shown time is hidden (`_show_rewound`). Visual only: the simulation isn't
+  stepped while rewinding. Effects (flashes, debris) aren't shown; something destroyed inside the
+  0.5 s window reappears when the next base is restored.
+- **On release** the snapshot at or before the shown time is restored and the replay catches up
+  to the shown time exactly, stepping at most `CATCHUP_BUDGET_MS` (25 ms) of simulation per frame
+  (`_end_rewind`, `_catch_up`): at most 0.5 s of battle time, a short forward scrub in busy
+  moments. Sound stays muted until it is done.
+- Measured (seed 3, ~340-540 projectiles, 8x): frames 5-17 ms, 25-34 ms on the frames that
+  restore a base; no jumps in ship positions; ~64 ms on the release frame, then ~0.2 s of
+  catch-up.
 
 `SimSnapshot` (`scripts/battle/sim_snapshot.gd`) captures by reflection: every script variable of
 every simulation object (ships, weapon mounts, abilities, AI controllers incl. their `rng` state,
