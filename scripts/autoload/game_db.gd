@@ -50,9 +50,8 @@ func modules_in_group(group: String) -> Array[ModuleDef]:
 ## Weapons that fit hardpoint `hp` (by size; missiles fit everywhere), by name.
 func weapons_for_hardpoint(hp: Dictionary) -> Array[WeaponDef]:
 	var out: Array[WeaponDef] = []
-	var sz := WeaponDef.hp_size(hp)
 	for w: WeaponDef in weapons.values():
-		if w.fits(sz) and not w.hidden:
+		if w.fits(hp) and not w.hidden:
 			out.append(w)
 	out.sort_custom(func(a: WeaponDef, b: WeaponDef) -> bool: return a.display_name < b.display_name)
 	return out

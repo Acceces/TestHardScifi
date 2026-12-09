@@ -7,7 +7,7 @@ extends RefCounted
 ## Layers, every frame:
 ## 1. Sensing: range, relative velocity, own and target state, threats.
 ## 2. Intent (re-chosen every reaction_time, with hysteresis): HOLD (stay in the range band),
-##    PRESS (close in while the target is weak: damaged or reloading), BREAK (open to
+##    PRESS (close in while the target is weak: damaged or its railgun just fired), BREAK (open to
 ##    long range when badly damaged: fire from far away is easier to dodge).
 ## 3. Movement on RELATIVE velocity: the wanted relative velocity is a closing speed toward the
 ##    intent's range and zero sideways drift (so a duel stays local). Small errors, jinks and
@@ -67,7 +67,7 @@ var _dodge_turn := false
 var _rail_dodge_at := -1.0
 var _rail_dodge_len := 0.0
 var _rail_threat_dir := Vector3.ZERO
-## Tactics: the side the nose is cranked to while the own railgun reloads (ZERO = not cranking).
+## Tactics: the side the nose is cranked to between own railgun shots (ZERO = not cranking).
 var _crank_side := Vector3.ZERO
 var _dodge_cooldown := 0.0
 var _dodged: Dictionary = {}
@@ -186,11 +186,11 @@ func tick(dt: float) -> void:
 		for m in ship.mounts:
 			if m.mount_type() == "spinal" and m.engaged_target == t:
 				face = m.aim_dir
-				# Tactics: crank while the own railgun reloads (and there's time to swing back):
+				# Tactics: crank between own railgun shots (and there's time to swing back):
 				# nose ~55 deg off the line of fire, so a main-drive dodge is ready when the
 				# target's railgun fires.
 				# (Only with a big-drive engine: the others dodge by turning or on thrusters.)
-				if pilot.tactics and _engine_dodge() == "nose_burn" and m.reload_left > 1.8 and _target_has_railgun(t):
+				if pilot.tactics and _engine_dodge() == "nose_burn" and m.cooldown > 1.8 and _target_has_railgun(t):
 					if _crank_side == Vector3.ZERO or absf(_crank_side.dot(dir)) > 0.3:
 						_crank_side = FireControl.perpendicular(dir).rotated(dir, rng.randf() * TAU)
 					face = (dir * 0.57 + (_crank_side - dir * _crank_side.dot(dir)).normalized() * 0.82).normalized()
@@ -203,6 +203,18 @@ func tick(dt: float) -> void:
 		face = ship.forward()
 		ship.desired_basis = ship.global_basis
 		ship.main_drive = true
+	# Pulse drive (Orion dash, 800 m/s every 1 s): keep the charge for dodges and big moves. A
+	# manoeuvre only dashes when it wants at least half a dash, sized to that speed change; small
+	# corrections stay on the thrusters. Dodges take full dashes.
+	if ship.pulsed():
+		ship.throttle_cap = 1.0
+		if ship.main_drive and _dodge_left <= 0.0:
+			var want := err.dot(ship.forward())
+			var full := ship.hull.main_accel * ship.engine.pulse_interval
+			if want < full * 0.5:
+				ship.main_drive = false
+			else:
+				ship.throttle_cap = clampf(want / full, 0.5, 1.0)
 
 	# --- 4. weapon discipline
 	ship.ai_min_odds = pilot.min_odds
@@ -244,12 +256,13 @@ func _choose_intent(t: Ship) -> void:
 				_intent_left = BREAK_TIME
 
 
-## The target is open to pressure: badly damaged or its main gun reloading.
+## The target is open to pressure: badly damaged or its main gun just fired (until 2026-12-09:
+## reloading; magazines were removed).
 func _target_weak(t: Ship) -> bool:
 	if t.integrity / maxf(t.hull.max_integrity, 1.0) < 0.35:
 		return true
 	for m in t.mounts:
-		if m.mount_type() == "spinal" and m.reload_left > 0.0:
+		if m.mount_type() == "spinal" and m.cooldown > 1.5:
 			return true
 	return false
 

@@ -23,6 +23,10 @@ extends Resource
 ## Drive plume length / width multipliers (Ship._update_visuals).
 @export var plume_length := 1.0
 @export var plume_width := 1.0
+## Pulse drive (Orion, 2026-12-09): > 0 = the main drive fires a pulse every this many seconds
+## instead of burning, each a velocity kick of main_accel x pulse_interval (main_accel is the
+## average). 0 = continuous burn.
+@export var pulse_interval := 0.0
 ## Drive sound pitch (ignition, burn loop, cut-off) and RCS puff level offset (dB).
 @export var drive_pitch := 1.0
 @export var rcs_db := 0.0

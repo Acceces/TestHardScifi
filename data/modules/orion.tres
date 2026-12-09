@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/module_def.gd" id="1_md"]
+
+[resource]
+script = ExtResource("1_md")
+id = "orion"
+display_name = "Orion Drive"
+short_name = "ORION"
+group = "engine"
+description = "Nuclear pulse propulsion: a charge goes off behind the pusher plate and the ship dashes forward."
+pros = PackedStringArray("Dash: an instant 800 m/s kick along the nose")
+cons = PackedStringArray("1 s between dashes, no steady or fine burn", "Slowest turning and weak thrusters")
+hull_overrides = {"main_accel": 800.0, "rcs_accel": 40.0, "max_turn_rate": 60.0, "turn_accel": 120.0, "drive_color": Color(1, 0.95, 0.85, 1), "drive_haze_color": Color(1, 0.72, 0.45, 1), "rcs_jet_length": 6.0}
+plume_length = 0.4
+plume_width = 1.8
+pulse_interval = 1.0
+drive_pitch = 1.0
+rcs_db = 0.0
+ai_dodge = "nose_burn"

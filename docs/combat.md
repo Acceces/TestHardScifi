@@ -54,6 +54,10 @@ the test uses both objects' start and end positions. That is why projectiles upd
 |---|---|
 | `victory` | No living enemies |
 | `defeat` | Player Integrity reaches 0 |
+
+Once there is a result, **no more ships are destroyed** (2026-12-09, user): hits from rounds and
+missiles still in flight land and show, but Integrity stops at 1 (`Ship.take_damage`). Before,
+a winner could still die to the loser's last missiles.
 | `aborted` | Player pauses (Esc) and presses Enter |
 
 There is no retreat/disengage result (removed 2026-12-06, user request): flying away from the

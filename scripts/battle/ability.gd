@@ -28,9 +28,9 @@ const DEFS := {
 		"cooldown": 0.3,
 		"charges": 5,
 		"recharge": 9.0,
-		"desc": "Launches one interceptor at the nearest incoming missile; hold the key to keep launching (one every 0.3 s).",
-		"pros": ["5 charges, one interceptor each", "Always kills the missile it reaches"],
-		"cons": ["One charge back every 9 s", "Does nothing with no missile inbound"],
+		"desc": "Launches an interceptor at an incoming missile. Hold the key to keep launching.",
+		"pros": ["5 charges", "Always kills the missile it reaches"],
+		"cons": ["One charge back every 9 s", "Needs a missile inbound"],
 	},
 	"swarm": {
 		"category": "cells",
@@ -40,8 +40,8 @@ const DEFS := {
 		"duration": 0.8,
 		"cooldown": 35.0,
 		"desc": "Ripples out a swarm of small missiles at the target.",
-		"pros": ["14 fast missiles in under a second: saturates interceptors and point defense"],
-		"cons": ["12 damage each", "35 s cooldown"],
+		"pros": ["Saturates interceptors and point defense"],
+		"cons": ["Small warheads"],
 	},
 	"flares": {
 		"category": "countermeasures",
@@ -53,8 +53,8 @@ const DEFS := {
 		"charges": 3,
 		"recharge": 20.0,
 		"desc": "Fires a spread of decoy flares.",
-		"pros": ["3 charges", "Each missile homing on you has a 70% chance to chase a flare and miss"],
-		"cons": ["One charge back every 20 s", "Only decoys missiles already in flight: wasted if fired before a wave is close"],
+		"pros": ["3 charges", "Most missiles homing on you chase a flare and miss"],
+		"cons": ["One charge back every 20 s", "Only decoys missiles already in flight"],
 	},
 }
 ## Missile Swarm: missiles per activation, launched SWARM_STEP s apart in pairs.
@@ -76,6 +76,12 @@ var active_left := 0.0
 var cooldown_left := 0.0
 ## Charge abilities: charges left (fractional while refilling); -1 = not a charge ability.
 var charges := -1.0
+## Seconds an activation stays announced on the HUD (an enemy's event line and its blip, even for
+## abilities with no duration, like interceptors; 2026-12-09, user).
+var announce_left := 0.0
+## Activations so far (the own-ability blip plays once per new one; BattleAudio).
+var uses := 0
+const ANNOUNCE_TIME := 2.0
 
 
 func _init(p_id: String) -> void:
@@ -115,6 +121,8 @@ func active() -> bool:
 
 func start() -> void:
 	active_left = float(def().get("duration", 0.0))
+	announce_left = ANNOUNCE_TIME
+	uses += 1
 	cooldown_left = float(def().get("cooldown", 0.0))
 	if charges >= 0.0:
 		charges -= 1.0
@@ -122,6 +130,7 @@ func start() -> void:
 
 func tick(dt: float) -> void:
 	active_left = maxf(active_left - dt, 0.0)
+	announce_left = maxf(announce_left - dt, 0.0)
 	cooldown_left = maxf(cooldown_left - dt, 0.0)
 	if charges >= 0.0 and charges < float(max_charges()):
 		charges = minf(charges + dt / float(def().get("recharge", 10.0)), float(max_charges()))

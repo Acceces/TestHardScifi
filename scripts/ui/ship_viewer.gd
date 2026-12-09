@@ -287,13 +287,12 @@ func _draw() -> void:
 		return
 	# Title block.
 	UiStyle.draw_title(self, Vector2(COLUMN_PAD, 44), hull.display_name.to_upper(), UiStyle.TEXT_STRONG, HORIZONTAL_ALIGNMENT_LEFT, -1, 26)
-	UiStyle.draw_label(self, Vector2(COLUMN_PAD, 66), "%s  |  Player" % hull.class_label, UiStyle.FRIENDLY.lerp(UiStyle.TEXT, 0.4), HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+	UiStyle.draw_label(self, Vector2(COLUMN_PAD, 66), hull.class_label, UiStyle.FRIENDLY.lerp(UiStyle.TEXT, 0.4), HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
 	var filled := 0
 	for hp: Dictionary in hull.hardpoints:
 		if GameDB.get_weapon(String(loadout.get(hp["id"], ""))):
 			filled += 1
 	UiStyle.draw_readouts_right(self, size.x - COLUMN_PAD, 44, [["Mounts", "%d / %d" % [filled, hull.hardpoints.size()]]], UiStyle.TEXT_STRONG, 14)
-	UiStyle.draw_label(self, Vector2(COLUMN_PAD, size.y - 16), "Drag to turn  |  wheel to zoom  |  click a mount to fit it", UiStyle.TEXT_FAINT, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
 
 
 func _draw_overlay() -> void:
@@ -312,7 +311,7 @@ func _draw_overlay() -> void:
 		col.a *= a
 		var anchor: Vector2 = lay[hid][0]
 		var right_side: bool = lay[hid][1]
-		var name := "%s  %s" % [hid.to_upper(), WeaponDef.SIZE_NAMES[WeaponDef.hp_size(hp)]]
+		var name := hull.hardpoint_label(hid).to_upper()
 		var wname := w.display_name if w else "Empty mount"
 		var pd_on := w != null and w.pd_capable and bool(pd_modes.get(hid, false))
 		var tw := maxf(UiStyle.text_width(name, 11, true) + (34.0 if pd_on else 0.0), UiStyle.text_width(wname, 16)) + 6.0

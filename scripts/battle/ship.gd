@@ -70,6 +70,10 @@ var aim_local := Vector3.ZERO
 
 # --- derived / visual
 var drive_throttle := 0.0
+## Pulse drive: seconds until the next pulse can fire (simulation state), and the flash of the
+## last pulse (1 -> 0, drives the plume burst).
+var _pulse_cd := 0.0
+var pulse_glow := 0.0
 var last_accel := Vector3.ZERO
 var _model: Node3D
 var _plumes: Array[Node3D] = []
@@ -116,15 +120,12 @@ func setup(p_battle: Battle, p_hull: HullDef, loadout: Dictionary, pd_modes: Dic
 		if w == null:
 			push_warning("Unknown weapon '%s' on %s" % [wid, hull.id])
 			continue
-		var hsize := WeaponDef.hp_size(hp)
-		if not w.fits(hsize):
-			push_warning("Weapon '%s' (%s) does not fit hardpoint '%s' (%s)" % [wid, w.size_name(), hp["id"], WeaponDef.SIZE_NAMES[hsize]])
+		if not w.fits(hp):
+			push_warning("Weapon '%s' (%s mount) does not fit hardpoint '%s' (%s)" % [wid, w.mount_type(), hp["id"], String(hp.get("type", "turret"))])
 			continue
 		var pd := w.pd_capable and bool(pd_modes.get(hp["id"], w.pd_default))
-		# Merged modules: PD on swaps in the PD variant (Missiles -> interceptor launcher).
-		var use: WeaponDef = w.pd_variant if pd and w.pd_variant != null else w
-		var m := WeaponMount.new(self, hp, use.for_hardpoint(hsize))
-		m.pd_mode = pd and use.pd_capable
+		var m := WeaponMount.new(self, hp, w.for_hardpoint(WeaponDef.hp_size(hp)))
+		m.pd_mode = pd
 		mounts.append(m)
 	_model = ShipModelBuilder.build(hull, team)
 	add_child(_model)
@@ -273,16 +274,41 @@ func _update_translation(dt: float) -> void:
 	# Main drive along the nose (Shift / AI) plus RCS translation in any direction
 	# (thrust_input, re-enabled 2026-12-06); their accelerations add.
 	var accel := Vector3.ZERO
+	var kick := Vector3.ZERO
 	drive_throttle = 0.0
 	# Propellant is unlimited in battle (permanent since 2026-12-07, docs/ships.md).
 	accel = thrust_input.limit_length(1.0) * hull.rcs_accel
-	if main_drive:
+	if main_drive and pulsed():
+		# Pulse drive (Orion): a kick of main_accel x pulse_interval when the next charge is
+		# ready, scaled by throttle_cap (fine burns use a smaller charge). No steady burn.
+		if _pulse_cd <= 0.0:
+			kick = forward() * hull.main_accel * engine.pulse_interval * throttle_cap
+			_pulse_cd = engine.pulse_interval
+			pulse_glow = 1.0
+			battle.on_drive_pulse(self, throttle_cap)
+	elif main_drive:
 		# throttle_cap < 1 only for fine burns (velocity matching's last frames).
 		accel += forward() * hull.main_accel * throttle_cap
 		drive_throttle = throttle_cap
+	_pulse_cd = maxf(_pulse_cd - dt, 0.0)
+	# last_accel leaves the pulse out: it is an instant kick, not an acceleration to extrapolate.
 	last_accel = accel
-	velocity += accel * dt
+	velocity += accel * dt + kick
 	global_position += velocity * dt
+
+
+## The engine fires pulses (Orion) instead of burning.
+func pulsed() -> bool:
+	return engine != null and engine.pulse_interval > 0.0
+
+
+## Speed change a full-throttle main-drive step would give right now: main_accel x dt for a
+## burning drive, a whole pulse when one is ready, 0 while the next charge is loading.
+## Controllers scale throttle_cap by it for exact burns (velocity matching, retro).
+func burn_dv(dt: float) -> float:
+	if pulsed():
+		return hull.main_accel * engine.pulse_interval if _pulse_cd <= 0.0 else 0.0
+	return hull.main_accel * dt
 
 
 # ------------------------------------------------------------------ damage
@@ -292,6 +318,10 @@ func take_damage(amount: float, at: Vector3) -> void:
 	if not alive or amount <= 0.0:
 		return
 	integrity -= amount
+	# Once a side has won, nobody else dies (2026-12-09, user): hits still land and show, but
+	# Integrity stops at 1 (missiles and slugs still in flight used to kill the winner too).
+	if battle.result != "":
+		integrity = maxf(integrity, 1.0)
 	battle.on_ship_hit(self, amount, at)
 	if integrity <= 0.0:
 		integrity = 0.0
@@ -605,7 +635,11 @@ func _build_drive() -> void:
 
 
 func _update_visuals(dt: float) -> void:
-	var target_k := clampf(drive_throttle, 0.0, 1.0)
+	var target_k := clampf(maxf(drive_throttle, pulse_glow), 0.0, 1.0)
+	if pulse_glow > 0.0:
+		# A pulse: the plume flashes to full at once and dies in ~0.25 s.
+		_plume_k = maxf(_plume_k, pulse_glow)
+		pulse_glow = maxf(pulse_glow - dt / 0.25, 0.0)
 	_plume_k = move_toward(_plume_k, target_k, dt / (0.12 if target_k > _plume_k else 0.45))
 	var flicker := 1.0 + Fx.vrand_range(-0.05, 0.05)
 	var pw := engine.plume_width if engine else 1.0

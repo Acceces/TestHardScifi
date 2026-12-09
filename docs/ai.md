@@ -8,11 +8,11 @@ RCS thrust, desired orientation, aim point); it has no extra powers.
 
 ## Layers (every frame)
 1. **Sensing:** range and direction to the target, relative velocity, own Integrity, the
-   target's state (Integrity, main gun reloading, how long it has burned straight),
+   target's state (Integrity, main gun just fired, how long it has burned straight),
    threats (railgun charging at it, missiles homing on it).
 2. **Intent**, re-chosen every `reaction_time` with hysteresis (`intent`, shown in `--log`):
    - **HOLD:** stay inside the pilot's range band `range_min`–`range_max`.
-   - **PRESS:** the target is weak (Integrity < 35% or its spinal gun reloading) and
+   - **PRESS:** the target is weak (Integrity < 35% or its spinal gun fired within the last ~2 s: cooldown > 1.5 s; was "reloading" until magazines went, 2026-12-09) and
      a roll against `aggression` succeeds: close to 70% of `range_min` for 6–10 s.
    - **BREAK:** own Integrity below `0.25 + 0.3·caution` and a roll against `caution`: open to
      `max(1.8·range_max, 18 km)` for 15 s, or until the target turns weak (glass cannon: fire
@@ -67,7 +67,7 @@ piece is a dial for dumbing down later: `tactics` off returns to the older pilot
   just before the charge completes and lasts the slug's flight time + 0.35 s. If the nose points
   well off the line of fire it burns the main drive along the nose (tens of metres in a slug's
   flight); otherwise full RCS on a random side of the line.
-- **Cranking** while its own railgun reloads (more than 1.8 s left) and the target carries a
+- **Cranking** between its own railgun shots (more than 1.8 s to the next; was "while it reloads" until 2026-12-09) and the target carries a
   railgun: the nose sits ~55 degrees off the line of fire, so the main-drive dodge is ready;
   it swings back in time to charge its own shot.
 - **Missiles**: no wasted RCS dodges (an unjammed missile never misses). With its own Jammer on

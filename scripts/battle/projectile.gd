@@ -72,8 +72,6 @@ var _threat_until := -1.0
 var evade_vel := Vector3.ZERO
 ## How many interceptors are already assigned to this missile.
 var pd_claims := 0
-## Multiplier on an interceptor launcher's reaction delay to this missile (pd_launch_delay x it).
-var pd_react := 1.0
 var _accel_mult := 1.0
 ## Launched at a missile (an interceptor). Recorded at launch: the target may be freed later, and
 ## when it is freed differs between live play and a full-speed replay (docs/replay.md).
@@ -102,10 +100,8 @@ func setup(p_battle: Battle, p_def: WeaponDef, p_source: Ship, vel: Vector3, p_t
 		_evade_style = (Battle.rng.randi() % 3) as Evade
 		_evade_phase = Battle.rng.randf() * TAU
 		_evade_rate = Battle.rng.randf_range(0.8, 1.25)
-		# Variety (2026-12-07): thrust differs per missile, and the defender's interceptors take
-		# a random time to react to its launch (Battle.find_pd_target).
+		# Variety (2026-12-07): thrust differs per missile.
 		_accel_mult = Battle.rng.randf_range(0.8, 1.2)
-		pd_react = Battle.rng.randf_range(0.6, 3.0)
 	_thrust_dir = vel.normalized()
 	_build_visual()
 

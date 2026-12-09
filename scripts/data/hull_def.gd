@@ -56,3 +56,21 @@ extends Resource
 @export var rcs_ports: Array[Vector3] = []
 ## Visual length of a full-strength RCS jet, metres.
 @export var rcs_jet_length := 6.0
+
+
+## A hardpoint's label: its type ("Spinal", "Turret", "Cells"), numbered when the hull has several of
+## that type ("Turret 1", "Turret 2"). (Was its id and size, e.g. "DORSAL M", until 2026-12-09.)
+func hardpoint_label(hid: String) -> String:
+	var type := ""
+	for hp: Dictionary in hardpoints:
+		if String(hp["id"]) == hid:
+			type = String(hp.get("type", "turret"))
+	var n := 0
+	var idx := 0
+	for hp: Dictionary in hardpoints:
+		if String(hp.get("type", "turret")) == type:
+			n += 1
+			if String(hp["id"]) == hid:
+				idx = n
+	return WeaponDef.mount_name(type) + ("  %d" % idx if n > 1 else "")
+

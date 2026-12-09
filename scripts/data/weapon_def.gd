@@ -16,10 +16,12 @@ enum Kind { KINETIC, FLAK, LASER, MISSILE }
 @export var pros: PackedStringArray = []
 @export var cons: PackedStringArray = []
 @export var kind: Kind = Kind.KINETIC
-## Module size (2026-12-06). A weapon fits any hardpoint of its size or larger. Missiles
-## ignore it: they fit every hardpoint and scale with its size instead (for_hardpoint).
-enum Size { S, M, L, XL }
-@export var size: Size = Size.S
+## The hardpoint type this weapon mounts on (2026-12-09, user: the hardpoint type decides what fits;
+## was a size rule S / M / L / XL with missiles fitting anywhere): "spinal", "turret" or
+## "launcher" (cells). Empty: cells for missiles, turret otherwise.
+@export var mount := ""
+## Hardpoint type -> display name.
+const MOUNT_NAMES := {"spinal": "Spinal", "turret": "Turret", "launcher": "Cells"}
 
 @export_group("Fire")
 ## Damage per hit.
@@ -28,11 +30,6 @@ enum Size { S, M, L, XL }
 @export var fire_interval := 0.5
 ## Missiles launched per trigger pull.
 @export var salvo := 1
-## Rounds per magazine. 0 = no magazine / unlimited.
-@export var magazine := 10
-@export var reload_time := 3.0
-## Rounds carried outside the magazine for one battle. -1 = unlimited.
-@export var total_ammo := -1
 ## Seconds the weapon must hold a firing solution before it discharges (railgun).
 @export var charge_time := 0.0
 ## Random dispersion cone (degrees).
@@ -70,27 +67,16 @@ enum Size { S, M, L, XL }
 @export var pd_capable := false
 @export var pd_default := false
 @export var pd_range := 2500.0
-## Merged modules (2026-12-07): with PD mode on, the mount uses this weapon instead (the Missiles
-## module becomes an interceptor launcher). Null = the weapon itself does point defense.
-@export var pd_variant: WeaponDef
-## If > 0: engage a missile only once it is within this share of the gap (the distance between
-## this ship and the missile's launcher) from this ship. (Flak, removed 2026-12-08, used 0.75:) with its fast shells the first
-## bursts meet missiles around the middle of the gap (user, 2026-12-07).
-@export var pd_gap_fraction := 0.0
-## Not offered in the loadout menu (a pd_variant only).
+## Not offered in the loadout menu (missiles fired by abilities: interceptors, swarm).
 @export var hidden := false
 ## Seconds to slew onto and track a new missile before the first PD round goes out. Missiles
 ## arriving together saturate a mount: the second one gets through while it re-acquires.
 @export var pd_acquire_time := 0.25
-## If >= 0: launch reaction. Engages a hostile missile homing on its team this many seconds
-## after that missile was launched, at any range (not only inside pd_range), and
-## with no acquire time. Interceptor missiles: 0.5 s.
-@export var pd_launch_delay := -1.0
 
 
 const SIZE_NAMES := ["S", "M", "L", "XL"]
 ## Missile scaling per hardpoint size S / M / L / XL (M = the .tres stats):
-## salvo (and magazine) multiplier, warhead multiplier.
+## salvo multiplier (so the stream rate too), warhead multiplier.
 const MISSILE_SALVO_MULT := [0.5, 1.0, 1.5, 2.0]
 const MISSILE_DAMAGE_MULT := [0.75, 1.0, 1.25, 1.5]
 
@@ -99,37 +85,36 @@ func is_missile() -> bool:
 	return kind == Kind.MISSILE
 
 
-func size_name() -> String:
-	return "Any" if is_missile() else SIZE_NAMES[size]
+func mount_type() -> String:
+	return mount if mount != "" else ("launcher" if is_missile() else "turret")
 
 
-## Can this weapon go on a hardpoint of size `hp_size`?
-func fits(hp_size: int) -> bool:
-	return is_missile() or int(size) <= hp_size
+## Can this weapon go on hardpoint `hp`? Only on its own hardpoint type.
+func fits(hp: Dictionary) -> bool:
+	return String(hp.get("type", "turret")) == mount_type()
+
+
+static func mount_name(type: String) -> String:
+	return String(MOUNT_NAMES.get(type, type.capitalize()))
 
 
 ## The weapon as fitted to a hardpoint of size `hp_size`: missiles get a copy with salvo,
-## magazine and warhead scaled; everything else is returned unchanged.
+## and warhead scaled; everything else is returned unchanged.
 func for_hardpoint(hp_size: int) -> WeaponDef:
 	if not is_missile():
 		return self
 	var i := clampi(hp_size, 0, 3)
 	var d := duplicate() as WeaponDef
 	d.salvo = maxi(int(round(salvo * MISSILE_SALVO_MULT[i])), 1)
-	if magazine > 0:
-		d.magazine = maxi(int(round(magazine * float(d.salvo) / float(maxi(salvo, 1)))), d.salvo)
 	d.damage = damage * MISSILE_DAMAGE_MULT[i]
 	return d
 
 
-## Missiles: seconds between streamed launches (WeaponMount.is_stream): the magazine cycle
-## (salvos every fire_interval, then a reload) spread evenly over its missiles, so streaming
-## keeps the same throughput. Guided Missiles (M): (8 s + 20 s) / 8 = 3.5 s.
+## Missiles: seconds between streamed launches (WeaponMount.is_stream): a salvo's worth of
+## missiles per fire_interval, one at a time. Guided Missiles (M): 14 s / 4 = 3.5 s (the same rate
+## as the magazine cycle it replaced, 2026-12-09).
 func stream_interval() -> float:
-	if magazine <= 0:
-		return fire_interval / maxf(float(salvo), 1.0)
-	var salvos := maxf(ceilf(float(magazine) / maxf(float(salvo), 1.0)), 1.0)
-	return ((salvos - 1.0) * fire_interval + reload_time) / float(magazine)
+	return fire_interval / maxf(float(salvo), 1.0)
 
 
 ## Size index of a hardpoint dictionary ("size": "S" / "M" / "L" / "XL"; default M).

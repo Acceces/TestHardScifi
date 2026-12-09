@@ -36,7 +36,22 @@ module group or a module only goes in if:
 | Torch Drive (default) | 540 m/s² | 54 | 70°/s, 140°/s² | long blue plume | pitch 1.0 | `nose_burn`: crank between shots, burn along the nose |
 | Vector Drive | 320 | 54 | 150°/s, 360°/s² | short wide violet plume (length 0.55, width 1.45) | pitch 1.3 | `turn_burn`: swing onto the dodge line and burn (no crank) |
 | Cold-gas Cluster | 280 | 170 | 80°/s, 170°/s² | small orange plume (0.45 / 0.85), RCS jets twice as long | pitch 0.85, RCS puffs +5 dB | `rcs`: sideways on thrusters, nose stays on target (no crank) |
+| **Orion Drive** (2026-12-09, user) | **dash**: an instant 800 m/s kick, then 1 s to load the next (user: "a really fast dash", then 1.5 s, then 1 s instead of 2 s; first version 350 m/s every 0.5 s); `main_accel` 800 x `pulse_interval` 1 | 40 | 60°/s, 120°/s² | each pulse: a white-hot point and an amber haze aft, a lens flare, the short wide plume (0.4 / 1.8) flashing to full and dying in 0.25 s | `orion_pulse` boom per pulse (ours through the hull, theirs from outside); no drive loop | `nose_burn` (crank, then a full pulse) |
   Readout: the engine's short name on each HUD half (`hud.md`).
+- **Orion Drive (pulse drive):** `ModuleDef.pulse_interval` > 0 makes the main drive fire a
+  pulse whenever it is on and the next charge is ready (`Ship._pulse_cd`, simulation state):
+  an instant velocity kick of `main_accel x pulse_interval x throttle_cap`, no steady burn
+  (`drive_throttle` stays 0, so no burn loop). `Ship.burn_dv(dt)` is the speed change a full step
+  would give now (a whole pulse when ready, 0 while loading, `main_accel x dt` for burning
+  drives): velocity matching and the retro hold size `throttle_cap` with it, so a pulse is only as
+  big as the speed left to cancel. The AI keeps the dash for dodges and big moves: a manoeuvre
+  dashes only when it wants at least half a dash (sized to it, 50-100%); smaller corrections stay
+  on the thrusters; dodges use full dashes. The loadout's Profile shows `800 m/s dash / 1 s`. `last_accel` leaves the kick out (rewind extrapolation).
+  `Battle.on_drive_pulse` draws the flash (sized in screen pixels: the chase camera sits right
+  behind) and plays `orion_pulse`. Sidegrade: the most thrust and the hardest instant dodge, but
+  no fine control, slowest turning, weakest thrusters, and very readable.
+  Checked: compiles; replay + rewind MATCH (seeds 3, 7, dash version too); a pulse screenshot. Balance not measured;
+  the autopilot rarely uses the main drive (one pulse in 40 s on seed 3).
 - Checked: compiles; replay + rewind tests MATCH with each engine; screenshots show the three
   plume colours and the cold-gas jets. Balance not measured.
 
@@ -75,7 +90,7 @@ Needs the PD mechanics it tunes (slew rate etc.) built first, as their own compl
 ### 3. Later, if they pass the bar
 - **Armour**: Integrity vs. something in combat (e.g. heavy plating that slows turning). Must
   avoid being a plain +HP pick.
-- **Magazine**: missile stream rate vs. swarm size vs. reload.
+- ~~Magazine~~: dropped, magazines and ammo were removed from the game (2026-12-09).
 - **Sensors**: lock range / missile warning range vs. own signature (only if detection becomes a
   mechanic).
 - **Reactor**: left out while there is no power system (decision 3).

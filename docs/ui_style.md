@@ -22,6 +22,11 @@ is active, chosen or worth a second look. Square corners, no gradients, glows, s
 | `scripts/ui/hud_panel.gd` | Immediate-mode panel that opens with a sharp wipe and bright moving edge |
 | `scripts/ui/screen_transition.gd` | Full-screen "signal acquired" tile reveal for view switches |
 | `scripts/ui/info_text.gd` | Tooltip texts for weapons and enemies |
+
+**Tooltip content rule (2026-12-09, user):** the gist that changes a decision, short. No
+explanatory tails after a colon ("Can't be shot down", not "...: only dodged"), no numbers the
+panel already shows (profile values, range, cooldown), no fitting / arc trivia, no exact
+percentages or mechanism internals (motor acceleration, salvo counts).
 | `assets/fonts/Quantico-*.ttf` | The font (SIL OFL, licence in `assets/fonts/OFL.txt`). Set as the project font |
 
 **Theme gotcha:** theme inheritance stops at non-Control parents (`Main` is a Node, `Battle`

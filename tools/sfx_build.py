@@ -235,6 +235,27 @@ def metal_ping(base, dur=0.25):
 
 # ------------------------------------------------------------------ the sounds
 
+def hit_metal(short):
+	s = src(209772, 0.18, 0.4 if short else 1.35, "lowpass=f=6000")
+	return fade(norm(s), 0.002, 0.25 if short else 0.4)
+
+
+def hull_stress():
+	return fade(norm(src(155576, 0.2, 6.3, "lowpass=f=8000")), 0.002, 2.5)
+
+
+def blip_heavy():
+	# An enemy ability going off (2026-12-09, user: "make the ping sound heavier"): the HUD blip at
+	# 0.7x pitch, bass lifted, a little saturation and a soft low thump under it.
+	b = src(140773, 0.0, None, "asetrate=%d,aresample=%d,bass=g=9:f=180,lowpass=f=3500" % (int(SR * 0.7), SR))
+	return fade(saturate(mix(norm(b), thump(110, 70, 0.18, 0.05, 0.6)), 1.6), 0.001, 0.03)
+
+
+def orion_pulse():
+	shot = src(854478, 0.0, 1.2 / 0.75, "asetrate=%d,aresample=%d,lowpass=f=3000" % (int(SR * 0.75), SR))
+	return fade(saturate(mix(norm(shot[: int(1.2 * SR)]), thump(48, 24, 0.9, 0.22, 1.6), crunch(0.12, 0.02, 1800, 0.5)), 1.8), 0.0005, 0.5)
+
+
 def build():
 	os.makedirs(OUT, exist_ok=True)
 	hull = "lowpass=f=6000"
@@ -279,6 +300,17 @@ def build():
 	hiss_rec = stitch_loop(src(131302, 0.42, 0.28, "highpass=f=300,lowpass=f=4000"), 2.0, slice_len=(0.06, 0.12))
 	hiss_noise = loop(lowpass(highpass(noise(len(hiss_rec) / SR + 0.3), 700), 4500), 0.3)[: len(hiss_rec)]
 	save("rcs_loop", mix(norm(hiss_rec), gain(norm(hiss_noise), -7)))
+	# Orion drive pulse (2026-12-09): a nuclear charge going off behind the pusher plate, felt
+	# through the shock absorbers: the mortar shot (854478, once the APS sound) pitched down to
+	# 0.75x, a deep pitch-dropping thump and soft saturation; ~0.9 s, so pulses 0.5 s apart overlap.
+	save("orion_pulse", orion_pulse())
+	# Hits on our own hull (2026-12-09, user's pick): Johnnyfarmer's "Metal Boom" (209772), its hit
+	# at 0.2 s and 1.3 s of ring; a 0.35 s cut for the autocannon's tiny hits.
+	save("hit_metal", hit_metal(False))
+	save("hit_metal_short", hit_metal(True))
+	# A lot of damage at once (2026-12-09, user's pick): felix.blume's mast struck, recorded by a
+	# contact microphone (155576): the first strike and 6.3 s of its ring, fading out.
+	save("hull_stress", hull_stress())
 	# Hits on our hull and explosions
 	# Hits (beefier 2026-12-08, user: "less like soft chimes"): every hit is a pitch-dropping low
 	# thump + a noise crunch, bigger ones layer recorded impacts, all soft-saturated. No ringing
@@ -295,7 +327,10 @@ def build():
 	# Abilities
 	save("flares_launch", fade(src(675635, 0.0, 1.3, hull), 0.002, 0.5))
 	# Warnings and HUD
-	save("missile_warning_loop", loop(src(882940, 0.0, None), 0.05))
+	# Missile alerts (2026-12-09, user: the constant warning loop was distracting): the warning
+	# recording's first beep (0-0.105 s), played as a launch chirp (pitched up) and as the
+	# imminent-impact beeper. The loop itself was removed.
+	save("missile_beep", fade(src(882940, 0.0, 0.105), 0.002, 0.012))
 	# Enemy railgun charging at us (user, 2026-12-08): the missile warning's sound, heavier:
 	# pitched down to 0.72x, bass lifted, a little saturation; 1.6 s (the railgun charges in 1.5
 	# s). It was rising synthesised sine pulses ("too arcade").
@@ -303,6 +338,7 @@ def build():
 	save("rail_warning", fade(saturate(norm(heavy[: int(1.6 * SR)]), 1.6), 0.005, 0.15))
 	save("ability_ready", fade(src(238995, 0.0, None), 0.001, 0.2), peak_db=-4.0)
 	save("blip", fade(src(140773, 0.0, None), 0.001, 0.01), peak_db=-6.0)
+	save("blip_heavy", blip_heavy(), peak_db=-6.0)
 	save("denied", fade(lowpass(mix(tone(160, 0.08, 0.9, decay=0.03), tone(240, 0.08, 0.4, decay=0.02)), 1500), 0.001, 0.02))
 	save("charge_tick", fade(tone(2200, 0.04, 0.6, decay=0.008), 0.0005, 0.01), peak_db=-8.0)
 	save("ui_click", fade(mix(tone(1600, 0.03, 0.5, decay=0.006), lowpass(noise(0.01, decay=0.002), 5000)), 0.0005, 0.005), peak_db=-6.0)

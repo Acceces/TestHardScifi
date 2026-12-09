@@ -421,23 +421,41 @@ func _unhandled_input(event: InputEvent) -> void:
 		_replay_input(event)
 		return
 	if event.is_action_pressed("watch_replay") and result != "" and recording:
-		_finish_recording()
 		get_viewport().set_input_as_handled()
-		replay_requested.emit(recording)
+		watch_replay()
 		return
 	if event.is_action_pressed("pause") and result == "":
-		paused = not paused
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()
+		toggle_pause()
 	elif event.is_action_pressed("confirm") and (paused or result != ""):
-		if result == "":
-			result = "aborted"
 		get_viewport().set_input_as_handled()
-		if not _left:
-			_left = true
-			finished.emit(result)
+		leave()
 	elif event.is_action_pressed("help"):
 		hud.show_help = not hud.show_help
+
+
+## End / pause panel actions (keys R, Esc, Enter, or its buttons; battle_hud.gd).
+func watch_replay() -> void:
+	if result == "" or recording == null:
+		return
+	_finish_recording()
+	replay_requested.emit(recording)
+
+
+func toggle_pause() -> void:
+	if result != "":
+		return
+	paused = not paused
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
+
+
+## Abort (paused) or return to setup (ended).
+func leave() -> void:
+	if result == "":
+		result = "aborted"
+	if not _left:
+		_left = true
+		finished.emit(result)
 
 
 # ------------------------------------------------------------------ replay
@@ -694,9 +712,6 @@ const PD_GUN_REACT := 0.5
 
 func pd_candidates(ship: Ship, mount: WeaponMount, skip_taken := true) -> Array:
 	var out: Array = []
-	var delay := mount.def.pd_launch_delay
-	var reach := INF if delay >= 0.0 else mount.def.pd_range
-	var use_claims := mount.def.kind == WeaponDef.Kind.MISSILE
 	for p in missiles:
 		if not p.alive or not p.is_missile or p.missed or p.team == ship.team:
 			continue
@@ -706,29 +721,19 @@ func pd_candidates(ship: Ship, mount: WeaponMount, skip_taken := true) -> Array:
 			continue
 		# Strike units: hostile missiles homing on our side's ships. Guns also take on the
 		# other side's gap units (interceptors hunting our missiles), at lower priority
-		# (docs/frontline.md); interceptor launchers only go for strike units.
+		# (docs/frontline.md). (PD missile launchers, with claims and a launch reaction, are gone:
+		# Missiles have no PD mode, interceptors are an ability; 2026-12-09.)
 		var strike := p.target is Ship and (p.target as Ship).team == ship.team
-		if not strike and (use_claims or not (p.target is Projectile)):
-			continue
-		if use_claims and p.pd_claims >= 1:
+		if not strike and not (p.target is Projectile):
 			continue
 		# Unique targets (2026-12-07): skip missiles another PD system of this ship has.
-		if skip_taken and not use_claims and pd_taken(ship, p, mount):
+		if skip_taken and pd_taken(ship, p, mount):
 			continue
-		if delay >= 0.0 and p.age < delay * p.pd_react:
+		# PD guns (2026-12-08, user): every incoming missile from PD_GUN_REACT s after its
+		# launch, at any range.
+		if p.age < PD_GUN_REACT:
 			continue
 		var d := p.global_position.distance_to(ship.global_position)
-		if not use_claims:
-			# PD guns (2026-12-08, user): every incoming missile from PD_GUN_REACT s after its
-			# launch, at any range (no pd_range / gap-fraction gate any more).
-			if p.age < PD_GUN_REACT:
-				continue
-		else:
-			if d > reach:
-				continue
-			if mount.def.pd_gap_fraction > 0.0 and is_instance_valid(p.source) \
-					and d > mount.def.pd_gap_fraction * p.source.global_position.distance_to(ship.global_position):
-				continue
 		out.append([p, d if strike else d * 2.0])
 	return out
 
@@ -1010,6 +1015,23 @@ func spawn_flash(pos: Vector3, color: Color, radius: float, life := 0.25, energy
 
 
 ## A short-lived lens flare source (explosions, railgun discharges). See LensFlares.
+## Orion drive pulse (2026-12-09, docs/modules.md): a charge goes off behind the pusher plate. A
+## white-hot flash a few hull lengths aft, a lens flare, the plume burst (Ship.pulse_glow) and a
+## boom. Visual RNG only; `k` = the charge size (throttle_cap).
+func on_drive_pulse(ship: Ship, k: float) -> void:
+	var back := ship.global_basis.z
+	var pos := ship.global_position + back * (ship.radius() * 1.1)
+	var px := Fx.pixel_world(pos)
+	var col := ship.hull.drive_color.lerp(Color.WHITE, 0.6)
+	# Sized in screen pixels (a small hot point, visual_style.md): the chase camera sits just
+	# behind, where a fixed size in metres filled the screen.
+	spawn_flash(pos, col, maxf(0.5, px * 5.0) * (0.5 + 0.5 * k), 0.12, 10.0, ship.velocity)
+	spawn_flash(pos + back * 3.0, ship.hull.drive_haze_color, maxf(1.0, px * 9.0) * (0.5 + 0.5 * k), 0.3, 2.0, ship.velocity)
+	add_flare(pos, col, 0.9 * (0.5 + 0.5 * k), 0.25, ship.velocity)
+	if audio:
+		audio.drive_pulse(ship, k)
+
+
 func add_flare(pos: Vector3, color: Color, strength: float, life: float, vel := Vector3.ZERO) -> void:
 	if flares:
 		flares.add_transient(pos, color, strength, life, vel)

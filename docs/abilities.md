@@ -46,7 +46,7 @@ ability belongs to one category (`Ability.DEFS[id]["category"]`, list in `Abilit
 - `config["abilities"]` is category -> [ids] (like `config["modules"]`; a category left out uses
   the hull's defaults); `Ability.list_for(hull, config)` builds the ship's list in key order.
   There is no empty slot any more.
-- Loadout menu: one section per category (`CELLS  KEYS 1-2`, `COUNTERMEASURES  KEY 3`), each slot
+- Loadout menu: one section per category (`CELLS  FILLED 2 / 2`, `COUNTERMEASURES  FILLED 1 / 1`, like the hardpoints header), each slot
   a picker of that category's abilities.
 - **AI:** an opponent's cells follow its pilot (`Ability.cells_for_pilot`): `PilotProfile.cells`
   if set, else by temperament: aggression - caution >= 0.25 takes all swarms, <= -0.25 all

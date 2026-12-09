@@ -77,6 +77,5 @@ The three ability keys can be changed in the loadout menu: each ability slot has
   defaults at start (`Controls._load`). `Controls.REBINDABLE` lists the actions that may be
   rebound (`ability_1`..`ability_3`); `Controls.bind` / `reset` / `action_text`, signal
   `bindings_changed`.
-- The HUD ability chips, the F1 controls list and the loadout's category headers
-  (`KEYS 1, 2`) show the current keys.
+- The HUD ability chips, the F1 controls list and the key buttons show the current keys.
 

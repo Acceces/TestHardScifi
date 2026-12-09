@@ -49,3 +49,9 @@ main menu and keeps the configuration (`main_menu.md`).
 the default abilities, no opponent picked; LAUNCH is greyed out until one is. After a battle,
 the menu reopens with the previous configuration. `--autostart` uses `SkirmishMenu.test_config()`
 instead: the hull's default loadout in a duel against the Rival.
+
+## Trimmed (2026-12-09, user)
+Removed: the `PLAYER` tag on the Specification header and `| Player` under the hull name, the
+`DUEL` tag on the Opponent header, the `PICK ONE / <opponent>` section row, the pilot description
+on each opponent card (still in its tooltip), `F1 in battle lists every control.`, and the viewer's
+`Drag to turn | wheel to zoom | click a mount to fit it` hint.

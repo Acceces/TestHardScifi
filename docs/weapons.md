@@ -11,7 +11,38 @@ Code: `scripts/battle/weapon_mount.gd` (`WeaponMount`, one per filled hardpoint)
 | `LASER` | (Removed 2026-12-07 with the pulse laser; the enum value stays so saved kinds keep their numbers.) |
 | `MISSILE` | Launched from cells along the hardpoint axis, then self-guided. **Never misses** (2026-12-07): guidance (line-of-sight drift cancel whose gain rises as range closes, capped per step) and the motor run for the whole flight (**always full burn, no fuel limit**, 2026-12-07), with up to `missile_max_lateral` of sideways acceleration, and a **25 m proximity fuse** around the target hull's box (`MISSILE_FUSE_RADIUS`). Each missile approaches on its own bearing (offset point ~5° off the target, `APPROACH_OFFSET`) until 3 km out (`APPROACH_TERMINAL`), then homes straight in, so a salvo enters PD range spread out. **Misses** (it came within 800 m and the range is opening again, its target is gone, or its lifetime ran out): motor off, **greyed out** (dark body, grey HUD marker), disarmed (no hits, not a PD target or threat), coasts and **self-destructs 3 s later** (`MISS_DESTRUCT_TIME`). Strike launchers **stream** one missile at a time (`abilities.md`); PD launchers fire `salvo` missiles 0.18 s apart. The counter is point defense, not dodging. **Evasion** (2026-12-07): while a PD mount engages it or an interceptor homes on it (`Projectile.mark_targeted`, lasts 0.3 s after the last call), a missile flies a sideways pattern on top of its homing, picked at launch: **weave** (side to side), **jolt** (a new random sideways velocity every 0.3–0.6 s) or **corkscrew** (spiral); strength `missile_evade_accel`, position swing ≈ accel / ω² with ω ≈ 4.4–6.9 rad/s; off within 600 m of its own target so it still hits. |
 
-## Module sizes (2026-12-06)
+## No magazines or ammo (2026-12-09, user)
+Weapons have no magazines, reloads or ammo counts (`WeaponDef.magazine` / `reload_time` /
+`total_ammo` and the mount's `mag` / `reserve` / `reload_left`, `_tactical_reload`, the
+`RELOAD` / `EMPTY` statuses and HUD lines are gone). Each weapon is limited only by its fire
+interval, tuned to the old sustained rates: railgun one every 3.5 s (no more 6 s reload after 10
+shots), Missiles stream one every 3.5 s (`fire_interval` 14 / `salvo` 4; S / L hardpoints 7 s /
+2.3 s). The AI's crank and PRESS timing use the railgun's time to its next
+shot instead of its reload (`ai.md`). Older sections below still mention magazines as history.
+
+## No PD mode on Missiles (2026-12-09, user)
+Missiles have no point-defense mode (their PD button is disabled); interceptors are only the
+Interceptors ability (`abilities.md`). The leftover code for PD missile launchers is gone:
+`WeaponDef.pd_variant` (the 2026-12-07 "merged module": Missiles in PD mode became an interceptor
+launcher), `pd_launch_delay` (launch reaction), `pd_gap_fraction`, `Projectile.pd_react`, and the
+claim / reach branch of `Battle.pd_candidates` (only PD guns use it now). Older sections below
+describe them as history.
+
+## Hardpoint types decide what fits (2026-12-09, user)
+A hardpoint takes only weapons of its **type** (hardpoint `"type"`, `WeaponDef.mount`, `WeaponDef.fits`):
+| Type (label) | Takes | Harrow |
+|---|---|---|
+| `spinal` (Spinal) | spinal weapons: Railgun | 1 |
+| `turret` (Turret) | turret weapons: Autocannon | 2 (`Turret 1` = dorsal, `Turret 2` = ventral) |
+| `launcher` (Cells) | missiles: Missiles | 1 |
+`WeaponDef.mount` is empty for most weapons (missiles -> cells, anything else -> turret); the railgun
+sets `spinal`. The loadout menu and the 3D viewer label hardpoints by type, numbered when a hull
+has several (`HullDef.hardpoint_label`; was id + size, e.g. `DORSAL M`). Hardpoint sizes stay in
+the data only to scale missiles (table below); weapon sizes are gone. With one weapon per type for
+now, the Wildcard's rolled weapons always match the Rival's (only its PD modes, abilities and
+engine vary).
+
+## Module sizes (2026-12-06; fitting by size replaced by types 2026-12-09)
 Every weapon and every hardpoint has a module size: **S**, **M**, **L** or **XL**
 (`WeaponDef.size`, hardpoint `"size"`).
 - A gun fits any hardpoint of **its size or larger** (`WeaponDef.fits`): an S autocannon goes

@@ -1,6 +1,6 @@
 class_name WeaponMount
 extends RefCounted
-## One weapon installed on one hardpoint. Holds ammo/cooldown/charge state and runs the
+## One weapon installed on one hardpoint. Holds cooldown/charge state and runs the
 ## targeting computer for that weapon every frame. See docs/weapons.md and docs/targeting.md.
 
 ## Fire-at-will only shoots when the targeting computer rates the hit odds at least this.
@@ -10,9 +10,6 @@ const AI_MIN_CONFIDENCE := 0.1
 ## Sideways acceleration a target is assumed to dodge with: its RCS (no turn needed), or this
 ## share of its main drive if that is more (it has to turn first). Used by the hit odds.
 const DODGE_ACCEL_FRACTION := 0.15
-## Temporary (2026-12-06, user request): reserves never run out; magazines still reload.
-## Set false to restore WeaponDef.total_ammo per battle.
-const UNLIMITED_AMMO := true
 ## Strike missiles rate their hit odds good inside this share of their max range.
 const MISSILE_ODDS_RANGE := 0.7
 ## Auto-fire railgun (2026-12-07): starts a charge at these hit odds, and not while the target
@@ -49,10 +46,6 @@ var _step_dt := 0.0
 ## PD_WALK_TIME s (sustained fire walked onto one missile: reliable one at a time).
 const PD_WALK_MIN := 0.15
 const PD_WALK_TIME := 0.4
-var reload_left := 0.0
-var mag := 0
-## Rounds left outside the magazine. -1 = unlimited.
-var reserve := -1
 var charge := 0.0
 var charging := false
 
@@ -75,15 +68,13 @@ func _init(p_ship: Ship, p_hp: Dictionary, p_def: WeaponDef) -> void:
 	hp = p_hp
 	def = p_def
 	id = String(hp.get("id", ""))
-	mag = def.magazine
-	reserve = -1 if UNLIMITED_AMMO else def.total_ammo
 
 
 ## Range at which it starts firing at a ship on its own (spawn distance, Battle._engage_range):
 ## strike missiles where their hit odds turn good (70% of max range), guns their max range.
 ## Charged weapons (the railgun: fires on hit odds, not range) and PD launchers don't count.
 func engage_range() -> float:
-	if def.charge_time > 0.0 or (def.kind == WeaponDef.Kind.MISSILE and pd_mode):
+	if def.charge_time > 0.0:
 		return 0.0
 	if def.kind == WeaponDef.Kind.MISSILE:
 		return def.max_range * MISSILE_ODDS_RANGE
@@ -91,10 +82,9 @@ func engage_range() -> float:
 
 
 ## Strike missile launchers stream (2026-12-07): one missile at a time at their sustained rate
-## instead of dumping the magazine and reloading. Magazine and reload only set that rate
-## (docs/abilities.md). PD launchers keep magazine and reload.
+## (docs/abilities.md). No magazines or reloads since 2026-12-09 (user).
 func is_stream() -> bool:
-	return def.kind == WeaponDef.Kind.MISSILE and not pd_mode
+	return def.kind == WeaponDef.Kind.MISSILE
 
 
 ## Seconds between streamed missiles (WeaponDef.stream_interval).
@@ -114,23 +104,13 @@ func axis() -> Vector3:
 	return (ship.global_basis * (hp.get("axis", Vector3.FORWARD) as Vector3)).normalized()
 
 
-func out_of_ammo() -> bool:
-	return def.magazine > 0 and mag <= 0 and reserve == 0 and reload_left <= 0.0
-
-
 func can_fire() -> bool:
-	return ship.alive and cooldown <= 0.0 and reload_left <= 0.0 \
-		and (def.magazine <= 0 or mag > 0) and has_solution
+	return ship.alive and cooldown <= 0.0 and has_solution
 
 
 ## Phase 1 (every frame, before Ship._resolve_fire): timers, target, solution, hit odds.
 func update_solution(dt: float) -> void:
 	cooldown -= dt
-	if reload_left > 0.0:
-		reload_left -= dt
-		if reload_left <= 0.0:
-			_finish_reload()
-	_tactical_reload()
 	_pick_target()
 	_pd_settle -= dt
 	if engaged_target is Projectile:
@@ -138,27 +118,10 @@ func update_solution(dt: float) -> void:
 	if engaged_target is Projectile and engaged_target != _pd_track:
 		_pd_track = engaged_target
 		_pd_track_time = 0.0
-		_pd_settle = def.pd_acquire_time if def.pd_launch_delay < 0.0 else 0.0
+		_pd_settle = def.pd_acquire_time
 	elif engaged_target is Projectile:
 		_pd_track_time += dt
 	_compute_solution()
-
-
-## Point-defense guns top up during a lull (2026-12-07): under half a magazine and no missile
-## homing on the ship within twice the gun's PD reach, reload now rather than run dry in the
-## middle of the next wave. (Missiles are nearly always in flight somewhere, so "none at all"
-## almost never happened.)
-func _tactical_reload() -> void:
-	if not pd_mode or def.kind == WeaponDef.Kind.MISSILE or def.magazine <= 0 or reload_left > 0.0:
-		return
-	if mag * 2 >= def.magazine or reserve == 0:
-		return
-	var lull := minf(def.pd_range, 15000.0) * 2.0
-	for p in ship.battle.projectiles:
-		if p.alive and p.is_missile and not p.missed and p.target == ship \
-				and p.global_position.distance_to(ship.global_position) < lull:
-			return
-	reload_left = def.reload_time
 
 
 ## Phase 2 (after Ship._resolve_fire): decide and fire.
@@ -204,10 +167,6 @@ func shutdown() -> void:
 
 
 func status_text() -> String:
-	if out_of_ammo():
-		return "EMPTY"
-	if reload_left > 0.0:
-		return "RELOAD %.1fs" % reload_left
 	if charging:
 		return "CHARGING %d%%" % int(charge / def.charge_time * 100.0)
 	if engaged_target == null:
@@ -225,16 +184,6 @@ func status_text() -> String:
 	if fire_level == 1 and confidence < FAW_CONFIDENCE:
 		return "LOW ODDS"
 	return "READY"
-
-
-func ammo_text() -> String:
-	if is_stream():
-		return "%.1fs" % stream_interval()
-	if def.magazine <= 0:
-		return "--"
-	if reserve < 0:
-		return "%d" % mag
-	return "%d/%d" % [mag, reserve]
 
 
 # ------------------------------------------------------------------ targeting
@@ -280,8 +229,6 @@ func _compute_solution() -> void:
 	in_range = m.distance_to(tpos) <= reach
 	if pd_mode and engaged_target is Projectile:
 		in_range = true  # PD guns fire at any range (2026-12-08, user)
-	if def.pd_launch_delay >= 0.0 and engaged_target is Projectile:
-		in_range = true  # launch reaction: meet the missile wherever it is
 	match def.kind:
 		WeaponDef.Kind.MISSILE:
 			aim_dir = (tpos - m).normalized()
@@ -358,7 +305,7 @@ func _tick_salvo(dt: float) -> void:
 	_salvo_timer -= dt
 	if _salvo_timer > 0.0:
 		return
-	if mag <= 0 or not ship.alive:
+	if not ship.alive:
 		_salvo_left = 0
 		return
 	_salvo_timer = 0.18
@@ -371,8 +318,7 @@ func _tick_salvo(dt: float) -> void:
 	if tgt is Projectile:
 		(tgt as Projectile).pd_claims += 1
 	if not is_stream():
-		_consume_round()
-	ship.battle.on_weapon_fired(self)
+		ship.battle.on_weapon_fired(self)
 
 
 func _shoot_projectile() -> void:
@@ -403,25 +349,6 @@ func _shoot_projectile() -> void:
 		cooldown = maxf(cooldown, -_step_dt) + def.fire_interval
 	else:
 		cooldown = def.fire_interval
-	_consume_round()
 	ship.battle.on_weapon_fired(self)
-
-
-func _consume_round() -> void:
-	if def.magazine <= 0:
-		return
-	mag -= 1
-	if mag <= 0 and reserve != 0:
-		reload_left = def.reload_time
-
-
-func _finish_reload() -> void:
-	reload_left = 0.0
-	if reserve < 0:
-		mag = def.magazine
-	else:
-		var take := mini(def.magazine - mag, reserve)
-		mag += take
-		reserve -= take
 
 

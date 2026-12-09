@@ -50,9 +50,9 @@ func _ready() -> void:
 	col.offset_right = LEFT + ENTRY_SIZE.x
 	add_child(col)
 	var soon := Tooltips.compose("The campaign is not built yet.", [], ["Only the combat layer exists for now"])
-	col.add_child(_entry("New game", "Start a campaign across the orbital chart", false, soon))
+	col.add_child(_entry("New game", "Start a campaign", false, soon))
 	col.add_child(_entry("Load game", "Continue a saved campaign", false, soon))
-	col.add_child(_entry("Skirmish", "Duel test bench: fit the ship, pick an opponent, fight", true, ""))
+	col.add_child(_entry("Skirmish", "Duel an AI", true, ""))
 
 
 func _entry(title: String, caption: String, enabled: bool, tooltip: String) -> Button:
@@ -96,7 +96,5 @@ func _draw_backdrop(c: Control) -> void:
 		c.draw_line(Vector2(s.x * 0.3, y), Vector2(s.x, y), Color(0.8, 0.8, 0.74, 0.025), 1.0)
 		y += step
 	var top := s.y * 0.5 - 150.0
-	UiStyle.draw_label(c, Vector2(LEFT, top - 54.0), "Hard sci-fi space combat", UiStyle.TEXT_MUTED, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
 	UiStyle.draw_title(c, Vector2(LEFT, top), "TESTHARDSCIFI", UiStyle.TEXT_STRONG, HORIZONTAL_ALIGNMENT_LEFT, -1, 54)
-	c.draw_rect(Rect2(LEFT, top + 22.0, 64.0, 3.0), UiStyle.ACCENT, true)
-	UiStyle.draw_label(c, Vector2(LEFT, s.y - 32.0), "Prototype  |  combat layer only", UiStyle.TEXT_FAINT, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
+

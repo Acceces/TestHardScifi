@@ -30,7 +30,6 @@ var _opponent := ""
 var _opp_cards: Dictionary = {}    # enemy id -> ConsoleCard
 var _opp_tags: Dictionary = {}     # enemy id -> Label
 var _hardpoint_section: ConsoleSection
-var _ship_section: ConsoleSection
 var _launch: Button
 var _viewer: ShipViewer
 var _picker: PopupMenu
@@ -117,7 +116,7 @@ func _ready() -> void:
 # ------------------------------------------------------------------ ship panel
 
 func _build_ship_panel() -> ConsolePanel:
-	var panel := ConsolePanel.new("Specification", "PLAYER", UiStyle.FRIENDLY.lerp(UiStyle.TEXT, 0.4))
+	var panel := ConsolePanel.new("Specification", "", UiStyle.FRIENDLY.lerp(UiStyle.TEXT, 0.4))
 	panel.custom_minimum_size = Vector2(SHIP_WIDTH, 0)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
@@ -134,11 +133,11 @@ func _build_ship_panel() -> ConsolePanel:
 	grid.add_theme_constant_override("v_separation", 8)
 	vb.add_child(grid)
 	var h := _hull
-	_field(grid, "Integrity", UiStyle.fmt_int(h.max_integrity), Tooltips.compose("Hull strength. Thin: avoid hits, don't absorb them.", [], ["Carries over between battles", "No APS: fit point defense (PD toggle) to stop missiles"]))
-	_field(grid, "Main drive", "%s m/s²" % UiStyle.fmt_int(h.main_accel), Tooltips.compose("Thrust along the nose only, while lit.", [], ["Unlimited propellant"]))
+	_field(grid, "Integrity", UiStyle.fmt_int(h.max_integrity), Tooltips.compose("Hull strength. Thin: avoid hits, don't absorb them."))
+	_field(grid, "Main drive", "%s m/s²" % UiStyle.fmt_int(h.main_accel), Tooltips.compose("Thrust along the nose only."))
 	_field(grid, "RCS", "%s m/s²" % UiStyle.fmt_int(h.rcs_accel), Tooltips.compose("Translation thrusters in any direction.", [], ["W A S D, E up, Q down", "Adds to the main drive"]))
 	_field(grid, "Turn accel", "%s°/s²" % UiStyle.fmt_int(h.turn_accel), Tooltips.compose("How fast the hull starts and stops a turn.", [], ["To change course, turn the nose and burn"]))
-	_field(grid, "Turn rate", "%s°/s" % UiStyle.fmt_int(h.max_turn_rate), Tooltips.compose("Fastest rotation of the hull.", [], ["Angular acceleration %s°/s²" % UiStyle.fmt_int(h.turn_accel)]))
+	_field(grid, "Turn rate", "%s°/s" % UiStyle.fmt_int(h.max_turn_rate), Tooltips.compose("Fastest rotation of the hull."))
 
 	# Modules (docs/modules.md): one picker per fixed slot; the profile above follows them.
 	var mod_section := ConsoleSection.new("Modules")
@@ -230,7 +229,14 @@ func _update_profile() -> void:
 			for k: Variant in m.hull_overrides:
 				h.set(String(k), m.hull_overrides[k])
 			Tooltips.attach(opt, Tooltips.compose(m.description, Array(m.pros), [], Array(m.cons)))
-	var vals := {"Main drive": "%s m/s²" % UiStyle.fmt_int(h.main_accel), "RCS": "%s m/s²" % UiStyle.fmt_int(h.rcs_accel),
+	var drive := "%s m/s²" % UiStyle.fmt_int(h.main_accel)
+	for group: String in _module_opts:
+		for opt: OptionButton in _module_opts[group]:
+			var em := GameDB.get_module(String(_module_ids[group][opt.selected]))
+			if em != null and em.pulse_interval > 0.0:
+				# Pulse drive (Orion): a dash of main_accel x interval every interval.
+				drive = "%s m/s dash / %s s" % [UiStyle.fmt_int(h.main_accel * em.pulse_interval), InfoText._num(em.pulse_interval)]
+	var vals := {"Main drive": drive, "RCS": "%s m/s²" % UiStyle.fmt_int(h.rcs_accel),
 		"Turn accel": "%s°/s²" % UiStyle.fmt_int(h.turn_accel), "Turn rate": "%s°/s" % UiStyle.fmt_int(h.max_turn_rate)}
 	for cap: String in vals:
 		if _profile_vals.has(cap):
@@ -284,7 +290,8 @@ func _start_capture(key_i: int) -> void:
 	_refresh_keys()
 
 
-## Key texts on the ability key buttons and the category sections ("KEYS 1, 2").
+## Key texts on the ability key buttons, and the category headers ("FILLED 2 / 2"; a rebind
+## refusal shows there for 2 s).
 func _refresh_keys(note := "") -> void:
 	for i in _key_buttons.size():
 		var b: Button = _key_buttons[i]
@@ -292,11 +299,13 @@ func _refresh_keys(note := "") -> void:
 			b.text = "..."
 		else:
 			b.text = Controls.action_text("ability_%d" % (i + 1))
+	# Category headers read like the hardpoints header (user, 2026-12-09; they listed the keys).
 	for e: Array in _key_sections:
-		var names: Array = []
+		var filled := 0
 		for k in range(int(e[1]), int(e[1]) + int(e[2])):
-			names.append(Controls.action_text("ability_%d" % (k + 1)))
-		(e[0] as ConsoleSection).set_count(note if note != "" else ("KEY " if names.size() == 1 else "KEYS ") + ", ".join(names))
+			if k < _ability_opts.size() and _ability_id(k) != "":
+				filled += 1
+		(e[0] as ConsoleSection).set_count(note if note != "" else "FILLED %d / %d" % [filled, int(e[2])])
 
 
 ## While a key button waits for input: the next key or mouse button becomes its binding.
@@ -359,14 +368,14 @@ func _hardpoint_row(hp: Dictionary, weapon_id: String, pd_on: bool) -> ConsoleCa
 
 	var hsize := WeaponDef.hp_size(hp)
 	_hp_sizes[hid] = hsize
-	var name_label := UiStyle.caps_label("%s  %s" % [hid, WeaponDef.SIZE_NAMES[hsize]], 11, UiStyle.TEXT_STRONG, false)
+	var name_label := UiStyle.caps_label(_hull.hardpoint_label(hid), 11, UiStyle.TEXT_STRONG, false)
 	name_label.custom_minimum_size = Vector2(96, 0)
 	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var arc := float(hp.get("arc", 180.0))
 	var mount_type := String(hp["type"])
-	var arc_note := "Arc %s° from the nose" % InfoText._num(arc) if mount_type == "spinal" else ("Arc %s° from its axis" % InfoText._num(arc) if mount_type == "turret" else "Any orientation")
-	var fits_note := "Size %s: takes %s weapons, and missiles" % [WeaponDef.SIZE_NAMES[hsize], " / ".join(WeaponDef.SIZE_NAMES.slice(0, hsize + 1))]
-	Tooltips.attach(name_label, Tooltips.compose(MOUNT_INFO.get(mount_type, ""), [], [fits_note, arc_note]))
+	var takes: Array = []
+	for w in GameDB.weapons_for_hardpoint(hp):
+		takes.append(w.display_name)
+	Tooltips.attach(name_label, Tooltips.compose(MOUNT_INFO.get(mount_type, ""), [], ["Takes: " + ", ".join(takes)]))
 	row.add_child(name_label)
 
 	var opt := OptionButton.new()
@@ -451,13 +460,11 @@ func _build_stage() -> ShipViewer:
 # ------------------------------------------------------------------ opposition panel
 
 func _build_opposition_panel() -> ConsolePanel:
-	var panel := ConsolePanel.new("Opponent", "DUEL", UiStyle.HOSTILE.lerp(UiStyle.TEXT, 0.4))
+	var panel := ConsolePanel.new("Opponent", "", UiStyle.HOSTILE.lerp(UiStyle.TEXT, 0.4))
 	panel.custom_minimum_size = Vector2(OPPOSITION_WIDTH, 0)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
 	panel.add_child(vb)
-	_ship_section = ConsoleSection.new("Pick one")
-	vb.add_child(_ship_section)
 	var eids := GameDB.enemies.keys()
 	eids.sort()
 	for eid: String in eids:
@@ -467,8 +474,6 @@ func _build_opposition_panel() -> ConsolePanel:
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(spacer)
 
-	var hint := UiStyle.body_label("F1 in battle lists every control.", 11, UiStyle.TEXT_FAINT)
-	vb.add_child(hint)
 	var rule := ConsoleSection.new("")
 	rule.custom_minimum_size = Vector2(0, 6)
 	vb.add_child(rule)
@@ -491,7 +496,8 @@ func _build_opposition_panel() -> ConsolePanel:
 	return panel
 
 
-## One selectable opponent card: name, pilot style + hull class, weapons, pilot description.
+## One selectable opponent card: name, pilot style + hull class, weapons (the pilot description
+## line was removed 2026-12-09, user).
 func _enemy_row(def: EnemyDef) -> ConsoleCard:
 	var eid := def.id
 	var card := ConsoleCard.new(UiStyle.HOSTILE)
@@ -517,10 +523,6 @@ func _enemy_row(def: EnemyDef) -> ConsoleCard:
 	var pilot_name: String = def.pilot.display_name if def.pilot else "Pilot"
 	vb.add_child(UiStyle.caps_label("%s  |  %s" % [pilot_name, def.hull.class_label]))
 	vb.add_child(UiStyle.body_label(_weapon_summary(def), 12, UiStyle.TEXT))
-	if def.pilot and def.pilot.description != "":
-		var d := UiStyle.body_label(def.pilot.description, 11, UiStyle.TEXT_MUTED)
-		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		vb.add_child(d)
 	for c in vb.find_children("*", "Control", true, false):
 		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return card
@@ -575,10 +577,7 @@ func _refresh_pd(hid: String) -> void:
 		b.set_pressed_no_signal(false)
 		Tooltips.attach(b, Tooltips.compose("Point-defense mode.", [], [], ["This weapon cannot engage missiles" if w else "No weapon in this mount"]))
 	else:
-		if w.pd_variant:
-			Tooltips.attach(b, Tooltips.compose("Point-defense mode.", ["Turns it into an %s launcher: fires at incoming missiles" % w.pd_variant.display_name.to_lower()], ["Off: it fires at the enemy ship"]))
-		else:
-			Tooltips.attach(b, Tooltips.compose("Point-defense mode.", ["Engages incoming missiles automatically"], ["Falls back to the locked target when no missiles fly"]))
+		Tooltips.attach(b, Tooltips.compose("Point-defense mode.", ["Engages incoming missiles automatically"], ["Falls back to the locked target when no missiles fly"]))
 
 
 func _refresh_all() -> void:
@@ -603,7 +602,9 @@ func _refresh_all() -> void:
 		else:
 			opt.add_theme_color_override("font_color", UiStyle.TEXT)
 			var d: Dictionary = Ability.DEFS[aid]
-			Tooltips.attach(opt, Tooltips.compose(String(d["desc"]), d["pros"], ["Lasts %s s, cooldown %s s" % [InfoText._num(float(d["duration"])), InfoText._num(float(d["cooldown"]))]], d["cons"]))
+			# Only a real cooldown is worth a line (charge abilities list their recharge instead).
+			var cd_notes: Array = ["Cooldown %s s" % InfoText._num(float(d["cooldown"]))] if not d.has("charges") and float(d["cooldown"]) >= 2.0 else []
+			Tooltips.attach(opt, Tooltips.compose(String(d["desc"]), d["pros"], cd_notes, d["cons"]))
 	_hardpoint_section.set_count("FILLED %d / %d" % [filled, _weapon_opts.size()])
 	for eid: String in _opp_cards:
 		var on := eid == _opponent
@@ -612,7 +613,6 @@ func _refresh_all() -> void:
 		card.queue_redraw()
 		(_opp_tags[eid] as Label).text = "SELECTED" if on else ""
 	var total := 1 if _opponent != "" else 0
-	_ship_section.set_count(GameDB.get_enemy(_opponent).display_name.to_upper() if _opponent != "" else "NONE")
 	if _viewer:
 		var pd := {}
 		for hid: String in _pd_buttons:

@@ -11,7 +11,6 @@ kind = 3
 damage = 12.0
 fire_interval = 1.0
 salvo = 1
-magazine = 0
 spread_deg = 0.0
 max_range = 45000.0
 lifetime = 30.0

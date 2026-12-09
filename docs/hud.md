@@ -34,9 +34,11 @@ text only for what needs a decision.
   missing ones outlined; they drain from the outer end toward the chip (left to right on
   yours, mirrored on the target's) (`_charge_pips`). The chip then reads RDY when full, else seconds to
   the next charge, and its hairline bar shows that charge's progress.
-- **Events, yours:** a weapon charging (accent), reloading or empty (amber). (Overheat lines went with heat, 2026-12-08.)
-  **The target's:** threats in red (railgun charging, an ability active), openings in green
-  (reloading, empty, overheated). On the target's chips a
+- **Events, yours:** a weapon charging (accent). (Reloading / empty lines went with magazines 2026-12-09, overheat lines with heat 2026-12-08.)
+  **The target's:** threats in red (railgun charging; an ability active, or `<ability> launched`
+  for 2 s after any activation, so instant ones like interceptors also get a line and its blip:
+  every enemy ability use pings, 2026-12-09 user; `Ability.announce_left`), openings in green
+  (none since magazines went, 2026-12-09). On the target's chips a
   ready ability is amber (threat) and a cooldown or empty charges green (opening).
   A new event line flashes the accent colour once, like a new warning (`_flash_for`, keyed by
   the event, not its countdown, so a ticking reload doesn't re-flash).
@@ -105,7 +107,11 @@ During a replay a bar at the bottom centre shows REPLAY, time / total, a progres
 or TECHNICAL tag and the keys (`Space pause | Tab ship | C camera | F free cam | V mode | Bksp
 restart | Esc exit`, with `← → skip 10 s` re-added after `Space pause` the same day; the speed and
 followed-ship readouts were removed 2026-12-08, user); the end/pause panel is hidden (`replay.md`). The
-end panel of a live battle has two prompts: R Watch replay, Enter Return to setup.
+end panel of a live battle has two prompts: R Watch replay, Enter Return to setup (pause: Esc
+Resume, Enter Abort battle). **They are buttons** (2026-12-09, user): hover highlights them
+(accent frame and text, pointing hand, hover click), a click does what the key does
+(`Battle.watch_replay` / `toggle_pause` / `leave`). The key names come from `Controls`. The
+replay bar widens to fit its controls hint (it ran past the right edge).
 
 ## Point of view (2026-12-06)
 Everything above is drawn for `Battle.view()`: the player in a live battle, the followed ship in a

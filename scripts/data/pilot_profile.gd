@@ -20,7 +20,7 @@ extends Resource
 @export var burn_threshold := 300.0
 
 @export_group("Temperament")
-## 0..1: how hard it presses when the target is weak (damaged, reloading).
+## 0..1: how hard it presses when the target is weak (damaged, railgun just fired).
 @export var aggression := 0.5
 ## 0..1: how early it breaks off when damaged (higher = earlier).
 @export var caution := 0.5

@@ -16,6 +16,19 @@ var _listener: Ship
 var _rcs_cooldown := 0.0
 ## The drive's ignition one-shot, cut short if the burn ends first.
 var _ignite: AudioStreamPlayer
+## Recent damage to the listening ship, [battle time, amount] (hull_stress trigger), and when it
+## last played.
+var _recent_hits: Array = []
+## Own-ability blips (real time, ms): when the last one is due, so several abilities used together
+## blip one after another instead of on top of each other (user 2026-12-09: "cannot hear the ping").
+var _blip_due := 0
+const BLIP_GAP_MS := 120
+var _stress_at := -100.0
+## Hull stress (2026-12-09, user): this share of max Integrity lost within STRESS_WINDOW s plays the
+## mast-strike groan, at most once per STRESS_COOLDOWN s.
+const STRESS_SHARE := 0.25
+const STRESS_WINDOW := 2.0
+const STRESS_COOLDOWN := 6.0
 
 
 ## The engine module's drive pitch (docs/modules.md): Torch 1.0, Vector higher, Cold-gas lower.
@@ -26,6 +39,10 @@ func _drive_pitch(s: Ship) -> float:
 ## Rewind: forget edges and running loops from the moment just left.
 func reset() -> void:
 	_prev.clear()
+	_recent_hits.clear()
+	_stress_at = -100.0
+	_seen_missiles.clear()
+	_pd_on_t = 0.0
 	_ignite = null
 	Sfx.stop_loops()
 
@@ -94,10 +111,10 @@ func _process(delta: float) -> void:
 	if not stream and bool(_prev.get("stream", false)):
 		Sfx.play("autocannon_tail", "Ship", AUTOCANNON_DB, 1.0, 0.02)
 	_prev["stream"] = stream
-	Sfx.loop("autocannon", "autocannon_loop", stream, "Ship", AUTOCANNON_DB, 1.0, 0.0, 0.05)
+	Sfx.loop("autocannon", "autocannon_loop", stream, "Ship", AUTOCANNON_DB + _pd_settle_db(v, stream, delta), 1.0, 0.0, 0.05)
 	# Warnings.
 	var sens := sensors()
-	Sfx.loop("missile_warning", "missile_warning_loop", sens and alive and battle.missiles_targeting(v) > 0, "Ui", -14.0)
+	_missile_alerts(v, sens and alive, delta)
 	for s in battle.enemies_of(v):
 		for m in s.mounts:
 			var key := "rail|%d|%s" % [s.get_instance_id(), m.id]
@@ -112,6 +129,14 @@ func _process(delta: float) -> void:
 		var ck := "charges|%d" % i
 		var ready := a.ready()
 		var ch := int(a.charges)
+		# Own ability used: the plain HUD blip (2026-12-09, user; the enemy's uses blip heavier, from
+		# the HUD), once per activation (Ability.uses): spammed flares blip every time (they blipped
+		# only once per 2 s until the user noticed), held interceptors once per launch.
+		var uk := "uses|%d" % i
+		if sens and _prev.has(uk):
+			for n in mini(a.uses - int(_prev[uk]), 3):
+				_ability_blip()
+		_prev[uk] = a.uses
 		if sens and _prev.has(rk):
 			if ready and not bool(_prev[rk]):
 				Sfx.play("ability_ready", "Ui", -14.0, 1.0, 0.0)
@@ -153,8 +178,34 @@ func weapon_fired(m: WeaponMount) -> void:
 
 ## A hit on `ship`: picked by damage (light rounds ping, missiles thud, a railgun slug booms).
 func ship_hit(ship: Ship, amount: float) -> void:
-	var n := "hit_light" if amount <= 3.0 else ("hit_medium" if amount < 15.0 else ("hit_heavy" if amount < 35.0 else "hit_railgun"))
-	emit(ship, n, -2.0 if ship == battle.view() else 2.0)
+	if ship != battle.view():
+		var n := "hit_light" if amount <= 3.0 else ("hit_medium" if amount < 15.0 else ("hit_heavy" if amount < 35.0 else "hit_railgun"))
+		emit(ship, n, 2.0)
+		return
+	if muted():
+		return
+	# Our hull (2026-12-09, user's pick): the Metal Boom, louder and lower the bigger the hit; the
+	# autocannon's tiny hits get its short cut so a stream doesn't wash into one long boom.
+	var k := clampf(amount / 40.0, 0.0, 1.0)
+	if amount <= 3.0:
+		Sfx.play("hit_metal_short", "Ship", -5.0, 1.15)
+	else:
+		Sfx.play("hit_metal", "Ship", lerpf(-3.0, 5.0, k), lerpf(1.1, 0.85, k))
+	# A lot of damage in a short time: the hull groans (the mast strike).
+	var now := battle.elapsed
+	_recent_hits.append([now, amount])
+	var sum := 0.0
+	for h: Array in _recent_hits.duplicate():
+		if now - float(h[0]) > STRESS_WINDOW:
+			_recent_hits.erase(h)
+		else:
+			sum += float(h[1])
+	if sum >= ship.hull.max_integrity * STRESS_SHARE and now - _stress_at >= STRESS_COOLDOWN:
+		_stress_at = now
+		# Clear, not muffled (2026-12-09, user): the Explosion bus's light treatment instead of the
+		# Ship bus's 2.8 kHz low-pass, with the rest of the fight ducked under it.
+		Sfx.play("hull_stress", "Explosion", 0.0, 1.0, 0.0, true)
+		Sfx.duck()
 
 
 ## The user's explosion recording (2026-12-08): starts at the kill; its blast at 0.51 s is when
@@ -169,6 +220,103 @@ func ship_destroyed(ship: Ship) -> void:
 
 func pd_kill(pos: Vector3) -> void:
 	emit_at(pos, "pd_pop", -6.0, 1.0)
+
+
+## Missile alerts (2026-12-09, user: the warning looped whenever any missile homed on us, nearly
+## always): a short chirp when a new missile is launched at us (at most one per CHIRP_GAP s), and a
+## beeper only when one is about to hit (time to impact under BEEP_TTI s) that nothing of ours is
+## handling (no interceptor on it, no PD gun on it: a leaker, act now), pulsing faster as it
+## closes (BEEP_SLOW -> BEEP_FAST s between beeps). Measured (2 duels): beeping 9-18 s of 72-82 s;
+## with every missile under 4 s it beeped ~60 s of them (they accelerate at 3,000 m/s²).
+const CHIRP_GAP := 0.5
+const BEEP_TTI := 2.0
+const BEEP_SLOW := 0.5
+const BEEP_FAST := 0.12
+var _seen_missiles: Dictionary = {}
+var _chirp_t := 0.0
+var _beep_t := 0.0
+
+
+func _missile_alerts(v: Ship, on: bool, delta: float) -> void:
+	_chirp_t -= delta
+	_beep_t -= delta
+	var tti := INF
+	var fresh := false
+	var live := {}
+	for p in battle.missiles:
+		if not p.alive or p.missed or p.target != v:
+			continue
+		live[p.uid] = true
+		if not _seen_missiles.has(p.uid):
+			fresh = true
+		# Time to impact: closing speed now plus the motor's push along the line of sight.
+		var rel := v.global_position - p.global_position
+		var d := rel.length()
+		var c := (p.velocity - v.velocity).dot(rel / maxf(d, 1.0))
+		var a := maxf(p.def.missile_accel, 1.0)
+		var t := (-c + sqrt(maxf(c * c + 2.0 * a * d, 0.0))) / a
+		if p.pd_claims < 1 and not battle.pd_taken(v, p):
+			tti = minf(tti, t)
+	_seen_missiles = live
+	if not on:
+		return
+	if fresh and _chirp_t <= 0.0:
+		Sfx.play("missile_beep", "Ui", -16.0, 1.4, 0.0)
+		_chirp_t = CHIRP_GAP
+	if tti < BEEP_TTI and _beep_t <= 0.0:
+		Sfx.play("missile_beep", "Ui", -10.0, 1.0, 0.0)
+		_beep_t = lerpf(BEEP_FAST, BEEP_SLOW, clampf((tti - 0.3) / (BEEP_TTI - 0.3), 0.0, 1.0))
+
+
+## PD autocannon stream (2026-12-09, user: it played at full level for as long as the guns fired
+## at missiles): after PD_SETTLE_AFTER s on the same missile(s) it eases PD_SETTLE_DB lower; a new
+## target brings it straight back up. Firing at a ship stays at full level.
+const PD_SETTLE_AFTER := 1.5
+const PD_SETTLE_DB := -7.0
+var _pd_targets: Array = []
+var _pd_on_t := 0.0
+var _pd_db := 0.0
+
+
+func _pd_settle_db(v: Ship, stream: bool, delta: float) -> float:
+	var targets: Array = []
+	var at_ship := false
+	for m in v.mounts:
+		if m.def.kind == WeaponDef.Kind.KINETIC and m.def.charge_time <= 0.0 and battle.elapsed - m.last_fire < 0.35:
+			if m.engaged_target is Projectile:
+				targets.append((m.engaged_target as Projectile).uid)
+			else:
+				at_ship = true
+	targets.sort()
+	if not stream or at_ship or targets != _pd_targets:
+		_pd_on_t = 0.0
+	else:
+		_pd_on_t += delta
+	_pd_targets = targets
+	var want := PD_SETTLE_DB if _pd_on_t > PD_SETTLE_AFTER else 0.0
+	# Down over ~0.5 s, back up fast.
+	_pd_db = move_toward(_pd_db, want, delta * (14.0 if want < _pd_db else 60.0))
+	return _pd_db
+
+
+## One own-ability blip: its own player (the shared voice pool could hand it to another sound in a
+## busy fight), a little louder than the HUD blips (the launch sounds go off at the same moment),
+## spaced BLIP_GAP_MS after the previous one.
+func _ability_blip() -> void:
+	var now := Time.get_ticks_msec()
+	var at := maxi(now, _blip_due + BLIP_GAP_MS)
+	_blip_due = at
+	if at <= now:
+		Sfx.play("blip", "Ui", -7.0, 1.0, 0.0, true)
+	else:
+		get_tree().create_timer(float(at - now) / 1000.0).timeout.connect(func() -> void:
+			if is_inside_tree() and not muted():
+				Sfx.play("blip", "Ui", -7.0, 1.0, 0.0, true))
+
+
+## Orion drive pulse: a boom through our hull, or heard from outside for the other ship.
+func drive_pulse(ship: Ship, k: float) -> void:
+	emit(ship, "orion_pulse", -6.0 + linear_to_db(0.5 + 0.5 * k))
 
 
 func ability_used(ship: Ship, id: String) -> void:

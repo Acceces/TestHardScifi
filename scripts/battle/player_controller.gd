@@ -210,7 +210,7 @@ func _attitude_hold(dt: float) -> void:
 		ship.main_drive = true
 		if attitude_hold == "RETRO" and dt > 0.0:
 			# Burn exactly the remaining speed (dir's length) and no more.
-			ship.throttle_cap = clampf(dir.length() * along / (ship.hull.main_accel * dt), 0.0, 1.0)
+			ship.throttle_cap = clampf(dir.length() * along / maxf(ship.burn_dv(dt), 0.001), 0.0, 1.0)
 
 
 ## Turn against the velocity difference and burn it off; the last frames use a partial
@@ -235,7 +235,7 @@ func _match_velocity(t: Ship, dt: float) -> void:
 	var along := ship.forward().dot(dir)
 	ship.main_drive = along > MATCH_ALIGN
 	if ship.main_drive and dt > 0.0:
-		ship.throttle_cap = clampf(need * along / (ship.hull.main_accel * dt), 0.0, 1.0)
+		ship.throttle_cap = clampf(need * along / maxf(ship.burn_dv(dt), 0.001), 0.0, 1.0)
 
 
 func _rotate_desired(rel: Vector2) -> void:

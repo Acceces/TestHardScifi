@@ -34,6 +34,8 @@ const HELP_ROWS := [
 
 var battle: Battle
 var show_help := false
+## Centre panel button under the mouse (-1 = none).
+var _prompt_hover := -1
 
 var _root: Control
 var _markers: Control
@@ -69,6 +71,7 @@ func _ready() -> void:
 
 	_center_panel = HudPanel.new()
 	_center_panel.draw_fn = _draw_center_panel
+	_center_panel.gui_input.connect(_on_center_input)
 	_root.add_child(_center_panel)
 
 
@@ -90,6 +93,7 @@ func _process(delta: float) -> void:
 	_help_panel.full_size = Vector2(SHIP_W, UiStyle.HEADER_HEIGHT + UiStyle.PADDING * 2.0 + HELP_ROWS.size() * 20.0)
 	_help_panel.anchor_point = Vector2(UiStyle.GAP, UiStyle.GAP)
 	_center_panel.open = (battle.paused or battle.result != "") and battle.replay == null
+	_center_panel.mouse_filter = Control.MOUSE_FILTER_STOP if _center_panel.open else Control.MOUSE_FILTER_IGNORE
 	_center_panel.full_size = Vector2(CENTER_W, 150)
 	_center_panel.anchor_point = Vector2(roundf((vs.x - CENTER_W) * 0.5), roundf(vs.y * 0.18))
 	# Target switch: the bracket sweeps in.
@@ -160,16 +164,49 @@ func _draw_center_panel(c: Control, full: Vector2) -> void:
 		["Hostiles down", "%d / %d" % [down, total]],
 	])
 	UiStyle.draw_rule(c, Vector2(UiStyle.PADDING, y + 16), full.x - UiStyle.PADDING * 2.0)
-	# Key prompts as an equal-width row.
-	var prompts: Array = [["R", "Watch replay"], ["Enter", "Return to setup"]] if battle.result != "" else [["Esc", "Resume"], ["Enter", "Abort battle"]]
-	var gap := 6.0
-	var bw := (full.x - UiStyle.PADDING * 2.0 - gap * (prompts.size() - 1)) / prompts.size()
+	# Key prompts as an equal-width row of buttons (clickable since 2026-12-09, user).
+	var prompts := _center_prompts()
 	for i in prompts.size():
-		var r := Rect2(UiStyle.PADDING + i * (bw + gap), full.y - UiStyle.PADDING - 30.0, bw, 30.0)
-		c.draw_rect(r, Color(0.105, 0.110, 0.105, 0.92), true)
-		c.draw_rect(r.grow(-0.5), Color(0.27, 0.28, 0.265, 0.95), false, 1.0)
+		var r := _prompt_rect(i, prompts.size(), full)
+		var hot := i == _prompt_hover
+		c.draw_rect(r, Color(0.13, 0.135, 0.13, 0.95) if hot else Color(0.105, 0.110, 0.105, 0.92), true)
+		c.draw_rect(r.grow(-0.5), UiStyle.ACCENT if hot else Color(0.27, 0.28, 0.265, 0.95), false, 1.0)
 		var text := "%s  |  %s" % [String(prompts[i][0]).to_upper(), String(prompts[i][1]).to_upper()]
-		c.draw_string(UiStyle.caps_font(), Vector2(r.position.x, r.position.y + 20), text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 12, UiStyle.TEXT)
+		c.draw_string(UiStyle.caps_font(), Vector2(r.position.x, r.position.y + 20), text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 12, UiStyle.ACCENT_TEXT if hot else UiStyle.TEXT)
+
+
+## The centre panel's buttons: [key, label, action].
+func _center_prompts() -> Array:
+	if battle.result != "":
+		return [[Controls.action_text("watch_replay"), "Watch replay", battle.watch_replay], [Controls.action_text("confirm"), "Return to setup", battle.leave]]
+	return [[Controls.action_text("pause"), "Resume", battle.toggle_pause], [Controls.action_text("confirm"), "Abort battle", battle.leave]]
+
+
+func _prompt_rect(i: int, n: int, full: Vector2) -> Rect2:
+	var gap := 6.0
+	var bw := (full.x - UiStyle.PADDING * 2.0 - gap * (n - 1)) / n
+	return Rect2(UiStyle.PADDING + i * (bw + gap), full.y - UiStyle.PADDING - 30.0, bw, 30.0)
+
+
+## Hover highlight and clicks on the centre panel's buttons.
+func _on_center_input(ev: InputEvent) -> void:
+	if not (ev is InputEventMouse):
+		return
+	var prompts := _center_prompts()
+	var hover := -1
+	for i in prompts.size():
+		if _prompt_rect(i, prompts.size(), _center_panel.full_size).has_point((ev as InputEventMouse).position):
+			hover = i
+	if hover != _prompt_hover:
+		_prompt_hover = hover
+		_center_panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if hover >= 0 else Control.CURSOR_ARROW
+		if hover >= 0:
+			Sfx.play("ui_click", "Ui", Sfx.HOVER_DB, 1.0, 0.0)
+	if ev is InputEventMouseButton and ev.pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and hover >= 0:
+		_center_panel.accept_event()
+		Sfx.play("ui_click", "Ui", Sfx.CLICK_DB, 1.0, 0.0)
+		_prompt_hover = -1
+		(prompts[hover][2] as Callable).call()
 
 
 # ------------------------------------------------------------------ warnings
@@ -455,7 +492,9 @@ func _draw_replay_bar(c: Control) -> void:
 	var rp := battle.replay
 	if rp == null:
 		return
-	var w := 780.0
+	var hint := "Space pause  |  hold ← → rewind / fast-forward  |  Tab ship  |  C camera  |  F free cam  |  V mode  |  Bksp restart  |  Esc exit"
+	# Wide enough for the controls hint (it ran past the box's right edge, user 2026-12-09).
+	var w := maxf(780.0, ceilf(UiStyle.label_font().get_string_size(hint.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x) + 32.0)
 	# Bottom centre: the top is where warnings appear.
 	var r := Rect2(roundf((c.size.x - w) * 0.5), c.size.y - 52.0 - UiStyle.GAP * 2.0, w, 52.0)
 	c.draw_rect(r, UiStyle.BACKGROUND, true)
@@ -476,7 +515,7 @@ func _draw_replay_bar(c: Control) -> void:
 		tag = ">> %.0fx" % battle.replay_speed
 	if tag != "":
 		UiStyle.draw_label(c, r.position + Vector2(12, 20), tag, UiStyle.ACCENT_TEXT, HORIZONTAL_ALIGNMENT_RIGHT, w - 24)
-	UiStyle.draw_label(c, r.position + Vector2(12, 45), "Space pause  |  hold ← → rewind / fast-forward  |  Tab ship  |  C camera  |  F free cam  |  V mode  |  Bksp restart  |  Esc exit", UiStyle.TEXT_MUTED)
+	UiStyle.draw_label(c, r.position + Vector2(12, 45), hint, UiStyle.TEXT_MUTED)
 
 
 ## Technical replay mode (TechView): Tacview-style boxed labels on each ship (name, speed in the
@@ -645,7 +684,13 @@ func _draw_half(c: Control, ctr: Vector2, s: Ship, side: float) -> void:
 	# colour once, like the warnings.
 	var y := ctr.y + 52.0
 	for ev: Array in _half_events(s, mine):
-		var flash := _flash_for("%s|%s" % [s.get_instance_id(), ev[2]])
+		# An enemy ability going off blips heavier (2026-12-09, user); its interceptor launches
+		# don't blip at all (user, same day), the line still shows.
+		var heavy := not mine and String(ev[2]).begins_with("ability|")
+		var snd := "blip_heavy" if heavy else "blip"
+		if heavy and String(ev[2]) == "ability|interceptors":
+			snd = ""
+		var flash := _flash_for("%s|%s" % [s.get_instance_id(), ev[2]], snd)
 		var col: Color = ev[1]
 		if flash > 0.0:
 			var tw := UiStyle.label_font().get_string_size(String(ev[0]).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
@@ -665,15 +710,15 @@ func _draw_half(c: Control, ctr: Vector2, s: Ship, side: float) -> void:
 
 ## Accent flash (1 -> 0 over WARN_FLASH_TIME) for an event line, by a stable key; a key not
 ## drawn last frame counts as new. Real time, so it also flashes in a paused or slowed replay view.
-func _flash_for(key: String) -> float:
+func _flash_for(key: String, sound := "blip") -> float:
 	var now := Time.get_ticks_msec()
 	var frame := Engine.get_process_frames()
 	var st: Dictionary = _event_seen.get(key, {})
 	if st.is_empty() or int(st["frame"]) < frame - 1:
 		st = {"t0": now, "frame": frame}
 		# A new event line or warning: a soft blip (docs/audio.md).
-		if battle.audio and not battle.audio.muted() and battle.audio.sensors():
-			Sfx.play("blip", "Ui", -12.0, 1.0, 0.0)
+		if sound != "" and battle.audio and not battle.audio.muted() and battle.audio.sensors():
+			Sfx.play(sound, "Ui", -12.0, 1.0, 0.0)
 	st["frame"] = frame
 	_event_seen[key] = st
 	var f := clampf(1.0 - float(now - int(st["t0"])) / (WARN_FLASH_TIME * 1000.0), 0.0, 1.0)
@@ -695,9 +740,9 @@ func _flash_change(key: String, value: Variant) -> float:
 	return f * f
 
 
-## The event lines of one half, [text, colour, key] (the key names the event, not its countdown). Yours: weapons charging, reloading or empty.
-## The target's: threats (railgun charging, ability active) in red, openings (reloading,
-## empty) in green.
+## The event lines of one half, [text, colour, key] (the key names the event, not its countdown).
+## Yours: weapons charging. The target's: threats (railgun charging, ability active) in red.
+## (Reloading / empty lines went with magazines, 2026-12-09.)
 func _half_events(s: Ship, mine: bool) -> Array:
 	var out: Array = []
 	for m in s.mounts:
@@ -705,12 +750,14 @@ func _half_events(s: Ship, mine: bool) -> Array:
 		var nm := m.def.display_name
 		if m.charging:
 			out.append(["%s  %s" % [nm, st], UiStyle.ACCENT_TEXT if mine else UiStyle.HOSTILE, m.id + "|charge"])
-		elif st.begins_with("RELOAD") or st == "EMPTY":
-			out.append(["%s  %s" % [nm, st], UiStyle.WARNING if mine else UiStyle.GOOD, m.id + ("|empty" if st == "EMPTY" else "|reload")])
 	if not mine:
+		# Any activation (2026-12-09, user): active ones while they last, instant ones (interceptors)
+		# for Ability.ANNOUNCE_TIME; a new line blips, so every enemy ability use pings.
+		var seen: Array = []
 		for a: Ability in s.abilities:
-			if a.active():
-				out.append(["%s  active" % a.display_name(), UiStyle.HOSTILE, "ability|" + a.id])
+			if (a.active() or a.announce_left > 0.0) and not seen.has(a.id):
+				seen.append(a.id)
+				out.append(["%s  %s" % [a.display_name(), "active" if a.active() else "launched"], UiStyle.HOSTILE, "ability|" + a.id])
 	return out
 
 
@@ -796,8 +843,6 @@ func _centred_row(c: Control, cx: float, y: float, parts: Array, gap := 12.0) ->
 
 ## Colour for a mount's status as an enemy's: openings green, threats red, the rest muted.
 func _enemy_status_color(st: String) -> Color:
-	if st.begins_with("RELOAD") or st == "EMPTY":
-		return UiStyle.GOOD
 	if st.begins_with("CHARGING") or st.begins_with("PD"):
 		return UiStyle.HOSTILE
 	return UiStyle.TEXT_MUTED

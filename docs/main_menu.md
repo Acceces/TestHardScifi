@@ -5,8 +5,8 @@
 Field Console style (`ui_style.md`).
 
 ## Layout
-- Left: `HARD SCI-FI SPACE COMBAT` caption, `TESTHARDSCIFI` title (54 px) with a short accent
-  rule, then three menu entries (440 x 64): a coloured stripe on the left, title (18 px caps)
+- Left: the `TESTHARDSCIFI` title (54 px; the `HARD SCI-FI SPACE COMBAT` caption above it and the
+  accent rule under it were removed 2026-12-09, user), then three menu entries (440 x 64): a coloured stripe on the left, title (18 px caps)
   and a one-line caption.
   | Entry | State | Action |
   |---|---|---|
@@ -16,7 +16,8 @@ Field Console style (`ui_style.md`).
   The enabled entry's stripe and title turn accent on hover/focus.
 - Right: the Harrow with its default loadout turning slowly, drawn by `ShipViewer` in
   `showcase` mode (no frame, callouts or input), over a faint drafting grid.
-- Bottom-left: `PROTOTYPE | COMBAT LAYER ONLY`.
+- Captions (2026-12-09, user): NEW GAME "Start a campaign", SKIRMISH "Duel an AI". The
+  bottom-left `PROTOTYPE | COMBAT LAYER ONLY` line was removed.
 
 ## Flow (`Main`)
 `show_main_menu()` → SKIRMISH → `show_skirmish()` ⇄ battle. The skirmish screen's
