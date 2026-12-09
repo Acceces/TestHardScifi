@@ -30,6 +30,7 @@ const HELP_ROWS := [
 	["Alt (FREE)", "Look around without steering"],
 	["Wheel", "Camera zoom (FREE: field of view)"],
 	["Esc", "Pause"],
+	["F2", "Post-processing preset (Shift: back)"],
 ]
 
 var battle: Battle
@@ -40,6 +41,15 @@ var _prompt_hover := -1
 var _root: Control
 var _markers: Control
 var _replay_bar: Control
+## In the replay's plain mode (tech mode OFF: minimal overlays) the bar fades out and this one-line
+## hint at the bottom edge says how to bring it back (2026-12-09, user). 1 = bar fully shown.
+var _replay_hint: Control
+var _bar_k := 1.0
+## The hint fades out after HINT_SHOW s and back in on any key press or mouse click (user,
+## 2026-12-09). Seconds left showing it, and its own fade (1 = shown).
+const HINT_SHOW := 3.0
+var _hint_left := HINT_SHOW
+var _hint_k := 1.0
 ## Smoothed screen centre of the overlay ring (follows the locked target).
 var _ring_pos := Vector2.ZERO
 var _ring_placed := false
@@ -64,6 +74,7 @@ func _ready() -> void:
 
 	_markers = _full_rect_canvas(_draw_markers_and_ring)
 	_replay_bar = _full_rect_canvas(_draw_replay_bar)
+	_replay_hint = _full_rect_canvas(_draw_replay_hint)
 
 	_help_panel = HudPanel.new()
 	_help_panel.draw_fn = _draw_help_panel
@@ -108,8 +119,18 @@ func _process(delta: float) -> void:
 			_event_seen.erase(k)
 	_markers.queue_redraw()
 	if _replay_bar:
-		_replay_bar.visible = battle.replay != null
+		var plain := battle.tech != null and battle.tech.mode == TechView.Mode.OFF
+		_bar_k = move_toward(_bar_k, 0.0 if plain else 1.0, delta / 0.25)
+		_replay_bar.visible = battle.replay != null and _bar_k > 0.0
+		_replay_bar.modulate.a = _bar_k
 		_replay_bar.queue_redraw()
+		if not plain:
+			_hint_left = HINT_SHOW  # shown afresh each time the plain mode starts
+		_hint_left = maxf(_hint_left - delta, 0.0)
+		_hint_k = move_toward(_hint_k, 1.0 if _hint_left > 0.0 else 0.0, delta / 0.4)
+		_replay_hint.visible = battle.replay != null and _bar_k < 1.0 and _hint_k > 0.0
+		_replay_hint.modulate.a = (1.0 - _bar_k) * _hint_k
+		_replay_hint.queue_redraw()
 
 
 # ------------------------------------------------------------------ spectator
@@ -486,6 +507,18 @@ func _draw_spectator(c: Control) -> void:
 	# (The two side cards were removed 2026-12-08, user.)
 
 
+## Any key press or mouse click brings the plain-mode hint back for HINT_SHOW s.
+func _input(event: InputEvent) -> void:
+	if (event is InputEventKey or event is InputEventMouseButton) and event.is_pressed() and not event.is_echo():
+		_hint_left = HINT_SHOW
+
+
+## Plain replay mode: a small line at the bottom edge in place of the bar.
+func _draw_replay_hint(c: Control) -> void:
+	var key := Controls.action_text("replay_tech")
+	UiStyle.draw_label(c, Vector2(0, c.size.y - 10.0), "%s  show replay controls" % key, UiStyle.TEXT_FAINT, HORIZONTAL_ALIGNMENT_CENTER, c.size.x, 10)
+
+
 ## Replay status (docs/replay.md): a panel at the bottom centre with time, speed, pause, the
 ## followed ship, and the replay keys.
 func _draw_replay_bar(c: Control) -> void:
@@ -493,6 +526,9 @@ func _draw_replay_bar(c: Control) -> void:
 	if rp == null:
 		return
 	var hint := "Space pause  |  hold ← → rewind / fast-forward  |  Tab ship  |  C camera  |  F free cam  |  V mode  |  Bksp restart  |  Esc exit"
+	if battle.camera.freecam:
+		# Free camera's own wheel controls (2026-12-09, user: show the Alt + wheel zoom somewhere).
+		hint = "Space pause  |  hold ← → rewind / fast-forward  |  F exit free cam  |  Wheel speed  |  Alt + wheel zoom  |  V mode  |  Bksp restart  |  Esc exit"
 	# Wide enough for the controls hint (it ran past the box's right edge, user 2026-12-09).
 	var w := maxf(780.0, ceilf(UiStyle.label_font().get_string_size(hint.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x) + 32.0)
 	# Bottom centre: the top is where warnings appear.

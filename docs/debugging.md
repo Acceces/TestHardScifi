@@ -10,6 +10,7 @@ Pass after `--` (parsed in `scripts/main.gd`):
 | `--seed=N` | Fixed battle seed; with `--fixed-fps 30` a windowed run plays exactly the same battle as a headless one (screenshot a moment found headless) |
 | `--flee` | With `--autopilot`: the player ship burns straight away from its target at full thrust (missile pursuit test; pair with `--pd=cells` and no PD weapons) |
 | `--log` | Print one line of every ship's state every 2 s (I=integrity, H=heat, d=distance to player, then the AI intent and relative speed) |
+| `--post=N` | Start with post-processing preset N (0 Baseline .. 5 Hot glow; F2 cycles in battle, `visual_style.md`) |
 | `--cells=swarm,swarm` | Fit these abilities in the player's cell slots (`docs/abilities.md`) |
 | `--perf` | Print frame stats every 2 s: fps, frame avg / max, simulation time per frame (avg / max), draw calls, objects, nodes, projectiles and flares (with peaks), and render CPU / GPU time. Use a real window and `--disable-vsync` |
 | `--enemies=rival:2` | Override the enemy group for `--autostart` (more than one only for testing) |

@@ -10,7 +10,7 @@ studied at 1:02, 1:04–1:25 in 1–2 s steps, plus 0:12, 0:30, 0:45, 0:56.
 - Near-monochrome: white/light-grey hulls, grey lunar surface, black space. Colour appears only
   as small accents (red radiators and lasers, warm orange gunfire, a green beacon).
 - One hard key light (the sun), almost no fill: shadow sides go fully black.
-- High contrast, slightly soft/filmic highlights, subtle grain, darkened frame edges.
+- High contrast, slightly soft/filmic highlights (the reference also has grain and darkened frame edges; the game dropped those 2026-12-09, user).
 - Stars are sparse and dim; at range, ships read as small bright specks.
 
 **Weapons (1:02–1:25)**
@@ -36,7 +36,7 @@ studied at 1:02, 1:04–1:25 in 1–2 s steps, plus 0:12, 0:30, 0:45, 0:56.
 | Reference trait | Implementation |
 |---|---|
 | Monochrome grade, hard light | `Battle._build_environment`: low neutral ambient, stronger sun, AgX tonemap, contrast/saturation adjustment; whiter default hull colour |
-| Grain + vignette | `scripts/battle/camera_grade.gd` (`CameraGrade`): full-screen grain and vignette under the HUD |
+| Screen overlay | `scripts/battle/camera_grade.gd` (`CameraGrade`): optional colour fringing (PostFx preset). Grain and vignette **removed 2026-12-09** (user: "remove the on screen CRT effects"; the grain's hash also drew diagonal hatching across the whole screen) |
 | Dim sparse stars | `shaders/starfield.gdshader` star brightness / density lowered, neutral galactic band |
 | Rounds | `Projectile`: a soft glowing dot (`Fx.dot_material`) sized in screen pixels, plus a faint short tail capped in pixels. (The reference shows long thin tracer lines; the user prefers dots.) |
 | Dim red lasers + sweep arcs | `WeaponMount._update_beam`: thin dark-red beam, plus faint fading copies (every other frame) that draw the sweep trail |
@@ -46,6 +46,38 @@ studied at 1:02, 1:04–1:25 in 1–2 s steps, plus 0:12, 0:30, 0:45, 0:56.
 | Red radiators | radiator emission is deep red, faintly lit at all times, brighter with heat |
 | Diffraction spikes | `LensFlares` draws soft glow + four-point spikes (main + faint diagonals); anamorphic streaks and ghosts are off by default (`LensFlares.style`) |
 | Dim dust | Dust motes are small soft dots at low alpha, so they never read as squares |
+
+## Post-processing presets (experiment, 2026-12-09, user)
+F2 cycles (Shift+F2 back) through presets while playing or watching a replay; the choice lasts
+the session; `--post=N` starts with one. `scripts/battle/post_fx.gd` (`PostFx.PRESETS`) sets the
+battle `Environment` (tonemapper, exposure, contrast, saturation, glow intensity / bloom /
+threshold / levels) and the `CameraGrade` overlay, which samples the screen for optional chromatic aberration (red / blue pulled apart toward the edges).
+| # | Preset | Look |
+|---|---|---|
+| 0 | Baseline | the look so far: AgX 1.1, contrast 1.12, saturation 0.85, glow 0.6 (threshold 1.2) |
+| 1 | Clean | neutral colour, light glow |
+| 2 | Film | Filmic curve, saturation 0.7, contrast 1.2, glow 0.8, slight fringing |
+| 3 | Long lens | telephoto news camera: wide soft halation (glow 1.0, bloom 0.08, threshold 0.85, wide levels), saturation 0.6, fringing 0.003 |
+| 4 | Mono | saturation 0.15, contrast 1.35: near black and white |
+| 5 | Hot glow | glow 1.4, bloom 0.2, threshold 0.7: tracers and drives flare out |
+Pick one (or a mix) and it becomes the new baseline; then drop the switcher or keep it as a
+setting. (Switching presets in the technical replay's schematic mode turns glow back on.)
+
+## Shadows: sharper, still softened (2026-12-09, user: "make shadows as sharp as possible")
+The sun's shadows were soft and washed out: one 4096 shadow map stretched over 4 km, softened by
+PCF filtering. **Softening kept** (user, 2026-12-09): fully hard filtering and then "very low"
+both left shimmering shadow acne on faces the sun skims, which no shadow bias cured, so the
+default soft filter (quality 2) and blur are back. Sharper edges now come from detail instead: an 8192 directional shadow map, a point-like sun
+(`light_angular_distance` 0), and 4 splits **fitted around the watched ship every frame**
+(`Battle._fit_shadow_splits`: the lock camera looks through a 6.5° lens from 250-2,500 m, so splits
+starting at the camera left the ship in a coarse band, texels ~0.2-0.4 m, and the acne still
+shimmered, user 2026-12-09. Split 1 runs to 150 m before the ship, split 2 is a 300 m slab around
+it, 3 and 4 a little beyond; the distance is rounded to 25 m so they don't move every frame. Ships
+beyond the last split cast no shadows. First version: fixed 5% / 20% / 50% of 4 km), and shadow bias 0.3 / normal bias
+2.0 (the defaults 0.1 / 1.0 showed shadow acne: fine shimmering dot bands across the hull once
+filtering was off; compared at 0.1/1.0, 0.3/2.0, 0.6/3.0). Edges are crisp, with visible
+texel stair-steps up close. Cost: ~107-116 fps at the busiest moment of the seed-3 duel
+(`--perf`).
 
 ## Rules for new effects
 - **Rounds are dots, not lines** (user feedback 2026-12-06, twice). Each gun round is a soft
@@ -73,7 +105,7 @@ studied at 1:02, 1:04–1:25 in 1–2 s steps, plus 0:12, 0:30, 0:45, 0:56.
 | Effect | Where | Key values |
 |---|---|---|
 | Grade | `Battle._build_environment` | ambient 0.3, sun 3.2, AgX exposure 1.1, contrast 1.12, saturation 0.85, glow threshold 1.2 |
-| Grain / vignette | `camera_grade.gd` | grain 0.045, vignette 0.55 |
+| ~~Grain / vignette~~ | removed 2026-12-09 | |
 | Impact glints | `Battle.spawn_impact` | damage x 0.5 glints (6–40), 15–60 m/s, 35° cone along the round, 1–2.5 s |
 | Ship death | `Battle.spawn_explosion` | flare + three flashes (white, orange, deep orange, up to 1.8 s), 120 fragments 150–450 m/s, 80 sparks, 220 glints 10–110 m/s for 3–7 s, 24-energy light; camera shake 0.15–0.7 by distance. All move with the dying ship |
 | Wreck chunks | `Wreck` (`ships.md` Destruction) | 4–6 tumbling hull chunks, hot glow + spark trails, 0–2 secondary blasts (`Battle.spawn_secondary`) |

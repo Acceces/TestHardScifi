@@ -10,6 +10,7 @@ extends Node
 ##   --rewind-test        with --replay-test: then rewind to the middle snapshot and replay to
 ##                        the end again (both ends must MATCH; docs/replay.md "Rewind")
 ##   --autopilot          the player ship is flown by the AI (unattended tests)
+##   --post=N             start with post-processing preset N (0-5; F2 cycles in battle)
 ##   --cells=a,b          fit these cell abilities (e.g. swarm,swarm; docs/abilities.md)
 ##   --engine=ID          fit this engine module (torch / vector / coldgas; docs/modules.md)
 ##   --seed=N             fixed battle seed (with --fixed-fps: the same battle every run)
@@ -48,6 +49,8 @@ func _ready() -> void:
 	config = SkirmishMenu.test_config() if (_args.has("autostart") or _args.has("duel")) else SkirmishMenu.default_config()
 	if _args.has("seed"):
 		config["seed"] = int(_args["seed"])
+	if _args.has("post"):
+		PostFx.index = clampi(int(_args["post"]), 0, PostFx.PRESETS.size() - 1)
 	if _args.has("cells"):
 		var ab: Dictionary = config.get("abilities", {}).duplicate()
 		ab["cells"] = Array(String(_args["cells"]).split(","))

@@ -111,7 +111,12 @@ end panel of a live battle has two prompts: R Watch replay, Enter Return to setu
 Resume, Enter Abort battle). **They are buttons** (2026-12-09, user): hover highlights them
 (accent frame and text, pointing hand, hover click), a click does what the key does
 (`Battle.watch_replay` / `toggle_pause` / `leave`). The key names come from `Controls`. The
-replay bar widens to fit its controls hint (it ran past the right edge).
+replay bar widens to fit its controls hint (it ran past the right edge). With the free camera on,
+the hint swaps Tab / C / F for `F exit free cam | Wheel speed | Alt + wheel zoom` (2026-12-09). In the replay's plain
+mode (V to tech mode OFF, minimal overlays) the bar fades out over 0.25 s and a faint
+`V  SHOW REPLAY CONTROLS` line sits at the bottom edge instead; V again (Technical) brings the
+bar back (2026-12-09, user). The line fades out after 3 s and back in for 3 s on any key press or
+mouse click (`BattleHUD.HINT_SHOW`).
 
 ## Point of view (2026-12-06)
 Everything above is drawn for `Battle.view()`: the player in a live battle, the followed ship in a

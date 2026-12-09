@@ -235,9 +235,13 @@ func fade_scene() -> void:
     _scene_tween = create_tween()
     _scene_tween.tween_method(func(k: float) -> void: AudioServer.set_bus_volume_db(game, linear_to_db(maxf(k, 0.001))), from, 0.0, SCENE_FADE)
     _scene_tween.tween_callback(func() -> void:
-        for p: AudioStreamPlayer in old:
-            if not is_instance_valid(p):
+        # Untyped: a player may have freed itself meanwhile (dedicated one-shots free on finish), and
+        # assigning a freed object to a typed variable is an error (froze the game on leaving a replay
+        # from the editor, 2026-12-09).
+        for o: Variant in old:
+            if not is_instance_valid(o):
                 continue
+            var p := o as AudioStreamPlayer
             p.stop()
             if not _voices.has(p):
                 for key: String in _loops.keys():

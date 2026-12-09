@@ -67,7 +67,7 @@ and below the HUD. `LensFlares.style`:
 - `"anamorphic"`: core glow, a long thin blue horizontal streak, and ghost discs/rings mirrored
   through the screen centre for strong sources.
 
-Over everything 3D (still under the HUD), `CameraGrade` adds film grain and a vignette.
+Over everything 3D (still under the HUD), `CameraGrade` adds optional colour fringing from the post-processing preset (its film grain and vignette were removed 2026-12-09, user: "remove the on screen CRT effects").
 
 | Source | Strength | Ghosts |
 |---|---|---|

@@ -27,6 +27,7 @@ All controls are fixed for now (fire groups and their per-group keys were remove
 | Esc | Pause / resume | Enter aborts the battle |
 | Enter | Return to skirmish setup after the battle ends | |
 | F1 | Show/hide controls overlay | |
+| F2 (Shift+F2: back) | Next post-processing preset (experiment, 2026-12-09; `visual_style.md`) | also in replays; the name shows top centre for 2 s |
 
 No flight assist, quick boost, roll or Tab (removed 2026-12-05). Ctrl, T, V, Z, C and Tab are unbound.
 Clicking while the mouse is free recaptures it.

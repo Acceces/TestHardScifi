@@ -47,6 +47,8 @@ var tech: TechView
 var audio: BattleAudio
 ## The world environment (TechView's schematic mode swaps the background).
 var world_env: Environment
+## Screen overlay (colour fringing, preset name); with world_env set by the PostFx preset.
+var grade: CameraGrade
 ## `finished` was emitted (leaving for the menu): ignore further Enter presses while the
 ## screen transition plays.
 var _left := false
@@ -169,7 +171,9 @@ func _ready() -> void:
 	flares = LensFlares.new()
 	flares.battle = self
 	add_child(flares)
-	add_child(CameraGrade.new())
+	grade = CameraGrade.new()
+	add_child(grade)
+	PostFx.apply(world_env, grade)
 	audio = BattleAudio.new()
 	audio.battle = self
 	add_child(audio)
@@ -204,6 +208,7 @@ func _process(delta: float) -> void:
 		_perf_frame(delta, float(Time.get_ticks_usec() - t0) / 1000.0)
 	Fx.observer_velocity = view().velocity
 	camera.update_camera(dt)
+	_fit_shadow_splits()
 	dust.follow = view()
 	dust.update_dust()
 
@@ -417,6 +422,15 @@ func _sim_step(dt: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Post-processing preset (experiment, 2026-12-09): F2 next, Shift+F2 previous.
+	if event.is_action_pressed("post_fx"):
+		var shift := event is InputEventKey and (event as InputEventKey).shift_pressed
+		var p := PostFx.cycle(-1 if shift else 1)
+		PostFx.apply(world_env, grade)
+		if grade:
+			grade.show_name("POST  %d / %d   %s" % [PostFx.index + 1, PostFx.PRESETS.size(), String(p["name"]).to_upper()])
+		get_viewport().set_input_as_handled()
+		return
 	if replay:
 		_replay_input(event)
 		return
@@ -536,14 +550,18 @@ func _replay_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("camera_mode"):
 		camera.set_free_mode(not camera.free_mode)
 	elif event.is_action_pressed("zoom_in"):
-		if camera.freecam:
+		if camera.freecam and Input.is_action_pressed("marker_mode"):
+			camera.freecam_zoom_fov(0.88)  # Alt + wheel: field of view (2026-12-09, user)
+		elif camera.freecam:
 			camera.freecam_zoom(1.0 / 1.25)
 		elif camera.free_mode:
 			camera.zoom_fov(0.88)
 		else:
 			camera.zoom(0.88)
 	elif event.is_action_pressed("zoom_out"):
-		if camera.freecam:
+		if camera.freecam and Input.is_action_pressed("marker_mode"):
+			camera.freecam_zoom_fov(1.0 / 0.88)
+		elif camera.freecam:
 			camera.freecam_zoom(1.25)
 		elif camera.free_mode:
 			camera.zoom_fov(1.0 / 0.88)
@@ -598,7 +616,41 @@ func _build_environment() -> void:
 	sun.light_color = Color(1.0, 0.98, 0.95)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 4000.0
+	# Sharp shadows (2026-12-09, user): Godot's default soft filtering (hard / very-low filtering
+	# showed shimmering acne the bias didn't cure, so the softening is back), an 8192 shadow map, a point-like sun, and four splits fitted
+	# around the ship being watched every frame (_fit_shadow_splits; these are only the start).
+	sun.light_angular_distance = 0.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_split_1 = 0.05
+	sun.directional_shadow_split_2 = 0.2
+	sun.directional_shadow_split_3 = 0.5
+	sun.directional_shadow_blend_splits = false
+	# Bias up from the defaults (0.1 / 1.0): with hard filtering the hull shadowed itself in fine
+	# dot bands that shimmered as the ship moved (shadow acne, user 2026-12-09).
+	sun.shadow_bias = 0.3
+	sun.shadow_normal_bias = 2.0
 	add_child(sun)
+
+
+## Shadow detail where the watched ship is (2026-12-09, user: shadows flickered): the lock camera
+## looks through a 6.5° lens from 250-2,500 m, so a split starting at the camera put the ship in a
+## coarse band (texels ~0.2-0.4 m: shadow acne that shimmered). Split 1 runs up to just before the
+## ship, split 2 is a 300 m slab around it (nearly all the detail), 3 and 4 a little beyond. The
+## distance is rounded to 25 m so the splits don't move every frame (that shimmers too).
+const SHADOW_SLAB := 150.0
+func _fit_shadow_splits() -> void:
+	if sun == null or camera == null:
+		return
+	var v := view()
+	var d := 650.0
+	if v != null and is_instance_valid(v):
+		d = camera.global_position.distance_to(v.global_position)
+	d = maxf(snappedf(d, 25.0), SHADOW_SLAB + 25.0)
+	var far := d + SHADOW_SLAB * 4.0
+	sun.directional_shadow_max_distance = far
+	sun.directional_shadow_split_1 = (d - SHADOW_SLAB) / far
+	sun.directional_shadow_split_2 = (d + SHADOW_SLAB) / far
+	sun.directional_shadow_split_3 = (d + SHADOW_SLAB * 2.0) / far
 
 
 func _spawn_player() -> void:

@@ -55,6 +55,9 @@ const FREECAM_FOV := 55.0
 const FREECAM_SENS := 0.0025
 var freecam := false
 var freecam_speed := 250.0
+## Replay free camera field of view: Alt + wheel zooms it (2026-12-09, user; the wheel alone sets
+## the fly speed).
+var freecam_fov := FREECAM_FOV
 var _fc_offset := Vector3.ZERO
 var _fc_yaw := 0.0
 var _fc_pitch := 0.0
@@ -158,8 +161,11 @@ func _alive_count() -> int:
 
 
 func freecam_look(rel: Vector2) -> void:
-	_fc_yaw -= rel.x * FREECAM_SENS
-	_fc_pitch = clampf(_fc_pitch - rel.y * FREECAM_SENS, -1.5, 1.5)
+	# Scaled with the field of view (2026-12-09, user): zoomed in, the same mouse movement turns
+	# the view less, so it moves the same distance on screen at any zoom.
+	var k := tan(deg_to_rad(freecam_fov) * 0.5) / tan(deg_to_rad(FREECAM_FOV) * 0.5)
+	_fc_yaw -= rel.x * FREECAM_SENS * k
+	_fc_pitch = clampf(_fc_pitch - rel.y * FREECAM_SENS * k, -1.5, 1.5)
 
 
 func freecam_zoom(factor: float) -> void:
@@ -180,7 +186,7 @@ func _update_freecam(dt: float) -> void:
 	_fc_offset += move.limit_length(1.0) * speed * dt
 	global_position = _fight_centre() + _fc_offset
 	global_basis = b
-	fov = lerpf(fov, FREECAM_FOV, 1.0 - exp(-FOV_RATE * dt)) if dt > 0.0 else fov
+	fov = lerpf(fov, freecam_fov, 1.0 - exp(-FOV_RATE * dt)) if dt > 0.0 else fov
 	_fwd = -b.z
 	_up = b.y
 
@@ -194,6 +200,16 @@ func set_free_mode(on: bool) -> void:
 	else:
 		# Swing back to the target with the same smooth pan as a target switch.
 		_switch_left = SWITCH_TIME
+
+
+## Replay free camera, Alt + wheel: zoom its field of view. Uncapped (user, 2026-12-09) apart from
+## what a camera can render: 1-170°.
+const FREECAM_FOV_MIN := 1.0
+const FREECAM_FOV_MAX := 170.0
+
+
+func freecam_zoom_fov(factor: float) -> void:
+	freecam_fov = clampf(freecam_fov * factor, FREECAM_FOV_MIN, FREECAM_FOV_MAX)
 
 
 ## FREE mode wheel: zoom the field of view.

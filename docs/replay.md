@@ -42,7 +42,7 @@ plays back exactly as it happened, from any camera, at any speed.
 | F | Free camera on / off |
 | V | Technical mode on / off (below) |
 | C | LOCK / FREE camera (mouse orbits in FREE) |
-| Wheel | Zoom (FREE: field of view) |
+| Wheel | Zoom (FREE: field of view; free camera: fly speed, **Alt + wheel: field of view**, 1-170° (uncapped), mouse look scaled with it so zoomed-in aiming stays steady, 2026-12-09) |
 | Backspace | Restart the replay |
 | Esc / Enter | Exit to the skirmish setup |
 
