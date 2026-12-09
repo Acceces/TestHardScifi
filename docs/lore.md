@@ -4,12 +4,18 @@ Status: **initial lore**, agreed with the user. Physics notes and game hooks bel
 to build on; the open questions at the end are still the user's to answer.
 
 ## Premise
+The world is **decentralised and scattered** (user, 2026-12-09): no system-wide authority, no
+enforceable treaties; corporations, governments, independents and stranger things share the
+system on their own terms.
+
 A **Dyson swarm around Sol makes fast space travel possible through beamed propulsion.** Most
 ships carry a **mirror sail** for interplanetary travel: networks of collectors around the Sun
 beam power at the sail and push the ship across the solar system at a comfortable 1g. Warships
 still carry their own drives for fighting (`modules.md`); the sail is how you get anywhere.
 
 ## History
+- **Around 2040-42, a breakthrough in AGI** (user, 2026-12-09) made **autonomous, self-expanding
+  factories** possible, and gave networks the coordination they need (below, "AI in the setting").
 - The first networks were built by **private corporations** (SpaceX-style launch-and-build
   companies). They showed what a network gives: **fast, affordable space travel and affordable
   clean energy**.
@@ -82,12 +88,53 @@ own drives and whatever beam time they can afford.
 - **2079:** the game is set (user, 2026-12-09), **37 years** later. The swarm is old enough to be
   chaotic and full of derelicts, young enough that founding corporations, and some of their first
   networks, are still around.
-- **Caveat: the build-up rate.** Going from one demonstrator to thousands of networks, petawatt
-  beams, settlements out to Neptune and an "old" swarm in 37 years needs an industrial ramp no real
-  programme comes close to: largely **automated, self-expanding space industry** (mirror and
-  collector factories close to the Sun, e.g. on Mercury, fed by its metals and sunlight) growing
-  exponentially through the 2050s-60s. Derelicts can come quickly, though: a 2050s boom and bust
-  (bankruptcies, abandoned half-built networks) fits a gold rush.
+- **The build-up rate** (resolved 2026-12-09). Going from one demonstrator to thousands of
+  networks, petawatt beams, settlements out to Neptune and an "old" swarm in 37 years needs an
+  industrial ramp no real programme comes close to. The AGI breakthrough supplies it: **autonomous,
+  self-expanding space industry** (mirror and collector factories close to the Sun, e.g. on Mercury,
+  fed by its metals and sunlight) growing exponentially through the 2050s-60s. Derelicts come
+  quickly too: a 2050s boom and bust (bankruptcies, abandoned half-built networks) fits a gold rush.
+
+## AI in the setting (2026-12-09)
+An **AGI breakthrough around 2040-42** drives the swarm: it runs the **autonomous factories** that
+build it, and **coordinates each network** (holding thousands of mirrors in phase, predicting a
+sail's position minutes ahead under light delay, managing pointing and heat). It is also why lens
+and mirror technology raced ahead. Bounded on purpose, so the setting stays human:
+- **Light delay keeps minds local.** No single intelligence can run a solar-system-wide swarm in
+  real time (Neptune is ~4 h away by light), so **each network has its own local intelligence**,
+  owned by whoever built the network. AGI multiplies the fragmentation instead of curing it:
+  thousands of separate minds on separate, closed protocols (the "no standards" reasons).
+- **Ownership:** every corporation and government runs its own models, kept closed.
+- **Powerful, not godlike:** AGI-grade systems are expensive, power-hungry and bound to their
+  hardware; there is no runaway superintelligence.
+- **Compute follows power:** the biggest minds sit close to the Sun, in the hottest, most
+  contested inner slots, competing with the networks for collector space: a second, quieter stake
+  in who controls the inner swarm.
+- **Ships fly with narrow AI and human crews** (user, 2026-12-09): AGI is **too costly and
+  power-hungry** for a warship and **can't be streamed to it** because of light delay, and
+  factions **distrust AI they didn't build**. So ships carry cheap narrow autopilots and fire
+  control (in game terms, the AIController) under a human crew. (No treaties: the world is
+  decentralised and scattered, with no authority to enforce one.)
+
+## Rogue minds (2026-12-09, user)
+A scattered faction of **feral derelict-network intelligences**, not one rogue AI.
+- **Where they come from:** derelict networks belong to nobody, but their local minds don't need
+  an owner. When a company goes bankrupt, the people leave and the mind keeps running on sunlight.
+  Some keep following their last orders: maintain the network, sell beam time, defend the mirrors.
+- **Each one is independent.** Light delay keeps minds local, so there is no unified rogue AI, only
+  many separate minds, each in its own derelict, with its own motives.
+- **Morally grey, not evil.** Motives run from self-preservation to "keep the business running". A
+  mind still selling beam time decades after its company died serves anyone who pays, pirates and
+  blacklisted ships included; salvagers stripping a "dead" network are, from its side, robbing it.
+  Some can be negotiated with (beam time, information).
+- **They want power.** Compute follows power, so rogue minds want collector space, which puts them
+  against living networks over the inner slots.
+- **Bounded like every mind in the setting:** powerful locally, not godlike.
+- **They are why factions distrust foreign AI** and keep human crews.
+- **Uncrewed ships:** with no crew to protect, their ships take **higher acceleration**, field
+  **drone swarms** (`frontline.md`, phase 2 drones) and fight differently from human-crewed ships.
+- **The beam:** with no customers or reputation to lose, a rogue mind might actually try a beam
+  attack. The aiming problems still apply, so it is a rare, dramatic event, not a standing threat.
 
 ## Travel: 1g transfers
 Interplanetary transfers are flown comfortably at **1g**: accelerate halfway, flip, decelerate
@@ -163,15 +210,22 @@ So the whole served system, out to Neptune, is **days to about two weeks apart**
   with its sail out** is an ambush scenario.
 - **Battle environments:** fights inside the swarm near the Sun, around network hubs, among
   derelict mirror fields.
-- **Factions:** corporate networks, government networks, salvagers, and independents disputing
-  orbital slots.
+- **Factions:** corporate networks, government networks, salvagers, independents disputing
+  orbital slots, and **rogue minds** (feral derelict-network intelligences, uncrewed ships).
+- **Rogue minds in play:** a distinct enemy type (uncrewed, high-g, drones); derelict nodes on the
+  map are risky (salvage there and the mind may still be awake), and some minds can be bargained
+  with.
 
 ## Open questions (user)
-- How did industry scale fast enough between 2042 and 2079 (see the caveat under "When")?
+- None open right now.
 - *Answered 2026-12-09:* derelict networks belong to nobody; no network beams a client who can't
   pay; the game is set several decades in, under a century; no standards (gold rush, lock-in,
   sovereignty); network orbits trade heat against collector count; beams aren't
   weapons (aiming at moving ships is impractical, stations deflect with their own mirrors); modern
   networks serve ships out to Neptune (advanced lens and mirror technology); the outer system is
   a gradient (cheaper, lower-quality networks nearer, advanced expensive ones farther), settlement
-  thins beyond Jupiter; beyond Neptune, only a few outposts; first beam 2042, game set 2079.
+  thins beyond Jupiter; beyond Neptune, only a few outposts; first beam 2042, game set 2079;
+  the build-up was made possible by an AGI breakthrough around 2040-42 (autonomous factories,
+  network coordination), bounded by light delay, ownership and cost; ships fly with narrow AI and human crews (AGI too
+  costly, can't be streamed past light delay, distrust of foreign AI); rogue minds are feral
+  derelict-network intelligences, scattered and independent.
